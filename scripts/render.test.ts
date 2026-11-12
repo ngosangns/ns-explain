@@ -2,7 +2,7 @@
 // render writes `.ns-explain/<name>.html` under the working directory and the CLI runs on import, so there
 // is no function to call directly. Run with `bun test` (bun is already required to render).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -357,6 +357,146 @@ describe("templates", () => {
     const r = cli(["tasks", ".ns-explain/r.json"], manifest());
     expect(r.exitCode).toBe(2);
     expect(r.stderr).toContain("only planner manifests have steps");
+  });
+});
+
+function withoutGraph(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  const m = manifest(extra);
+  delete m.graph;
+  return m;
+}
+
+describe("reviewer cases", () => {
+  test("an unknown case exits 2 and writes no html", () => {
+    const dir = join(work, `case-${++n}`);
+    mkdirSync(join(dir, ".ns-explain"), { recursive: true });
+    writeFileSync(join(dir, ".ns-explain", "r.json"), JSON.stringify(manifest({ case: "nope" })));
+    const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: dir, stderr: "pipe", stdout: "pipe" });
+    expect(run.exitCode).toBe(2);
+    expect(run.stderr.toString()).toContain('unknown case "nope"');
+    expect(run.stderr.toString()).toContain("change, fault, map, wording");
+    expect(existsSync(join(dir, ".ns-explain", "r.html"))).toBe(false);
+  });
+
+  test("change without graph exits 2 and writes nothing", () => {
+    const r = render(withoutGraph());
+    expect(r.exitCode).toBe(2);
+    expect(r.html).toBe("");
+  });
+
+  test("fault shows the cause and hides the feature tree", () => {
+    const r = render(manifest({
+      case: "fault",
+      lang: "vi",
+      plainTerms: "<p>Nút lưu báo lỗi.</p>",
+      lenses: {
+        structural: "<p>Nút gọi máy chủ.</p>",
+        behavioral: "<p>Kết quả sai là lỗi. Kết quả đúng là đã lưu.</p>",
+      },
+      pseudocode: [{ title: "Lưu", code: "khi bấm lưu" }],
+    }));
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings).toEqual([]);
+    expect(r.html).toContain("Nói cho dễ hiểu");
+    expect(r.html).toContain(">Structural<");
+    expect(r.html).toContain(">Behavioral<");
+    expect(r.html).toContain(">Luồng chạy<");
+    expect(r.html).not.toContain("Tính năng bị ảnh hưởng");
+    expect(r.html).not.toContain(">Creational<");
+  });
+
+  test("fault without behavioral warns and omits that section", () => {
+    const r = render(manifest({
+      case: "fault",
+      lang: "en",
+      plainTerms: "<p>Save fails.</p>",
+      lenses: { structural: "<p>The button calls the server.</p>" },
+    }));
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings.join("\n")).toContain("lenses.behavioral");
+    expect(r.html).not.toContain(">Behavioral<");
+    expect(r.html).toContain(">Structural<");
+  });
+
+  test("map shows who talks to whom and hides the other lenses", () => {
+    const r = render(manifest({
+      case: "map",
+      lang: "en",
+      plainTerms: "<p>The page loads orders.</p>",
+      lenses: { structural: "<p>The page asks the store.</p>" },
+      pseudocode: [{ title: "Load", code: "when the page opens" }],
+    }));
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings).toEqual([]);
+    expect(r.html).toContain(">In plain terms<");
+    expect(r.html).toContain(">Structural<");
+    expect(r.html).toContain(">Flows<");
+    expect(r.html).not.toContain(">Features affected<");
+    expect(r.html).not.toContain(">Creational<");
+    expect(r.html).not.toContain(">Behavioral<");
+  });
+
+  test("map without structural warns", () => {
+    const r = render(manifest({
+      case: "map",
+      plainTerms: "<p>The page loads.</p>",
+    }));
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings.join("\n")).toContain("lenses.structural");
+  });
+
+  test("wording without graph exits 0 and shows the edit", () => {
+    const r = render(withoutGraph({
+      case: "wording",
+      lang: "vi",
+      plainTerms: "<p>Câu mới ngắn hơn.</p>",
+      edits: [{ before: "câu cũ dài", after: "câu mới", rule: "câu ngắn" }],
+    }));
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings).toEqual([]);
+    expect(r.html).toContain('data-nsx-field="edits"');
+    expect(r.html).toContain("câu cũ dài");
+    expect(r.html).toContain("câu mới");
+    expect(r.html).toContain("Sửa câu chữ");
+    expect(r.html).toContain("Nói cho dễ hiểu");
+    expect(r.html).not.toContain(">Sơ đồ<");
+    expect(r.html).not.toContain(">Creational<");
+  });
+
+  test("wording shows each rule and no creational heading", () => {
+    const r = render(withoutGraph({
+      case: "wording",
+      lang: "en",
+      plainTerms: "<p>Two sentences change.</p>",
+      edits: [
+        { before: "old one", after: "new one", rule: "rule one" },
+        { before: "old two", after: "new two", rule: "rule two" },
+      ],
+    }));
+    expect(r.exitCode).toBe(0);
+    expect(r.html).toContain("rule one");
+    expect(r.html).toContain("rule two");
+    expect(r.html).toContain(">Edits<");
+    expect(r.html).not.toContain(">Creational<");
+  });
+
+  test("wording warns when creational is filled", () => {
+    const r = render(withoutGraph({
+      case: "wording",
+      plainTerms: "<p>The sentence is shorter.</p>",
+      lenses: { creational: "<p>An object is born.</p>" },
+      edits: [{ before: "old sentence", after: "new sentence", rule: "short sentences" }],
+    }));
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings.join("\n")).toContain("lenses.creational is not in this case");
+    expect(r.html).not.toContain(">Creational<");
+  });
+
+  test("`playbook reviewer` prints every case row", () => {
+    const r = cli(["playbook", "reviewer"]);
+    expect(r.exitCode).toBe(0);
+    for (const id of ["change", "fault", "map", "wording"])
+      expect(r.stdout).toContain(`\`${id}\``);
   });
 });
 

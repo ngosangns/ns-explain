@@ -16,6 +16,7 @@ export interface Copy {
   plan: PlanCopy;
   features: string;
   plain: string;
+  edits: string;
   diagram: string;
   flows: string;
   groups: Record<string, string>;
@@ -31,6 +32,7 @@ export const L10N: Record<Lang, Copy> = {
       states: { todo: "Chưa làm", doing: "Đang làm", done: "Xong", blocked: "Bị chặn" },
     },
     features: "Tính năng bị ảnh hưởng", plain: "Nói cho dễ hiểu",
+    edits: "Sửa câu chữ",
     tests: {
       title: "Kết quả test", notRun: "Chưa chạy test", passed: "đạt", skipped: "bỏ qua",
       scope: "Phạm vi", scopes: { full: "Toàn bộ repo", package: "Cả package", related: "Chỉ spec liên quan" },
@@ -60,6 +62,7 @@ export const L10N: Record<Lang, Copy> = {
       kinds: { added: "Added", modified: "Modified" },
     },
     features: "Features affected", plain: "In plain terms",
+    edits: "Edits",
     diagram: "Diagram", flows: "Flows",
     groups: { added: "Added", modified: "Modified", removed: "Removed" },
   },

@@ -137,10 +137,14 @@ playbook. Run `node scripts/ns-explain.ts templates` to list them.
 
 ### Reviewer
 
-Explains a code change. Sections: summary, feature tree, plain terms, the three
-lenses, interactive diagram, pseudocode flows, and test results. A manifest
-without `template` is a reviewer manifest. The optional `plan` field holds the
-path of a planner manifest that the change implements.
+Explains a code change. The manifest field `case` picks the sections. Omit
+`case` and the page is `change`: summary, feature tree, plain terms, the three
+lenses, interactive diagram, pseudocode flows, and test results. `fault` drops
+the feature tree and the creational lens. `map` explains existing code and does
+not need a diff. `wording` shows plain terms and before-and-after edits, and
+does not need a diagram. A manifest without `template` is a reviewer manifest.
+The optional `plan` field holds the path of a planner manifest that the change
+implements. `change` and `fault` show that link.
 
 ### Planner
 
@@ -294,7 +298,7 @@ scripts/serve.ts                 local HTTP server used by `serve`
 scripts/playbook-shared.md       shared rules, printed first by `playbook <template>`
 scripts/core/                    shared code: html, concepts, refs, graph, charts, revision, l10n, shell
 scripts/core/shell.html          fixed HTML shell filled in by `render`
-scripts/templates/reviewer/      reviewer render, copy, playbook.md
+scripts/templates/reviewer/      reviewer render, case table, copy, playbook.md
 scripts/templates/planner/       planner model, source check, render, copy, playbook.md
 scripts/src/                     TypeScript viewer and page runtime, bundled by bun
 scripts/*.test.ts                tests (run with `bun test`)

@@ -12,6 +12,8 @@ import { validateGraph } from "../../core/graph.ts";
 import type { RenderContext, Template, TemplateResult } from "../../core/template.ts";
 import { L10N } from "./l10n.ts";
 import type { Copy, PlanCopy, TestCopy } from "./l10n.ts";
+import { resolveCase } from "./cases.ts";
+import type { CaseSpec } from "./cases.ts";
 import { normalizePlan } from "../planner/model.ts";
 import type { Plan, Step } from "../planner/model.ts";
 
@@ -442,8 +444,10 @@ interface Manifest {
   title?: string;
   oneLiner?: string;
   featureTree?: unknown[];
+  case?: string;
   plainTerms?: string;
   lenses?: { creational?: string; structural?: string; behavioral?: string };
+  edits?: { before?: string; after?: string; rule?: string }[];
   pseudocode?: { title?: string; code?: string }[];
   graph?: GraphModel;
   testResults?: TestResults;
@@ -531,83 +535,163 @@ async function renderPlan(
   return html;
 }
 
+function lensText(manifest: Manifest, key: "creational" | "structural" | "behavioral"): string {
+  const value = manifest.lenses?.[key];
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function warnCase(manifest: Manifest, spec: CaseSpec, warnings: string[]) {
+  const show = (id: string) => spec.sections.includes(id);
+  for (const field of spec.warnIfMissing) {
+    if (field === "edits") {
+      if (!Array.isArray(manifest.edits) || manifest.edits.length === 0)
+        warnings.push("edits: missing — each item needs before, after, and rule");
+      continue;
+    }
+    if (field.startsWith("lenses.")) {
+      const key = field.slice("lenses.".length) as "creational" | "structural" | "behavioral";
+      if (!lensText(manifest, key)) warnings.push(`case ${spec.id}: missing ${field}`);
+    }
+  }
+  const extra: string[] = [];
+  if (Array.isArray(manifest.featureTree) && manifest.featureTree.length > 0 && !show("featureTree"))
+    extra.push("featureTree");
+  for (const key of ["creational", "structural", "behavioral"] as const) {
+    if (lensText(manifest, key) && !show(`lenses.${key}`)) extra.push(`lenses.${key}`);
+  }
+  if (manifest.graph != null && !show("graph")) extra.push("graph");
+  if (Array.isArray(manifest.pseudocode) && manifest.pseudocode.length > 0 && !show("flows"))
+    extra.push("pseudocode");
+  if (typeof manifest.plan === "string" && manifest.plan.trim() && !show("plan")) extra.push("plan");
+  if (manifest.testResults != null && !show("testResults")) extra.push("testResults");
+  if (Array.isArray(manifest.edits) && manifest.edits.length > 0 && !show("edits")) extra.push("edits");
+  for (const field of extra) warnings.push(`case ${spec.id}: ${field} is not in this case`);
+}
+
+function renderEdits(
+  raw: Manifest["edits"], heading: string, warnings: string[],
+): string {
+  if (!Array.isArray(raw) || raw.length === 0) return "";
+  const items = raw.map((item, i) => {
+    const before = String(item?.before ?? "");
+    const after = String(item?.after ?? "");
+    const rule = String(item?.rule ?? "");
+    if (!before.trim()) warnings.push(`edits[${i}]: missing before`);
+    if (!after.trim()) warnings.push(`edits[${i}]: missing after`);
+    if (!rule.trim()) warnings.push(`edits[${i}]: missing rule`);
+    return (
+      `<article data-nsx-field="edits[${i}]">` +
+      `<p data-nsx-field="edits[${i}].before">${escHtml(before)}</p>` +
+      `<p data-nsx-field="edits[${i}].after">${escHtml(after)}</p>` +
+      `<p data-nsx-field="edits[${i}].rule">${escHtml(rule)}</p>` +
+      `</article>`
+    );
+  });
+  return (
+    `<section class="rounded-box bg-base-100 p-6 shadow-sm space-y-4" data-nsx-field="edits">` +
+    `<h2 class="text-xl font-semibold mb-3">${heading}</h2>${items.join("\n")}</section>`
+  );
+}
+
 async function render(ctx: RenderContext): Promise<TemplateResult> {
   const manifest = ctx.manifest as Manifest;
   const { lang, concepts, warnings } = ctx;
   const t = L10N[lang];
-  const graphModel = manifest.graph as GraphModel;
+  const resolved = resolveCase(manifest.case);
+  const spec = "spec" in resolved ? resolved.spec : null;
+  if (!spec && "error" in resolved) warnings.push(resolved.error);
+  const show = (id: string) => spec?.sections.includes(id) ?? false;
+  // `change` keeps every lens heading, including an empty one. The other cases
+  // omit a lens heading when that lens has no text.
+  const keepEmptyLens = spec?.id === "change";
 
-  warnings.push(...validateGraph(manifest.graph));
+  const graphModel = (show("graph") ? manifest.graph : undefined) as GraphModel | undefined;
+  if (show("graph")) warnings.push(...validateGraph(manifest.graph));
+  if (spec) warnCase(manifest, spec, warnings);
 
-  // Every file a reference points at: .ref spans in fragments, graph node and edge paths, spec files.
+  const lensOn = (key: "creational" | "structural" | "behavioral") =>
+    show(`lenses.${key}`) && (keepEmptyLens || lensText(manifest, key).length > 0);
+
+  // Every file a reference points at: .ref spans in the sections this case shows.
   const fragments = [
-    manifest.oneLiner, manifest.plainTerms,
-    manifest.lenses?.creational, manifest.lenses?.structural,
-    manifest.lenses?.behavioral,
+    manifest.oneLiner,
+    show("plainTerms") ? manifest.plainTerms : "",
+    lensOn("creational") ? manifest.lenses?.creational : "",
+    lensOn("structural") ? manifest.lenses?.structural : "",
+    lensOn("behavioral") ? manifest.lenses?.behavioral : "",
   ].filter(Boolean);
   const paths = new Set<string>();
   for (const frag of fragments) {
     for (const m of String(frag).matchAll(/data-path=["']([^"']+)["']/g))
       paths.add(m[1]);
   }
-  for (const n of graphModel.nodes || []) if (n.path) paths.add(n.path);
-  for (const e of graphModel.edges || []) if (e.path) paths.add(e.path);
-  for (const f of testFiles(manifest.testResults))
-    if (f?.path) paths.add(String(f.path));
-
-  for (const f of testFiles(manifest.testResults))
-    if (f?.path && !(await readable(String(f.path))))
-      warnings.push(`testResults: spec "${f.path}" cannot be read from the current directory — run render from the repo root`);
-  checkTestResults(manifest.testResults, warnings);
+  for (const n of graphModel?.nodes || []) if (n.path) paths.add(n.path);
+  for (const e of graphModel?.edges || []) if (e.path) paths.add(e.path);
+  if (show("testResults")) {
+    for (const f of testFiles(manifest.testResults))
+      if (f?.path) paths.add(String(f.path));
+    for (const f of testFiles(manifest.testResults))
+      if (f?.path && !(await readable(String(f.path))))
+        warnings.push(`testResults: spec "${f.path}" cannot be read from the current directory — run render from the repo root`);
+    checkTestResults(manifest.testResults, warnings);
+  }
   // Plan-independent change paths: every file the change names, in any field.
   const changed = new Set<string>();
-  hunkPaths(manifest.featureTree, changed);
+  if (show("featureTree")) hunkPaths(manifest.featureTree, changed);
   for (const p of paths) changed.add(p);
   if (Array.isArray(manifest.files)) for (const f of manifest.files) changed.add(String(f));
   for (const p of [...changed]) changed.add(p.replace(/\\/g, "/").replace(/^\.\//, ""));
-  const planSection = manifest.plan === undefined ? null : await renderPlan(manifest.plan, changed, t.plan, warnings);
+  const planSection = !show("plan") || manifest.plan === undefined
+    ? null
+    : await renderPlan(manifest.plan, changed, t.plan, warnings);
   if (planSection) paths.add(manifest.plan as string);
 
-  const graph = { lang, ...graphModel };
-  const pseudocode = (manifest.pseudocode || [])
-    .map(
-      (f, i) =>
-        `<figure class="space-y-1" data-nsx-field="pseudocode[${i}]"><figcaption class="font-medium">${escHtml(f.title ?? "")}</figcaption>` +
-        `<pre class="mockup-code pcode bg-base-300 text-base-content p-4 rounded-box overflow-x-auto text-sm"><code class="language-nspseudo">${escHtml(dedent(f.code ?? ""))}</code></pre></figure>`,
-    )
-    .join("\n");
+  const graph = { lang, ...(graphModel ?? { nodes: [], edges: [], flows: [] }) };
+  const pseudocode = show("flows")
+    ? (manifest.pseudocode || [])
+      .map(
+        (f, i) =>
+          `<figure class="space-y-1" data-nsx-field="pseudocode[${i}]"><figcaption class="font-medium">${escHtml(f.title ?? "")}</figcaption>` +
+          `<pre class="mockup-code pcode bg-base-300 text-base-content p-4 rounded-box overflow-x-auto text-sm"><code class="language-nspseudo">${escHtml(dedent(f.code ?? ""))}</code></pre></figure>`,
+      )
+      .join("\n")
+    : "";
   const flowsSection = pseudocode
     ? `<section class="rounded-box bg-base-100 p-6 shadow-sm space-y-4"><h2 class="text-xl font-semibold mb-3">${t.flows}</h2>${pseudocode}</section>`
     : "";
 
   const oneLiner = wrapConcepts(manifest.oneLiner ?? "", concepts);
-  const featureTree = renderTree(manifest.featureTree, t, concepts, warnings);
-  const plain = wrapConcepts(manifest.plainTerms || "", concepts);
-  const creational = wrapConcepts(manifest.lenses?.creational || "", concepts);
-  const structural = wrapConcepts(manifest.lenses?.structural || "", concepts);
-  const behavioral = wrapConcepts(manifest.lenses?.behavioral || "", concepts);
-  const testsSection = renderTestResults(manifest.testResults, t.tests);
+  const featureTree = show("featureTree") ? renderTree(manifest.featureTree, t, concepts, warnings) : "";
+  const plain = show("plainTerms") ? wrapConcepts(manifest.plainTerms || "", concepts) : "";
+  const creational = lensOn("creational") ? wrapConcepts(manifest.lenses?.creational || "", concepts) : "";
+  const structural = lensOn("structural") ? wrapConcepts(manifest.lenses?.structural || "", concepts) : "";
+  const behavioral = lensOn("behavioral") ? wrapConcepts(manifest.lenses?.behavioral || "", concepts) : "";
+  const testsSection = show("testResults") ? renderTestResults(manifest.testResults, t.tests) : "";
+  const editsSection = show("edits") ? renderEdits(manifest.edits, t.edits, warnings) : "";
 
   const block = (field: string, heading: string, inner: string) =>
     `<section class="rounded-box bg-base-100 p-6 shadow-sm" data-nsx-field="${field}">\n    <h2 class="text-xl font-semibold mb-3">${heading}</h2>\n    ${inner}\n  </section>`;
   const sections = [
-    block("featureTree", t.features, featureTree),
-    block("plainTerms", t.plain, plain),
-    block("lenses.creational", "Creational", creational),
-    block("lenses.structural", "Structural", structural),
-    block("lenses.behavioral", "Behavioral", behavioral),
-    block("graph", t.diagram, `<div class="lens-diagram"><script class="graph-model" type="application/json">${escJson(graph)}</script></div>`),
+    show("featureTree") ? block("featureTree", t.features, featureTree) : "",
+    show("plainTerms") ? block("plainTerms", t.plain, plain) : "",
+    lensOn("creational") ? block("lenses.creational", "Creational", creational) : "",
+    lensOn("structural") ? block("lenses.structural", "Structural", structural) : "",
+    lensOn("behavioral") ? block("lenses.behavioral", "Behavioral", behavioral) : "",
+    editsSection,
+    show("graph") ? block("graph", t.diagram, `<div class="lens-diagram"><script class="graph-model" type="application/json">${escJson(graph)}</script></div>`) : "",
     flowsSection,
-    ...(planSection ? [planSection] : []),
+    planSection ?? "",
     testsSection,
-  ].join("\n  ");
+  ].filter(Boolean).join("\n  ");
 
-  checkFeaturesOnly("featureTree", treeTexts(manifest.featureTree), warnings);
-  checkFeaturesOnly("plainTerms", [stripTags(manifest.plainTerms || "")], warnings);
-  if (/class="ref"/.test(manifest.plainTerms || ""))
-    warnings.push(
-      `plainTerms: .ref spans are technical naming — plain terms stay features-only; move refs to the lenses`,
-    );
+  if (show("featureTree")) checkFeaturesOnly("featureTree", treeTexts(manifest.featureTree), warnings);
+  if (show("plainTerms")) {
+    checkFeaturesOnly("plainTerms", [stripTags(manifest.plainTerms || "")], warnings);
+    if (/class="ref"/.test(manifest.plainTerms || ""))
+      warnings.push(
+        `plainTerms: .ref spans are technical naming — plain terms stay features-only; move refs to the lenses`,
+      );
+  }
   if (fragments.some((frag) => /class\s*=\s*["'][^"']*\bterm\b/.test(String(frag))))
     warnings.push(
       `hand-written .term span — list the word in concepts and let render wrap it`,
@@ -618,28 +702,24 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     for (const m of String(frag).matchAll(REF_RE))
       labels.push(m[2].replace(/<[^>]+>/g, "").trim());
   }
-  for (const n of graphModel.nodes || []) if (n.label) labels.push(n.label);
-  for (const e of graphModel.edges || [])
+  for (const n of graphModel?.nodes || []) if (n.label) labels.push(n.label);
+  for (const e of graphModel?.edges || [])
     labels.push(e.decides ? `${e.label ?? ""} — ${e.decides}` : (e.label ?? ""));
+
+  const bareFields: [string, string | undefined][] = [["oneLiner", manifest.oneLiner]];
+  if (lensOn("creational")) bareFields.push(["lenses.creational", manifest.lenses?.creational]);
+  if (lensOn("structural")) bareFields.push(["lenses.structural", manifest.lenses?.structural]);
+  if (lensOn("behavioral")) bareFields.push(["lenses.behavioral", manifest.lenses?.behavioral]);
 
   return {
     oneLiner,
     sections,
     embed: [...paths],
     ui: { plain: t.plain },
-    prose: [oneLiner, featureTree, plain, creational, structural, behavioral],
+    prose: [oneLiner, featureTree, plain, creational, structural, behavioral, editsSection],
     labels,
     refFragments: fragments,
-    afterWrite: () =>
-      checkBareCode(
-        [
-          ["oneLiner", manifest.oneLiner],
-          ["lenses.creational", manifest.lenses?.creational],
-          ["lenses.structural", manifest.lenses?.structural],
-          ["lenses.behavioral", manifest.lenses?.behavioral],
-        ],
-        warnings,
-      ),
+    afterWrite: () => checkBareCode(bareFields, warnings),
   };
 }
 

@@ -12,7 +12,8 @@ file. This is what keeps every export structurally identical — only the conten
 varies.
 
 Templates: run `ns-explain.ts templates` to list them. `reviewer` explains a
-code change. `planner` plans work.
+code change. Its manifest field `case` picks the sections (`change`, `fault`,
+`map`, or `wording`). Omit `case` and the page is `change`. `planner` plans work.
 
 ## Workflow
 
@@ -31,8 +32,8 @@ code change. `planner` plans work.
    be a `.ref`, and the checks of the template (the reviewer warns on
    identifier leaks into features-only fields); `missing file` lines mean a
    referenced file could not be read. A missing required field, an unknown
-   `template`, or a template that is not available stops `render` with exit
-   code 2.
+   `template`, an unknown reviewer `case`, or a template that is not available
+   stops `render` with exit code 2 and writes no HTML.
    Render needs `bun` on PATH to build the viewer. `render` also keeps the
    previous manifest of the same name in `.ns-explain/.history/` so a template
    can show what changed since the last render.

@@ -8,10 +8,10 @@ concepts, graph DSL) apply to every field here.
 
 When a pasted comment has no `Field:` line, find the manifest field from the
 section: `Tóm tắt`/`Summary` is `oneLiner`, the feature section is `featureTree`,
-plain terms is `plainTerms`, the three lens sections are `lenses.*`, `Sơ đồ`/
-`Diagram` is `graph`, flows are `pseudocode`, and `Kết quả test`/`Test results`
-is `testResults`. The page marks these blocks with `data-nsx-field`, so a
-comment normally carries the `Field:` line already.
+plain terms is `plainTerms`, the three lens sections are `lenses.*`, `Sửa câu chữ`/
+`Edits` is `edits`, `Sơ đồ`/`Diagram` is `graph`, flows are `pseudocode`, and
+`Kết quả test`/`Test results` is `testResults`. The page marks these blocks
+with `data-nsx-field`, so a comment normally carries the `Field:` line already.
 
 ## Manifest schema
 
@@ -130,7 +130,25 @@ Fields:
 - `lang` — `"vi"` (default) or `"en"`; drives section labels, the diagram
   legend, and the feature-tree group labels (Thêm/Sửa/Xóa vs
   Added/Modified/Removed).
-- `title`, `oneLiner`, `graph` — required.
+- `case` — `change` (default when omitted), `fault`, `map`, or `wording`.
+  An unknown `case` makes `render` exit 2 and write no HTML. The page shows
+  only the sections of that row.
+
+  | case | sections |
+  | --- | --- |
+  | `change` | `featureTree`, `plainTerms`, `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `plan`, `testResults` |
+  | `fault` | `plainTerms`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
+  | `map` | `plainTerms`, `lenses.structural`, `graph`, `flows` |
+  | `wording` | `plainTerms`, `edits` |
+
+  `fault` warns when `lenses.behavioral` is empty. `map` warns when
+  `lenses.structural` is empty. `wording` warns when `edits` is missing, and
+  when `lenses.creational` is filled. A filled field that the case does not
+  list is a warning. The page omits that field.
+- `title`, `oneLiner` — required. `graph` — required for `change`, `fault`,
+  and `map`. `wording` does not use `graph`.
+- `edits` — `wording` only. A list of `{before, after, rule}`. `before` is the
+  old words. `after` is the new words. `rule` is the rule that pair follows.
 - `featureTree` — a nested tree, not a list grouped by added/modified/removed.
   Split until each leaf is the smallest thing a person can point at. The chat
   line that shows the change becomes `changes` on that node, not an extra

@@ -23,6 +23,18 @@ Run `node <this skill's dir>/scripts/ns-explain.ts templates` to list the
 templates. If the request fits both, plan first, then explain the change after
 it exists. The reviewer manifest field `plan` links the two.
 
+## Choose a reviewer case
+
+Set `case` on the reviewer manifest. Omit `case` for `change`. An unknown
+`case` is an error. Do not invent a template id for these rows.
+
+| Reader question | case | Sections to write |
+| --- | --- | --- |
+| The user names a commit, a branch, a diff, or uncommitted changes. | `change` | Feature tree, plain terms, three lenses, flows, diagram |
+| The user names a wrong outcome, or asks for the cause. | `fault` | Plain terms, structural, behavioral, flows, diagram. No feature tree. No creational lens. |
+| The user asks how existing code works and names no diff. | `map` | Plain terms, structural, flows, diagram. A clean git tree does not stop this case. |
+| The user asks to rewrite prose, a translation, copy, or skill text. | `wording` | Plain terms, then each edit as the old words, the new words, and the rule. No lenses. No diagram. |
+
 ## Reply
 
 Write every reply to the ASD-STE100 Simplified Technical English standard. When the reply language is not English (for example Vietnamese), apply the same STE writing rules to that language:
@@ -49,8 +61,9 @@ Respect ubiquitous language — both the domain's and the industry's. Words the 
 
 ## Template: reviewer
 
-Explain a code change so a newcomer understands it. Always include the three
-lenses and the pseudocode flows.
+Explain the sections of the chosen case so a newcomer understands them.
+`change` includes the three lenses and the pseudocode flows. `fault`, `map`,
+and `wording` include only the sections in the case table.
 
 ### What to read
 
@@ -62,15 +75,17 @@ Use GitButler when `but` manages the repo. Otherwise use git.
 - One commit: `but show <commit>`, or `git show <commit>`.
 - A branch: `but branch show <branch> -f` and `but diff <branch>`, or `git log <base>..<branch>` and `git diff <base>...<branch>`.
 
-Read the changed files when the diff is truncated. Explain only what that diff shows. If nothing changed, say so and stop.
+Read the changed files when the diff is truncated. Explain only what that diff shows. If the case is `change` and nothing changed, say so and stop. If the case is `map`, explain the code the user named. Do not stop because the git tree is clean.
 
 Learn the repo layout enough to know each component's package path (module or import path, e.g. `github.com/acme/internal/orders`, `packages/web`) and its path inside that package — use workspace manifests, package.json/go.mod names, and directory layout.
 
 ### Chat reply
 
-Whenever you name a component from the code — a type, function, class, interface, variable, endpoint, table — also name its package path, its path inside that package, and the line it is defined on when you know it, e.g. `OrderFilter` (`github.com/acme/internal/orders`, `filter.go:42`). This applies wherever a component is named in the three lenses and the diagram nodes — not in the feature tree or "Nói cho dễ hiểu", which stay features-only.
+Write only the sections the case lists. Skip the rest. Whenever you name a component from the code — a type, function, class, interface, variable, endpoint, table — also name its package path, its path inside that package, and the line it is defined on when you know it, e.g. `OrderFilter` (`github.com/acme/internal/orders`, `filter.go:42`). This applies wherever a component is named in a lens or a diagram node — not in the feature tree, "Nói cho dễ hiểu", or a wording edit, which stay free of identifiers.
 
-1. One sentence: what the change is.
+For `wording`, the chat reply is the old words, the new words, and the rule for each edit. Do not write the three lenses.
+
+1. One sentence: what the change is. For `fault`, name the wrong outcome. For `map`, name the part the user asked about. For `wording`, name the text being rewritten.
 2. **Feature tree.** A nested tree of the features this change touches. Split it until each leaf is the smallest thing a person can point at — a screen, then the part of that screen, then the control, then the behavior. Do not group the tree by Thêm / Sửa / Xóa. Talk about features only — what the user can see or do — no technical details, no file names, no identifiers. The change sits on the smallest node: strike what was removed, and for a modification write `~~old behavior~~ → new behavior`. An added leaf is the new behavior itself. Example:
 
    ```
@@ -93,7 +108,8 @@ Whenever you name a component from the code — a type, function, class, interfa
    - Structural: one pseudocode pass over the path, one line per hop and what that hop decides.
    - Behavioral: one pseudocode block per outcome the code can produce.
    - Creational: describe birth and destroy in prose; no pseudocode needed.
-8. **Concepts** — only when the user asks what a word or idea means (giải thích khái niệm, từ này là gì, explain this term). Do not invent concepts they did not name. Label the block "Khái niệm" when replying in Vietnamese, "Concepts" in English. For each word, two or three short sentences a newcomer can picture: what it is, and what a person sees. Those sentences are the popover body.
+8. **Edits** (`wording` only). One item per change of words. Each item has the old words, the new words, and the rule. Put that list in manifest field `edits` as `{before, after, rule}`. Do not put it in a lens.
+9. **Concepts** — only when the user asks what a word or idea means (giải thích khái niệm, từ này là gì, explain this term). Do not invent concepts they did not name. Label the block "Khái niệm" when replying in Vietnamese, "Concepts" in English. For each word, two or three short sentences a newcomer can picture: what it is, and what a person sees. Those sentences are the popover body.
 
 If this conversation already explained the change and the user only asks for the flows, the diagram, or a concept, produce just that and do not repeat the essay.
 
@@ -104,7 +120,7 @@ Only do this when the user also asks to save, export, or share the explanation a
 The exported document comes from a fixed template rendered by the skill's own CLI — never hand-write the HTML document, its CSS, or its wiring; you author only a JSON manifest. This is what keeps every export structurally identical. Do not invoke any other skill for this — the export workflow lives here.
 
 1. Run `node <this skill's dir>/scripts/ns-explain.ts playbook reviewer` and read it end to end — it prints the shared rules, the manifest schema, the `.ref` component-reference contract, the diagram's JSON DSL, and the render/serve commands. Follow it.
-2. Write the manifest to `.ns-explain/<short-kebab-name>.json` under the current working directory, reusing the content you already produced (one-liner, feature tree, plain-terms paragraphs, the three lenses, the pseudocode flows, the graph model, and any concepts the user asked about) — do not re-derive it from the diff a second time. Put each requested concept in `concepts` as `{term, explain}` where `explain` is the reply text from the Concepts block. The playbook owns that field: render wraps the words, so do not hand-write popover spans. If an export of this explanation already exists, add the concepts to its manifest and render again. If that export has no manifest, explain in chat and leave the HTML alone.
+2. Write the manifest to `.ns-explain/<short-kebab-name>.json` under the current working directory. Set `case` to the row you chose. Reuse the sections that case lists. Do not re-derive them from the diff a second time. `change` reuses the one-liner, feature tree, plain terms, three lenses, pseudocode flows, and graph. `fault` reuses plain terms, structural, behavioral, flows, and graph. `map` reuses plain terms, structural, flows, and graph. `wording` reuses plain terms and `edits`, and omits `graph`. Put each requested concept in `concepts` as `{term, explain}` where `explain` is the reply text from the Concepts block. The playbook owns that field: render wraps the words, so do not hand-write popover spans. If an export of this explanation already exists, add the concepts to its manifest and render again. If that export has no manifest, explain in chat and leave the HTML alone.
    - If the explained change adds or edits tests, also fill `testResults` (the report's last section; the playbook has the shape). Take every number from a test run that actually happened in this session: the real command, the real passed/total/skipped counts, the real failure messages. Never invent or round numbers. If no run happened, set `testResults.notRun` to the reason instead. State honestly whether the run was `full` (whole repo), `package` (the package holding the change), or `related` (only those specs), and say so in `scopeNote`. If an earlier run failed and a fix made it pass, keep that run in `earlier`. Each added or modified test gets its verbatim name and a sentence on the behavior it checks. Omit the field when the change touches no tests.
 3. Run `node <this skill's dir>/scripts/ns-explain.ts render .ns-explain/<name>.json` — it builds the TypeScript diagram viewer and page runtime, packs that bundle into `.ns-explain/<name>.html`, and embeds every referenced file's body. The export is one HTML file. Fix anything it warns about and re-render.
 4. Serve it: run `node <this skill's dir>/scripts/ns-explain.ts serve .ns-explain/<name>.html` as a background process. It serves the file's directory over a local HTTP server and opens the browser. Give the user the URL it prints. Stop it when the session ends.

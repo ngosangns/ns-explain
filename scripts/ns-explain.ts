@@ -19,7 +19,7 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname, join, basename } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { formatGlossary, loadGlossary } from "./glossary.ts";
+import { checkGlossary, formatGlossary, loadGlossary } from "./glossary.ts";
 import { conceptIsPresent, normalizeConcepts } from "./core/concepts.ts";
 import { checkRefs } from "./core/refs.ts";
 import { renderShell } from "./core/shell.ts";
@@ -158,6 +158,9 @@ async function render(manifestPath: string, flags: string[]) {
 
   const warnings: string[] = [];
   const concepts = normalizeConcepts(manifest.concepts, warnings);
+  const glossary = await loadGlossary();
+  warnings.push(...glossary.warnings);
+  checkGlossary(manifest, glossary, warnings);
 
   const outDir = resolve(".ns-explain");
   const revision = await importIfPresent<Revision>("core/revision.ts");

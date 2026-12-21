@@ -50,8 +50,9 @@ and domain names such as `toolbar`, `composer` or `word document`. Pin them in a
 glossary instead of repeating the rule in each chat:
 
 - `~/.ns-explain/glossary.json` applies to every repo on this machine.
-- `.ns-explain/glossary.json` applies to the repo you run in (the working
-  directory, next to the manifests).
+- `.ns-explain/glossary.json` applies to the repository. `glossary` and `render`
+  look for the git root, then the nearest parent folder that holds `.ns-explain`,
+  so running from a subfolder still finds it.
 - Format: `{"keep": ["toolbar", "word document", "InteractiveEditor"]}`. A term
   can hold several words. Both files are read and the lists are added together;
   a term that appears twice (any letter case) is kept once, with the spelling of
@@ -158,7 +159,8 @@ path stays out of the sentence:
   you may name the area in plain prose outside the span ("phía portal", "phía
   renderer pdf"). A `.ref` that names a *file* itself (a spec file) keeps its
   filename as the label — that is the file's name, not a location leak.
-  `render` warns when a label looks like a path.
+  `render` warns when a label looks like a path. `class` may hold `ref`
+  together with other tokens.
 - Click shows the popover (path + desc + "View file"). Hover does not. "View
   file" opens the file dialog syntax-highlighted, scrolled to `data-line`.
 - The renderer reads every file a `data-path` or graph `path` points at and
@@ -177,21 +179,28 @@ spans; `render` wraps the words. `render` warns on a hand-written `.term`.
 ```
 
 - `term` — the word as it should be found in the prose. Matching is
-  case-insensitive and whole-word, so `timeout` also wraps `Timeout` and does
-  not wrap `setTimeout`. A longer term wins over a shorter one inside it
-  (`page size` before `page`).
+  case-insensitive, whole-word, and Unicode-normalized (`NFC` or `NFD` both
+  match). Runs of spaces in the text match one space. `timeout` also wraps
+  `Timeout` and does not wrap `setTimeout` or `tu\u0301`. A longer term wins over
+  a shorter one inside it (`page size` before `page`). A term shorter than two
+  characters is rejected with a warning.
 - `explain` — plain text, one short paragraph. No file names.
 - `render` wraps each match in the prose of the template (reviewer: the
   one-liner, the feature tree, the plain terms, and the three lenses). It does
-  not wrap inside a `.ref`, a `.term`, `<code>`, or `<pre>`, so pseudocode stays
-  plain.
+  not wrap inside a `.ref`, a `.term`, `<code>`, `<pre>`, or an interactive
+  element (`<a>`, `<button>`, `<label>`, `<summary>`, `<select>`, `<textarea>`,
+  `<option>`, or any element with an interactive ARIA role), so links and
+  controls do not get a nested button. It never matches inside an HTML entity
+  (`R&amp;D` stays whole).
 - Click opens the popover with that explanation. Hover does not. Closing
   matches `.ref`: click the word again, click outside, or press Escape.
-- A `.ref` or a diagram node or edge whose label is exactly that word keeps
-  its own popover and adds this explanation under it.
-- `render` warns when an entry lacks `term` or `explain`, is listed twice, or
-  never appears. A code name that is already a `.ref` or diagram label counts
-  as appearing — do not push it into the prose just to host the popover.
+- A `.ref` or a diagram node label whose text is exactly that word keeps
+  its own popover and adds this explanation under it. An edge with `decides`
+  shows `label — decides`, so exact-label matching does not apply to that edge.
+- `render` warns when an entry lacks `term` or `explain`, is shorter than two
+  characters, is listed twice, or never appears. A code name that is already a
+  `.ref` or diagram label counts as appearing — do not push it into the prose
+  just to host the popover.
 
 ## `graph` — the interactive diagram DSL
 
@@ -203,15 +212,16 @@ once. Never several diagrams, never Mermaid/SVG/images.
   "labels": { "structural": "Structural", "creational": "Creational", "behavioral": "Behavioral" },
   "nodes": [
     { "id": "orderFilter", "label": "OrderFilter", "kind": "class",
-      "parent": "pkgOrders", "lens": ["structural", "creational"],
+      "parent": "pkgOrders",
       "change": "modified", "desc": "Quyết định đơn nào khớp bộ lọc.",
       "path": "internal/orders/filter.go", "line": 42 },
-    { "id": "pkgOrders", "label": "internal/orders", "kind": "package" }
+    { "id": "pkgOrders", "label": "internal/orders", "kind": "package",
+      "path": "internal/orders/filter.go", "line": 1 }
   ],
   "edges": [
     { "id": "e1", "source": "handler", "target": "orderFilter",
       "label": "gọi", "decides": "nhận hay bỏ đơn",
-      "lens": ["structural", "behavioral"], "change": "added" }
+      "path": "internal/orders/handler.go", "line": 18, "change": "added" }
   ],
   "flows": [
     { "id": "happy", "title": "Lọc thành công",
@@ -227,19 +237,20 @@ once. Never several diagrams, never Mermaid/SVG/images.
   nodes into package/module compounds. Compounds stay open and do not open the
   popover. `path` + `line` on a child node fill the click popover and the View
   file dialog at the symbol's definition.
-- `lens` lists which lenses show the element. Structural = who talks to whom
-  (edge `label` names the hop, `decides` says what it decides); creational =
-  what is constructed/discarded (`kind`, creation edges like `"tạo"`/`"hủy"`);
-  behavioral = one `flows` entry per outcome, `steps` replayed as an animated
-  highlight with a per-step caption.
+- The three lenses describe the same change in different ways. Structural =
+  who talks to whom (edge `label` names the hop, `decides` says what it
+  decides); creational = what is constructed/discarded (`kind`, creation edges
+  like `"tạo"`/`"hủy"`); behavioral = one `flows` entry per outcome, `steps`
+  replayed as an animated highlight with a per-step caption.
+- The `lens` field is accepted but ignored. Do not spend time on it.
 - `change` drives color: `added` green, `modified` amber, `removed` red dimmed
   + dashed (always visible — before/after in one view), `same` neutral.
 - Node `desc`, edge `label`/`decides`, and flow `note`s are in the document
   language; identifiers stay verbatim. The renderer sets the legend language
   from `lang`. `labels` is accepted but ignored.
 - The viewer shows **one merged graph** — there is no lens switcher and no
-  separate per-lens diagrams; every element is always on the canvas. (The
-  `lens` field is ignored now.) A drag with the left or the wheel (middle)
+  separate per-lens diagrams; every element is always on the canvas. A drag
+  with the left or the wheel (middle)
   mouse button pans the graph, including one that starts on a node, edge, or
   package container. The wheel scrolls the
   page. Cmd/Ctrl + scroll zooms the graph. A fullscreen button on the canvas
@@ -257,5 +268,7 @@ once. Never several diagrams, never Mermaid/SVG/images.
   panel replays `flows` step by step.
 - Child nodes and edges carry `path` + `line` so the popover is complete:
   nodes point at the symbol's definition, edges point at the **call site** —
-  the source node's file/line where the hop happens. `render` warns on any
-  element without one.
+  the source node's file/line where the hop happens. `render` warns on a node
+  or edge without `path`, and warns on a child node (not a `package`
+  container) or an edge without `line`.
+  The popover warning mentions missing `path` and `line` separately.

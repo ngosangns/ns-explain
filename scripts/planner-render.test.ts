@@ -109,6 +109,38 @@ describe("planner page", () => {
     expect(r.exitCode).toBe(0);
   });
 
+  test("a concept inside a .ref label counts as present", () => {
+    const m = plan({
+      oneLiner:
+        `Wait on <span class="ref" tabindex="0" data-path="src/a.ts" data-line="1" data-desc="Timer helper.">timeout</span>.`,
+      concepts: [{ term: "timeout", explain: "A countdown that stops waiting." }],
+    });
+    const dir = join(work, "ref-label");
+    mkdirSync(join(dir, "src"), { recursive: true });
+    writeFileSync(join(dir, "src", "a.ts"), "export const timeout = 1;\n");
+    const r = run(m, [], dir);
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings).toEqual([]);
+  });
+
+  test("a hand-written .term span warns", () => {
+    const r = run(plan({
+      oneLiner: `<span class="term" data-term="timeout">timeout</span>`,
+      concepts: [{ term: "timeout", explain: "A countdown that stops waiting." }],
+    }));
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings.some((w) => w.includes("hand-written .term"))).toBe(true);
+  });
+
+  test("the UI block carries the localized plain label", () => {
+    const vi = run(plan({ lang: "vi" }));
+    const en = run(plan({ lang: "en" }));
+    expect(JSON.parse(/<script id="nsx-ui" type="application\/json">([\s\S]*?)<\/script>/.exec(vi.html)![1]).plain)
+      .toBe("Nói cho dễ hiểu");
+    expect(JSON.parse(/<script id="nsx-ui" type="application\/json">([\s\S]*?)<\/script>/.exec(en.html)![1]).plain)
+      .toBe("In plain terms");
+  });
+
   test("a dependency cycle exits 2 and writes no HTML", () => {
     const m = plan({
       phases: [

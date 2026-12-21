@@ -674,9 +674,9 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const sections = [
     show("featureTree") ? block("featureTree", t.features, featureTree) : "",
     show("plainTerms") ? block("plainTerms", t.plain, plain) : "",
-    lensOn("creational") ? block("lenses.creational", "Creational", creational) : "",
-    lensOn("structural") ? block("lenses.structural", "Structural", structural) : "",
-    lensOn("behavioral") ? block("lenses.behavioral", "Behavioral", behavioral) : "",
+    lensOn("creational") ? block("lenses.creational", escHtml(t.lenses.creational), creational) : "",
+    lensOn("structural") ? block("lenses.structural", escHtml(t.lenses.structural), structural) : "",
+    lensOn("behavioral") ? block("lenses.behavioral", escHtml(t.lenses.behavioral), behavioral) : "",
     editsSection,
     show("graph") ? block("graph", t.diagram, `<div class="lens-diagram"><script class="graph-model" type="application/json">${escJson(graph)}</script></div>`) : "",
     flowsSection,

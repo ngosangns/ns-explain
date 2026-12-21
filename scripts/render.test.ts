@@ -321,6 +321,31 @@ describe("templates", () => {
     expect(r.html).toContain(">Structural<");
   });
 
+  test("Vietnamese renders the lens headings in Vietnamese", () => {
+    const r = render(manifest({
+      lang: "vi",
+      lenses: { creational: "<p>c</p>", structural: "<p>s</p>", behavioral: "<p>b</p>" },
+    }));
+    expect(r.exitCode).toBe(0);
+    expect(r.html).toContain(">Khởi tạo<");
+    expect(r.html).toContain(">Cấu trúc<");
+    expect(r.html).toContain(">Hành vi<");
+    expect(r.html).not.toContain(">Creational<");
+  });
+
+  test("an interactive element in prose is not wrapped twice", () => {
+    const r = render(manifest({
+      lang: "en",
+      oneLiner: "The cache opens <a href='/x'>cache</a> or <button>cache</button>.",
+      concepts: [{ term: "cache", explain: "Stored data kept nearby." }],
+    }));
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings).toEqual([]);
+    expect(r.html).toContain("<a href='/x'>cache</a>");
+    expect(r.html).toContain("<button>cache</button>");
+    expect(r.html).toContain("The <span class=\"term\"");
+  });
+
   test("template reviewer renders the same page as no template", () => {
     const a = render(manifest({ lang: "en" })).html;
     const b = render(manifest({ lang: "en", template: "reviewer" })).html;
@@ -416,11 +441,11 @@ describe("reviewer cases", () => {
     expect(r.exitCode).toBe(0);
     expect(r.warnings).toEqual([]);
     expect(r.html).toContain("Nói cho dễ hiểu");
-    expect(r.html).toContain(">Structural<");
-    expect(r.html).toContain(">Behavioral<");
+    expect(r.html).toContain(">Cấu trúc<");
+    expect(r.html).toContain(">Hành vi<");
     expect(r.html).toContain(">Luồng chạy<");
     expect(r.html).not.toContain("Tính năng bị ảnh hưởng");
-    expect(r.html).not.toContain(">Creational<");
+    expect(r.html).not.toContain(">Khởi tạo<");
   });
 
   test("fault without behavioral warns and omits that section", () => {
@@ -478,7 +503,7 @@ describe("reviewer cases", () => {
     expect(r.html).toContain("Sửa câu chữ");
     expect(r.html).toContain("Nói cho dễ hiểu");
     expect(r.html).not.toContain(">Sơ đồ<");
-    expect(r.html).not.toContain(">Creational<");
+    expect(r.html).not.toContain(">Khởi tạo<");
   });
 
   test("wording shows each rule and no creational heading", () => {
@@ -564,7 +589,7 @@ describe("reviewer plan link", () => {
   });
   const change = (extra: Record<string, unknown> = {}) => manifest({
     lang: "en",
-    graph: { nodes: [{ id: "a", label: "A", path: "src/a.ts" }], edges: [], flows: [] },
+    graph: { nodes: [{ id: "a", label: "A", path: "src/a.ts", line: 1 }], edges: [], flows: [] },
     ...extra,
   });
   const sectionOf = (html: string) => html.match(/<section[^>]*data-nsx-field="plan"[\s\S]*?<\/section>/)?.[0] ?? "";

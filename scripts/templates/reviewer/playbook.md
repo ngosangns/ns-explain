@@ -20,7 +20,7 @@ with `data-nsx-field`, so a comment normally carries the `Field:` line already.
   "name": "order-page-size",
   "lang": "vi",
   "title": "Phân trang đơn hàng tăng lên 50",
-  "oneLiner": "Change này tăng giới hạn mỗi trang từ 10 lên 50.",
+  "oneLiner": "Change này tăng giới hạn phân trang mỗi trang từ 10 lên 50.",
   "featureTree": [
     {
       "label": "trang đơn hàng",
@@ -85,7 +85,7 @@ with `data-nsx-field`, so a comment normally carries the `Field:` line already.
   ],
   "plainTerms": "<p>Ai đó mở trang đơn hàng…</p><p>Họ thấy…</p>",
   "lenses": {
-    "creational": "<p><span class=\"ref\" …>OrderFilter</span> được tạo…</p>",
+    "creational": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"internal/orders/filter.go\" data-line=\"42\" data-desc=\"Quyết định đơn hàng nào khớp bộ lọc.\">OrderFilter</span> được tạo…</p>",
     "structural": "<p>…</p>",
     "behavioral": "<p>…</p>"
   },
@@ -93,7 +93,7 @@ with `data-nsx-field`, so a comment normally carries the `Field:` line already.
     { "title": "Lọc thành công", "code": "khi request đến:\n  nếu pageSize <= 50…" }
   ],
   "concepts": [
-    { "term": "timeout", "explain": "Một cái đồng hồ đếm ngược. Hết giờ mà chưa xong thì dừng." }
+    { "term": "phân trang", "explain": "Chia một danh sách dài thành nhiều trang nhỏ để xem từng trang." }
   ],
   "testResults": {
     "command": "go test ./internal/orders/...",
@@ -127,9 +127,9 @@ Fields:
 
 - `template` — omit or `"reviewer"`.
 - `name` — output file name; defaults to the manifest filename stem.
-- `lang` — `"vi"` (default) or `"en"`; drives section labels, the diagram
-  legend, and the feature-tree group labels (Thêm/Sửa/Xóa vs
-  Added/Modified/Removed).
+- `lang` — `"vi"` (default) or `"en"`; drives section labels, the lens
+  headings (Khởi tạo/Cấu trúc/Hành vi vs Creational/Structural/Behavioral),
+  the concept popover label, the diagram legend, and the comment copy.
 - `case` — `change` (default when omitted), `fault`, `map`, or `wording`.
   An unknown `case` makes `render` exit 2 and write no HTML. The page shows
   only the sections of that row.

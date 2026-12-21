@@ -3,9 +3,10 @@
 import { escAttr, escHtml } from "./html.ts";
 
 // Parse `.ref` spans; attrs may hold `>` inside quoted values (e.g.
-// data-desc="Promise<boolean>"), so the attr scan is quote-aware.
+// data-desc="Promise<boolean>"), so the attr scan is quote-aware. Accept single
+// or double quotes and extra class tokens around `ref`.
 export const REF_RE =
-  /<span class="ref"((?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/span>/g;
+  /<span\b((?=(?:[^>"']|"[^"]*"|'[^']*')*\bclass\s*=\s*(?:"(?:[^"]*\s)?ref(?:\s[^"]*)?"|'(?:[^']*\s)?ref(?:\s[^']*)?'))(?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/span>/g;
 export const ATTR_RE = /([\w-]+)=["']([^"']*)["']/g;
 
 export function checkRefs(fragments: unknown[], warnings: string[]) {

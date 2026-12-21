@@ -124,7 +124,7 @@ The diagram is a single graph; types are in `scripts/src/types.ts`:
 - `flows`: `{id, title, steps: [{target, note}]}`. `target` is a node or edge
   id; steps replay as a highlight in the full-screen view.
 - `change` is `added`, `modified`, `removed`, or `same` and sets the colour.
-- `labels` overrides legend text.
+- `labels` is accepted but ignored; the legend follows `lang`.
 
 The full contract lives in `scripts/playbook-shared.md` and
 `scripts/templates/reviewer/playbook.md` (`ns-explain.ts playbook reviewer`).
@@ -144,7 +144,7 @@ the feature tree and the creational lens. `map` explains existing code and does
 not need a diff. `wording` shows plain terms and before-and-after edits, and
 does not need a diagram. A manifest without `template` is a reviewer manifest.
 The optional `plan` field holds the path of a planner manifest that the change
-implements. `change` and `fault` show that link.
+implements. The `change` case shows that link.
 
 ### Planner
 

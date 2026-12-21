@@ -10,6 +10,10 @@ declare const process: {
   on(event: string, handler: () => void): void;
 };
 
+declare module "node:fs" {
+  export function realpathSync(path: string): string;
+}
+
 declare module "node:fs/promises" {
   export function readFile(path: string, encoding: "utf8"): Promise<string>;
   export function readFile(path: string): Promise<Uint8Array>;

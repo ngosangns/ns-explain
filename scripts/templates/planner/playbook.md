@@ -269,7 +269,7 @@ This manifest is valid and gives zero warnings.
   "name": "rename-config-key",
   "lang": "en",
   "title": "Rename the retry config key",
-  "oneLiner": "Rename <code>retries</code> to <code>maxRetries</code> in one commit.",
+  "oneLiner": "Rename <span class=\"ref\" tabindex=\"0\" data-path=\"src/config.ts\" data-line=\"12\" data-desc=\"Current retry count key in the config reader.\">retries</span> to <span class=\"ref\" tabindex=\"0\" data-path=\"src/config.ts\" data-line=\"12\" data-desc=\"New retry count key in the config reader.\">maxRetries</span> in one commit.",
   "status": "draft",
   "request": {
     "original": "Rename the retries key in the config.",

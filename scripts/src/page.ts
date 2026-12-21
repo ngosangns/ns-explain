@@ -162,7 +162,7 @@ export function mountPage(): void {
       if (!dir) continue;
       const other = nodeById[dir === "→" ? e.target : e.source];
       const hop = e.decides ? `${e.label} — ${e.decides}` : e.label;
-      rels.push(`<div class="rel">${dir} ${other?.label ?? "?"}<br><span class="opacity-70">${hop ?? ""}</span></div>`);
+      rels.push(`<div class="rel">${dir} ${escText(other?.label ?? "?")}<br><span class="opacity-70">${escText(hop ?? "")}</span></div>`);
     }
     return rels;
   }
@@ -243,12 +243,12 @@ export function mountPage(): void {
     const explain = conceptExplain(d.label);
     const note = explain && explain !== (d.desc ?? "").trim() ? conceptNote(explain) : "";
     pop.innerHTML =
-      (d.label ? `<div class="ref-name">${d.label}</div>` : "") +
-      (d.path ? `<div class="ref-path">${d.path}</div>` : "") +
-      `<div>${d.desc ?? ""}</div>` +
+      (d.label ? `<div class="ref-name">${escText(d.label)}</div>` : "") +
+      (d.path ? `<div class="ref-path">${escText(d.path)}</div>` : "") +
+      `<div>${escText(d.desc ?? "")}</div>` +
       note +
       (rels.length ? `<div class="ref-rels">${rels.join("")}</div>` : "") +
-      (hasFile ? `<button class="btn btn-xs ref-view">${viewFile}</button>` : "");
+      (hasFile ? `<button class="btn btn-xs ref-view">${escText(viewFile)}</button>` : "");
     pop.querySelector(".ref-view")?.addEventListener("click", () => openFile(d.path, d.line));
     placePopover(x, y);
   }

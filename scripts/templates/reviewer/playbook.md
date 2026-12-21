@@ -203,8 +203,9 @@ Fields:
   design system (design-direction order: user request → subject project's own
   system → the template's Tailwind v4 + DaisyUI fallback, which needs nothing).
 - `plan` — optional. Repo-relative path to a planner manifest (for example
-  `.ns-explain/order-page-size-plan.json`) that this change implements. `render`
-  shows which plan steps this change covers. Leave it out when no plan exists.
+  `.ns-explain/order-page-size-plan.json`) that this change implements. In the
+  `change` case, `render` shows which plan steps this change covers. Leave it
+  out when no plan exists.
 - `files` — extra repo-relative paths to embed in the file store. Paths already
   referenced by `.ref` spans or graph nodes are embedded automatically; list
   only what nothing references.

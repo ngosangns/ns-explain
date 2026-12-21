@@ -3,9 +3,10 @@
 //   repo  .ns-explain/glossary.json     the repo the command runs in (the working directory)
 // Each file is {"keep": ["toolbar", "word document"]}. The layers are added together; a
 // repeat (any letter case) keeps the spelling of the first file that has it.
+import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 export type GlossaryLayer = "user" | "repo";
 
@@ -56,15 +57,30 @@ function parseTerms(raw: string, path: string, warnings: string[]): string[] {
   return terms;
 }
 
+function canonical(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    try {
+      return join(realpathSync(dirname(path)), basename(path));
+    } catch {
+      return resolve(path);
+    }
+  }
+}
+
 export async function loadGlossary(): Promise<Glossary> {
   const paths: Record<GlossaryLayer, string> = {
     user: join(homedir(), ".ns-explain", FILE),
     repo: resolve(".ns-explain", FILE),
   };
-  // Run from the home directory, both layers are one file: read it once.
+  // Run from the home directory, both layers are one file: read it once. Resolve
+  // symlinks first: on macOS cwd can be /private/var/... while HOME is /var/...
+  const userPath = canonical(paths.user);
+  const repoPath = canonical(paths.repo);
   const same = process.platform === "win32"
-    ? paths.user.toLowerCase() === paths.repo.toLowerCase()
-    : paths.user === paths.repo;
+    ? userPath.toLowerCase() === repoPath.toLowerCase()
+    : userPath === repoPath;
   const layers: GlossaryLayer[] = same ? ["user"] : ["user", "repo"];
 
   const warnings: string[] = [];

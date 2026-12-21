@@ -286,6 +286,14 @@ describe("manifest checks", () => {
     const ui = jsonBlock(render(manifest()).html, "nsx-ui") as { comments: Record<string, string> };
     expect(ui.comments.copy).toBe("Sao chép bình luận");
   });
+
+  test("a title with HTML is escaped in the page head and heading", () => {
+    const r = render(manifest({ title: "<b>T</b> & more" }));
+    expect(r.exitCode).toBe(0);
+    expect(r.html).toContain("<title>&lt;b&gt;T&lt;/b&gt; &amp; more</title>");
+    expect(r.html).toContain('<h1 class="text-3xl font-bold">&lt;b&gt;T&lt;/b&gt; &amp; more</h1>');
+    expect(r.html).not.toContain("<h1 class=\"text-3xl font-bold\"><b>T</b>");
+  });
 });
 
 /** Run any CLI command in a scratch directory. */
@@ -375,6 +383,16 @@ describe("reviewer cases", () => {
     expect(run.exitCode).toBe(2);
     expect(run.stderr.toString()).toContain('unknown case "nope"');
     expect(run.stderr.toString()).toContain("change, fault, map, wording");
+    expect(existsSync(join(dir, ".ns-explain", "r.html"))).toBe(false);
+  });
+
+  test("a case name from Object.prototype is rejected", () => {
+    const dir = join(work, `case-${++n}`);
+    mkdirSync(join(dir, ".ns-explain"), { recursive: true });
+    writeFileSync(join(dir, ".ns-explain", "r.json"), JSON.stringify(manifest({ case: "toString" })));
+    const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: dir, stderr: "pipe", stdout: "pipe" });
+    expect(run.exitCode).toBe(2);
+    expect(run.stderr.toString()).toContain('unknown case "toString"');
     expect(existsSync(join(dir, ".ns-explain", "r.html"))).toBe(false);
   });
 

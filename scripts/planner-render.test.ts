@@ -221,6 +221,28 @@ describe("planner page", () => {
     });
   });
 
+  test("the research coverage chart renders when charts is empty", () => {
+    const r = run(
+      plan({
+        sources: [
+          { id: "S1", kind: "code", title: "Code", path: "a.ts", line: 1, quote: "x" },
+          { id: "S2", kind: "web", title: "Web", url: "https://example.com", retrieved: "2026-10-28", quote: "y" },
+        ],
+        findings: [
+          { id: "F1", text: "Fact one.", sources: ["S1"], confidence: "high", status: "verified" },
+          { id: "F2", text: "Fact two.", sources: ["S2"], confidence: "low", status: "inference" },
+        ],
+      }),
+      [],
+      join(work, "coverage"),
+    );
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings).toEqual([]);
+    const body = bodyOf(r.html);
+    expect(body).toContain('id="sec-charts"');
+    expect(body).toContain("Độ phủ research");
+  });
+
   test("a chart without a source warns, and one with a source does not", () => {
     const chart = { id: "CH1", kind: "bar", title: "Pages", x: ["a", "b"], series: [{ name: "n", values: [1, 2] }] };
     const bad = run(plan({ charts: [chart] }));

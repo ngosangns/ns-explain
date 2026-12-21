@@ -195,9 +195,8 @@ spans; `render` wraps the words. `render` warns on a hand-written `.term`.
 
 ## `graph` — the interactive diagram DSL
 
-Exactly one graph models the whole change; the viewer's built-in lens switcher
-moves between structural, creational, and behavioral views of the *same*
-elements. Never several diagrams, never Mermaid/SVG/images.
+Exactly one graph models the whole change. The viewer shows every element at
+once. Never several diagrams, never Mermaid/SVG/images.
 
 ```json
 {
@@ -235,9 +234,9 @@ elements. Never several diagrams, never Mermaid/SVG/images.
   highlight with a per-step caption.
 - `change` drives color: `added` green, `modified` amber, `removed` red dimmed
   + dashed (always visible — before/after in one view), `same` neutral.
-- `labels`, node `desc`, edge `label`/`decides`, and flow `note`s are in the
-  document language; identifiers stay verbatim. The renderer sets the legend
-  language from `lang`.
+- Node `desc`, edge `label`/`decides`, and flow `note`s are in the document
+  language; identifiers stay verbatim. The renderer sets the legend language
+  from `lang`. `labels` is accepted but ignored.
 - The viewer shows **one merged graph** — there is no lens switcher and no
   separate per-lens diagrams; every element is always on the canvas. (The
   `lens` field is ignored now.) A drag with the left or the wheel (middle)

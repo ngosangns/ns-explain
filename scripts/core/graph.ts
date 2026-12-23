@@ -23,10 +23,14 @@ export function validateGraph(graph: GraphModel | undefined): string[] {
     }
     if (!e.path)
       warnings.push(`edge "${e.id ?? "?"}": missing path — every popover needs a file; use the call site (source's file/line)`);
+    if (e.line == null)
+      warnings.push(`edge "${e.id ?? "?"}": missing line — point at the call site (source's file/line)`);
   }
   for (const n of graph.nodes || []) {
     if (!n.path)
       warnings.push(`node "${n.id}": missing path — every popover needs a file (packages may point at package.json)`);
+    if (n.line == null && n.kind !== "package")
+      warnings.push(`node "${n.id}": missing line — point at the symbol's definition`);
   }
   for (const f of graph.flows || []) {
     if (!f.steps?.length)

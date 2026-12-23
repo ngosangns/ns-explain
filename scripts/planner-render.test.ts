@@ -109,6 +109,38 @@ describe("planner page", () => {
     expect(r.exitCode).toBe(0);
   });
 
+  test("a concept inside a .ref label counts as present", () => {
+    const m = plan({
+      oneLiner:
+        `Wait on <span class="ref" tabindex="0" data-path="src/a.ts" data-line="1" data-desc="Timer helper.">timeout</span>.`,
+      concepts: [{ term: "timeout", explain: "A countdown that stops waiting." }],
+    });
+    const dir = join(work, "ref-label");
+    mkdirSync(join(dir, "src"), { recursive: true });
+    writeFileSync(join(dir, "src", "a.ts"), "export const timeout = 1;\n");
+    const r = run(m, [], dir);
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings).toEqual([]);
+  });
+
+  test("a hand-written .term span warns", () => {
+    const r = run(plan({
+      oneLiner: `<span class="term" data-term="timeout">timeout</span>`,
+      concepts: [{ term: "timeout", explain: "A countdown that stops waiting." }],
+    }));
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings.some((w) => w.includes("hand-written .term"))).toBe(true);
+  });
+
+  test("the UI block carries the localized plain label", () => {
+    const vi = run(plan({ lang: "vi" }));
+    const en = run(plan({ lang: "en" }));
+    expect(JSON.parse(/<script id="nsx-ui" type="application\/json">([\s\S]*?)<\/script>/.exec(vi.html)![1]).plain)
+      .toBe("Nói cho dễ hiểu");
+    expect(JSON.parse(/<script id="nsx-ui" type="application\/json">([\s\S]*?)<\/script>/.exec(en.html)![1]).plain)
+      .toBe("In plain terms");
+  });
+
   test("a dependency cycle exits 2 and writes no HTML", () => {
     const m = plan({
       phases: [
@@ -219,6 +251,28 @@ describe("planner page", () => {
       expect(text(articleOf(r.html, "O1"))).toContain("Chosen");
       expect(text(articleOf(r.html, "O1"))).not.toContain("Why rejected");
     });
+  });
+
+  test("the research coverage chart renders when charts is empty", () => {
+    const r = run(
+      plan({
+        sources: [
+          { id: "S1", kind: "code", title: "Code", path: "a.ts", line: 1, quote: "x" },
+          { id: "S2", kind: "web", title: "Web", url: "https://example.com", retrieved: "2026-10-28", quote: "y" },
+        ],
+        findings: [
+          { id: "F1", text: "Fact one.", sources: ["S1"], confidence: "high", status: "verified" },
+          { id: "F2", text: "Fact two.", sources: ["S2"], confidence: "low", status: "inference" },
+        ],
+      }),
+      [],
+      join(work, "coverage"),
+    );
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings).toEqual([]);
+    const body = bodyOf(r.html);
+    expect(body).toContain('id="sec-charts"');
+    expect(body).toContain("Độ phủ research");
   });
 
   test("a chart without a source warns, and one with a source does not", () => {

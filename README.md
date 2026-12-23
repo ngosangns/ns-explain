@@ -58,15 +58,17 @@ Pin terms that the agent must not translate, such as product or editor names:
 ```
 
 - `~/.ns-explain/glossary.json` applies to every repo on this machine.
-  `.ns-explain/glossary.json` applies to the repo you run in. Both are read and
-  added together; a term that appears twice (any letter case) is kept once.
+  `.ns-explain/glossary.json` applies to the repository. Both commands look for
+  the git root, then the nearest parent folder that holds `.ns-explain`, so a
+  subfolder still finds the repo file. Both files are read and added together;
+  a term that appears twice (any letter case) is kept once.
 - `playbook <template>` prints the list before the schema, and `SKILL.md` tells the agent to
   run `glossary` before it writes. When you ask the agent to stop translating a
   word, it adds the word to one of these files.
 - A file that is missing is skipped. A file that is not valid JSON, or has no
   `keep` list, is skipped with a `warning:` line on stderr.
-- The list is guidance for the agent. `render` does not check the manifest
-  against it.
+- `render` warns when a manifest writes a pinned term with different letter
+  case. It does not reject the manifest.
 
 ### render
 
@@ -79,9 +81,11 @@ Pin terms that the agent must not translate, such as product or editor names:
   that cannot be read are reported as `missing file` on stderr.
 - stdout is one JSON line: `{"html": "...", "filesEmbedded": N, "serve": "..."}`.
 - Problems are printed to stderr as `warning:` lines (dangling graph ids,
-  `.ref` spans without `data-desc`, bare `<code>` identifiers, identifiers in
-  features-only fields, concepts that never appear in the prose). The file is
-  still written; fix the warnings and render again.
+  missing node or edge `path`/`line`, `.ref` spans without `data-desc`, bare
+  `<code>` identifiers, identifiers in features-only fields, hand-written
+  `.term` spans, concepts that never appear in the prose, pinned glossary terms
+  with different letter case). The file is still written; fix the warnings and
+  render again.
 - A missing `title`, `oneLiner`, or `graph` exits with code 2.
 
 ### serve
@@ -118,13 +122,15 @@ marked `*` are required.
 
 The diagram is a single graph; types are in `scripts/src/types.ts`:
 
-- `nodes`: `{id, label, kind?, parent?, change?, desc?, path?, line?}`. `parent`
-  groups nodes into a package container.
-- `edges`: `{id, source, target, label?, decides?, path?, line?, change?}`.
+- `nodes`: `{id, label, kind?, parent?, change?, desc?, path, line}`. `parent`
+  groups nodes into a container. A `package` node needs `path` but not `line`;
+  other nodes need both.
+- `edges`: `{id, source, target, label?, decides?, path, line, change?}`.
+- `lens` is accepted and ignored.
 - `flows`: `{id, title, steps: [{target, note}]}`. `target` is a node or edge
   id; steps replay as a highlight in the full-screen view.
 - `change` is `added`, `modified`, `removed`, or `same` and sets the colour.
-- `labels` overrides legend text.
+- `labels` is accepted but ignored; the legend follows `lang`.
 
 The full contract lives in `scripts/playbook-shared.md` and
 `scripts/templates/reviewer/playbook.md` (`ns-explain.ts playbook reviewer`).
@@ -144,7 +150,7 @@ the feature tree and the creational lens. `map` explains existing code and does
 not need a diff. `wording` shows plain terms and before-and-after edits, and
 does not need a diagram. A manifest without `template` is a reviewer manifest.
 The optional `plan` field holds the path of a planner manifest that the change
-implements. `change` and `fault` show that link.
+implements. The `change` case shows that link.
 
 ### Planner
 
@@ -207,9 +213,9 @@ Planner notes:
 - A finding with no source is an `inference`. Estimates are PERT numbers
   (`o`, `m`, `p`) in one unit. Every step has a `verify` check.
 - `render` stops with exit code 2 and writes nothing on a hard error: no
-  `request` or `phases`, a `web` source without `url`, a duplicate id, a
-  `decision.chosen` that is not an option, an unknown `dependsOn` id, or a
-  dependency cycle. Other problems are `warning:` lines.
+  `title`, `oneLiner`, `request`, or `phases`, a `web` source without `url`, a
+  duplicate id, a `decision.chosen` that is not an option, an unknown
+  `dependsOn` id, or a dependency cycle. Other problems are `warning:` lines.
 - Comments, answers, and the decision. Every block of the page has a
   `data-nsx-field` attribute with its manifest path, for example
   `phases[P1].steps[T1.2]`. A comment copies a `Field:` line with that path.

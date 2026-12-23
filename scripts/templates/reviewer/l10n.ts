@@ -16,6 +16,7 @@ export interface Copy {
   plan: PlanCopy;
   features: string;
   plain: string;
+  lenses: Record<"creational" | "structural" | "behavioral", string>;
   edits: string;
   diagram: string;
   flows: string;
@@ -32,6 +33,7 @@ export const L10N: Record<Lang, Copy> = {
       states: { todo: "Chưa làm", doing: "Đang làm", done: "Xong", blocked: "Bị chặn" },
     },
     features: "Tính năng bị ảnh hưởng", plain: "Nói cho dễ hiểu",
+    lenses: { creational: "Khởi tạo", structural: "Cấu trúc", behavioral: "Hành vi" },
     edits: "Sửa câu chữ",
     tests: {
       title: "Kết quả test", notRun: "Chưa chạy test", passed: "đạt", skipped: "bỏ qua",
@@ -62,6 +64,7 @@ export const L10N: Record<Lang, Copy> = {
       kinds: { added: "Added", modified: "Modified" },
     },
     features: "Features affected", plain: "In plain terms",
+    lenses: { creational: "Creational", structural: "Structural", behavioral: "Behavioral" },
     edits: "Edits",
     diagram: "Diagram", flows: "Flows",
     groups: { added: "Added", modified: "Modified", removed: "Removed" },

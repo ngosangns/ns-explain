@@ -60,7 +60,7 @@ export type ResolvedCase =
 /** Missing `case` is `change`. Any other value is an error. Render exits 2 on that error. */
 export function resolveCase(raw: unknown): ResolvedCase {
   if (raw == null || raw === "") return { spec: CASES.change };
-  if (typeof raw === "string" && raw in CASES) return { spec: CASES[raw as CaseId] };
+  if (typeof raw === "string" && Object.hasOwn(CASES, raw)) return { spec: CASES[raw as CaseId] };
   return {
     error: `manifest: unknown case "${String(raw)}" (valid: ${CASE_IDS.join(", ")})`,
   };

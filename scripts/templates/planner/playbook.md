@@ -73,14 +73,14 @@ the new render with the previous one by id.
   "nonGoals": ["What this plan does not do"],
   "sources": [
     { "id": "S1", "kind": "web", "title": "Page title", "url": "https://…", "retrieved": "2026-10-28", "quote": "Short verbatim quote" },
-    { "id": "S2", "kind": "code", "title": "Where the limit lives", "path": "repo/relative.ts", "line": 7, "quote": "const LIMIT = 10" },
+    { "id": "S2", "kind": "code", "title": "Where the limit lives", "path": "package.json", "line": 1, "quote": "const LIMIT = 10" },
     { "id": "S3", "kind": "command", "title": "Test run", "command": "bun test", "output": "44 pass" },
-    { "id": "S4", "kind": "doc", "title": "Design note", "path": "docs/x.md", "line": 3 },
+    { "id": "S4", "kind": "doc", "title": "Design note", "path": "README.md", "line": 1 },
     { "id": "S5", "kind": "user", "quote": "What the user said" },
     { "id": "S6", "kind": "history", "title": "Earlier commit", "ref": "abc123", "quote": "Short quote" }
   ],
   "findings": [
-    { "id": "F1", "text": "HTML", "sources": ["S1"], "confidence": "high", "status": "verified" }
+    { "id": "F1", "text": "HTML", "sources": ["S1", "S4", "S5", "S6"], "confidence": "high", "status": "verified" }
   ],
   "options": [
     { "id": "O1", "title": "Option", "summary": "One sentence", "pros": ["…"], "cons": ["…"], "rejectedBecause": "Required for every option the decision does not choose" }
@@ -163,7 +163,8 @@ writes nothing, and exits with code 2.
 
 Hard errors:
 
-- The manifest is not a JSON object, or `request` or `phases` is missing.
+- The manifest is not a JSON object, or `title`, `oneLiner`, `request`, or
+  `phases` is missing.
 - A `web` source has no `url`.
 - Two items in one list share an id.
 - `decision.chosen` is not an option id.
@@ -178,8 +179,8 @@ Warnings to fix before you show the plan:
   (`unknown source id "S9"; dropped`).
 - A source is never cited by a finding, a fact, or a chart.
 - A goal has no acceptance criteria. No step covers a goal.
-- A `score` is missing, is not a whole number from 1 to 5, or names an unknown
-  option or criterion. A criterion weight is not greater than 0.
+- A `score` is missing, is not a number from 1 to 5, or names an unknown option
+  or criterion. A criterion weight is not a number greater than 0.
 - `decision.chosen` is empty. `decision.drivers` is empty. A rejected option has
   no `rejectedBecause`.
 - A step has no `verify`.
@@ -204,9 +205,9 @@ sources.
 - Keep each `quote` short. Copy it verbatim from the source. Do not paraphrase
   inside a quote.
 - Add `retrieved` to every web source. Cite only what the page says.
-- Scores are whole numbers from 1 to 5. A higher score is better for the
-  criterion. Weights are positive whole numbers. Score every option on every
-  criterion.
+- Scores are numbers from 1 to 5 (fractions such as 2.5 are accepted). A higher
+  score is better for the criterion. Weights are numbers greater than 0
+  (fractions such as 1.5 are accepted). Score every option on every criterion.
 - Name the option you did not choose and say why in `rejectedBecause`.
 - Every step has `verify`: one check a person or a command can do. Write the
   command or the visible result.
@@ -269,7 +270,7 @@ This manifest is valid and gives zero warnings.
   "name": "rename-config-key",
   "lang": "en",
   "title": "Rename the retry config key",
-  "oneLiner": "Rename <code>retries</code> to <code>maxRetries</code> in one commit.",
+  "oneLiner": "Rename <span class=\"ref\" tabindex=\"0\" data-path=\"src/config.ts\" data-line=\"12\" data-desc=\"Current retry count key in the config reader.\">retries</span> to <span class=\"ref\" tabindex=\"0\" data-path=\"src/config.ts\" data-line=\"12\" data-desc=\"New retry count key in the config reader.\">maxRetries</span> in one commit.",
   "status": "draft",
   "request": {
     "original": "Rename the retries key in the config.",

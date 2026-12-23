@@ -286,6 +286,14 @@ describe("manifest checks", () => {
     const ui = jsonBlock(render(manifest()).html, "nsx-ui") as { comments: Record<string, string> };
     expect(ui.comments.copy).toBe("Sao chép bình luận");
   });
+
+  test("a title with HTML is escaped in the page head and heading", () => {
+    const r = render(manifest({ title: "<b>T</b> & more" }));
+    expect(r.exitCode).toBe(0);
+    expect(r.html).toContain("<title>&lt;b&gt;T&lt;/b&gt; &amp; more</title>");
+    expect(r.html).toContain('<h1 class="text-3xl font-bold">&lt;b&gt;T&lt;/b&gt; &amp; more</h1>');
+    expect(r.html).not.toContain("<h1 class=\"text-3xl font-bold\"><b>T</b>");
+  });
 });
 
 /** Run any CLI command in a scratch directory. */
@@ -311,6 +319,31 @@ describe("templates", () => {
     expect(r.exitCode).toBe(0);
     expect(r.html).toContain(">Features affected<");
     expect(r.html).toContain(">Structural<");
+  });
+
+  test("Vietnamese renders the lens headings in Vietnamese", () => {
+    const r = render(manifest({
+      lang: "vi",
+      lenses: { creational: "<p>c</p>", structural: "<p>s</p>", behavioral: "<p>b</p>" },
+    }));
+    expect(r.exitCode).toBe(0);
+    expect(r.html).toContain(">Khởi tạo<");
+    expect(r.html).toContain(">Cấu trúc<");
+    expect(r.html).toContain(">Hành vi<");
+    expect(r.html).not.toContain(">Creational<");
+  });
+
+  test("an interactive element in prose is not wrapped twice", () => {
+    const r = render(manifest({
+      lang: "en",
+      oneLiner: "The cache opens <a href='/x'>cache</a> or <button>cache</button>.",
+      concepts: [{ term: "cache", explain: "Stored data kept nearby." }],
+    }));
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings).toEqual([]);
+    expect(r.html).toContain("<a href='/x'>cache</a>");
+    expect(r.html).toContain("<button>cache</button>");
+    expect(r.html).toContain("The <span class=\"term\"");
   });
 
   test("template reviewer renders the same page as no template", () => {
@@ -378,6 +411,16 @@ describe("reviewer cases", () => {
     expect(existsSync(join(dir, ".ns-explain", "r.html"))).toBe(false);
   });
 
+  test("a case name from Object.prototype is rejected", () => {
+    const dir = join(work, `case-${++n}`);
+    mkdirSync(join(dir, ".ns-explain"), { recursive: true });
+    writeFileSync(join(dir, ".ns-explain", "r.json"), JSON.stringify(manifest({ case: "toString" })));
+    const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: dir, stderr: "pipe", stdout: "pipe" });
+    expect(run.exitCode).toBe(2);
+    expect(run.stderr.toString()).toContain('unknown case "toString"');
+    expect(existsSync(join(dir, ".ns-explain", "r.html"))).toBe(false);
+  });
+
   test("change without graph exits 2 and writes nothing", () => {
     const r = render(withoutGraph());
     expect(r.exitCode).toBe(2);
@@ -398,11 +441,11 @@ describe("reviewer cases", () => {
     expect(r.exitCode).toBe(0);
     expect(r.warnings).toEqual([]);
     expect(r.html).toContain("Nói cho dễ hiểu");
-    expect(r.html).toContain(">Structural<");
-    expect(r.html).toContain(">Behavioral<");
+    expect(r.html).toContain(">Cấu trúc<");
+    expect(r.html).toContain(">Hành vi<");
     expect(r.html).toContain(">Luồng chạy<");
     expect(r.html).not.toContain("Tính năng bị ảnh hưởng");
-    expect(r.html).not.toContain(">Creational<");
+    expect(r.html).not.toContain(">Khởi tạo<");
   });
 
   test("fault without behavioral warns and omits that section", () => {
@@ -460,7 +503,7 @@ describe("reviewer cases", () => {
     expect(r.html).toContain("Sửa câu chữ");
     expect(r.html).toContain("Nói cho dễ hiểu");
     expect(r.html).not.toContain(">Sơ đồ<");
-    expect(r.html).not.toContain(">Creational<");
+    expect(r.html).not.toContain(">Khởi tạo<");
   });
 
   test("wording shows each rule and no creational heading", () => {
@@ -546,7 +589,7 @@ describe("reviewer plan link", () => {
   });
   const change = (extra: Record<string, unknown> = {}) => manifest({
     lang: "en",
-    graph: { nodes: [{ id: "a", label: "A", path: "src/a.ts" }], edges: [], flows: [] },
+    graph: { nodes: [{ id: "a", label: "A", path: "src/a.ts", line: 1 }], edges: [], flows: [] },
     ...extra,
   });
   const sectionOf = (html: string) => html.match(/<section[^>]*data-nsx-field="plan"[\s\S]*?<\/section>/)?.[0] ?? "";

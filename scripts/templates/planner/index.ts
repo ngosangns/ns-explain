@@ -3,7 +3,7 @@
 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkBareCode, checkRefs } from "../../core/refs.ts";
+import { REF_RE, checkBareCode, checkRefs } from "../../core/refs.ts";
 import { escAttr, escHtml } from "../../core/html.ts";
 import { wrapConcepts } from "../../core/concepts.ts";
 import { diffManifests } from "../../core/revision.ts";
@@ -74,6 +74,12 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
 
   for (const [, html] of authored) for (const m of html.matchAll(DATA_PATH_RE)) env.embed.add(m[1]);
   for (const s of plan.sources) if ((s.kind === "code" || s.kind === "doc") && s.path) env.embed.add(s.path);
+  if (authored.some(([, html]) => /class\s*=\s*["'][^"']*\bterm\b/.test(html)))
+    warnings.push("hand-written .term span — list the word in concepts and let render wrap it");
+  for (const [, html] of authored) {
+    for (const m of html.matchAll(REF_RE))
+      env.labels.push(m[2].replace(/<[^>]+>/g, "").trim());
+  }
 
   const oneLiner = wrapConcepts(plan.oneLiner, concepts);
   env.prose.push(oneLiner);
@@ -116,7 +122,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     oneLiner,
     sections: [first, ...rest].filter(Boolean).join("\n  "),
     embed: [...env.embed],
-    ui: { comments: env.t.comments },
+    ui: { plain: env.t.plain, comments: env.t.comments },
     css: PLANNER_CSS,
     prose: env.prose,
     labels: env.labels,

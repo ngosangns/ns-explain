@@ -118,14 +118,14 @@ export interface Plan {
   unit: string;
 }
 
-const CONFIDENCES: readonly Confidence[] = ["high", "medium", "low"];
-const FINDING_STATUSES: readonly FindingStatus[] = ["verified", "inference"];
-const PLAN_STATUSES: readonly PlanStatus[] = ["draft", "approved", "in-progress", "done"];
-const SOURCE_KINDS: readonly SourceKind[] = ["web", "code", "command", "doc", "user", "history"];
-const OWNERS: readonly Owner[] = ["agent", "user"];
-const STATES: readonly StepState[] = ["todo", "doing", "done", "blocked"];
-const TONES: readonly Tone[] = ["good", "bad", "neutral"];
-const CLARIFICATION_BY: readonly ClarificationBy[] = ["user", "assumed"];
+export const CONFIDENCES: readonly Confidence[] = ["high", "medium", "low"];
+export const FINDING_STATUSES: readonly FindingStatus[] = ["verified", "inference"];
+export const PLAN_STATUSES: readonly PlanStatus[] = ["draft", "approved", "in-progress", "done"];
+export const SOURCE_KINDS: readonly SourceKind[] = ["web", "code", "command", "doc", "user", "history"];
+export const OWNERS: readonly Owner[] = ["agent", "user"];
+export const STATES: readonly StepState[] = ["todo", "doing", "done", "blocked"];
+export const TONES: readonly Tone[] = ["good", "bad", "neutral"];
+export const CLARIFICATION_BY: readonly ClarificationBy[] = ["user", "assumed"];
 const DEFAULT_UNIT = "h";
 const EPS = 1e-9;
 

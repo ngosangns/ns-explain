@@ -28,7 +28,12 @@ interface Out {
 }
 
 /** `user` and `repo` are file bodies; leave one out to leave that file missing. */
-function run(cmd: string, files: { user?: string; repo?: string } = {}, cwdIsHome = false): Out {
+function run(
+  cmd: string,
+  files: { user?: string; repo?: string } = {},
+  cwdIsHome = false,
+  cwdSub = "",
+): Out {
   const dir = join(work, `case-${++n}`);
   const home = join(dir, "home");
   const repo = join(dir, "repo");
@@ -36,8 +41,13 @@ function run(cmd: string, files: { user?: string; repo?: string } = {}, cwdIsHom
   mkdirSync(join(repo, ".ns-explain"), { recursive: true });
   if (files.user != null) writeFileSync(join(home, ".ns-explain", "glossary.json"), files.user);
   if (files.repo != null) writeFileSync(join(repo, ".ns-explain", "glossary.json"), files.repo);
+  let cwd = repo;
+  if (cwdSub) {
+    cwd = join(repo, cwdSub);
+    mkdirSync(cwd, { recursive: true });
+  }
   const r = Bun.spawnSync(["bun", CLI, ...cmd.split(" ")], {
-    cwd: cwdIsHome ? home : repo,
+    cwd: cwdIsHome ? home : cwd,
     // os.homedir() reads HOME on POSIX and USERPROFILE on Windows.
     env: { ...process.env, HOME: home, USERPROFILE: home },
     stdout: "pipe",
@@ -110,6 +120,49 @@ describe("glossary command", () => {
     const out = run("glossary", { user: keep("tool") }, true);
     expect(out.terms).toEqual(["tool"]);
     expect(out.stdout).not.toMatch(/user .*, repo/);
+  });
+
+  test("finds the repo file from a subfolder", () => {
+    const out = run("glossary", { repo: keep("composer") }, false, "a/b/c");
+    expect(out.exitCode).toBe(0);
+    expect(out.terms).toEqual(["composer"]);
+    expect(out.warnings).toEqual([]);
+  });
+
+  test("a manifest that writes a pinned term in different case warns on render", () => {
+    const dir = join(work, "glossary-render");
+    const home = join(dir, "home");
+    const repo = join(dir, "repo");
+    mkdirSync(join(home, ".ns-explain"), { recursive: true });
+    mkdirSync(join(repo, ".ns-explain"), { recursive: true });
+    writeFileSync(join(home, ".ns-explain", "glossary.json"), keep("composer"));
+    writeFileSync(join(repo, ".ns-explain", "glossary.json"), keep("toolbar"));
+    writeFileSync(
+      join(repo, ".ns-explain", "r.json"),
+      JSON.stringify({ title: "T", oneLiner: "Use Toolbar and Composer here.", graph: { nodes: [], edges: [], flows: [] } }),
+    );
+    const r = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], {
+      cwd: repo,
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const stderr = r.stderr.toString();
+    expect(r.exitCode).toBe(0);
+    expect(stderr).toContain('glossary: "Toolbar" should be written "toolbar"');
+    expect(stderr).toContain('glossary: "Composer" should be written "composer"');
+    // Exact spelling gives no glossary warning.
+    writeFileSync(
+      join(repo, ".ns-explain", "r.json"),
+      JSON.stringify({ title: "T", oneLiner: "Use toolbar and composer here.", graph: { nodes: [], edges: [], flows: [] } }),
+    );
+    const clean = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], {
+      cwd: repo,
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(clean.stderr.toString()).not.toContain("glossary:");
   });
 });
 

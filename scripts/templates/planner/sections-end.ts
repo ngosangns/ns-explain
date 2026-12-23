@@ -48,7 +48,7 @@ export function chartsSection(env: Env): Sec | null {
   }
   const coverage = coverageChart(env);
   if (coverage) parts.push(coverage);
-  if (plan.charts.length === 0) return null;
+  if (parts.length === 0) return null;
   return section("charts", t.chartsTitle, parts.join(""));
 }
 

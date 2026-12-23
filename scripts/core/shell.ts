@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { escHtml, escJson } from "./html.ts";
+import { escAttr, escHtml, escJson } from "./html.ts";
 import type { Concept } from "./concepts.ts";
 import { SHARED_COPY } from "./l10n.ts";
 import type { Lang } from "./template.ts";
@@ -68,12 +68,12 @@ export async function clientBundle(): Promise<string> {
 /** The finished HTML document: shell + sections + stores + bundle. */
 export async function renderShell(input: ShellInput): Promise<string> {
   const shared = SHARED_COPY[input.lang];
-  const fixedTheme = input.theme && input.theme !== "system";
+  const fixedTheme = input.theme && input.theme !== "system" ? input.theme : "";
   const map: Record<string, string> = {
     LANG: input.lang,
-    TITLE: input.title,
+    TITLE: escHtml(input.title),
     ONELINER: input.oneLiner,
-    THEME_ATTR: fixedTheme ? ` data-theme="${escHtml(input.theme)}"` : "",
+    THEME_ATTR: fixedTheme ? ` data-theme="${escAttr(fixedTheme)}"` : "",
     THEME_SCRIPT: fixedTheme ? "" : SYSTEM_THEME_SCRIPT,
     EXTRA_HEAD: input.extraHead || "",
     CSS: input.css ? `\n<style>\n${input.css}\n</style>` : "",

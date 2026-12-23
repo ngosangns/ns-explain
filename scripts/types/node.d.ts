@@ -4,11 +4,17 @@ declare const process: {
   argv: string[];
   execPath: string;
   platform: string;
+  cwd(): string;
   exitCode?: number;
   exit(code?: number): never;
   stdout: { write(s: string): void };
   on(event: string, handler: () => void): void;
 };
+
+declare module "node:fs" {
+  export function realpathSync(path: string): string;
+  export function existsSync(path: string): boolean;
+}
 
 declare module "node:fs/promises" {
   export function readFile(path: string, encoding: "utf8"): Promise<string>;

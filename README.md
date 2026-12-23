@@ -6,10 +6,11 @@ then export one HTML file. This repository is both the user-level skill and the
 
 The skill (`SKILL.md`) tells an agent how to read a commit, branch, or diff and
 answer through three lenses (creational, structural, behavioral), or how to
-research a request and write a plan. When the user also asks for a file, the
-agent writes a JSON manifest and this CLI renders it into a fixed HTML page. The
-agent never writes the HTML itself. The manifest field `template` picks the page
-type: `reviewer` (default) or `planner`.
+research a request and write a plan. After the chat reply, the agent writes a
+JSON manifest and this CLI renders it into a fixed HTML page, then serves that
+page and opens it in the browser. The agent never writes the HTML itself. The
+manifest field `template` picks the page type: `reviewer` (default) or
+`planner`.
 
 ## Install the skill
 
@@ -86,7 +87,8 @@ Pin terms that the agent must not translate, such as product or editor names:
   `.term` spans, concepts that never appear in the prose, pinned glossary terms
   with different letter case). The file is still written; fix the warnings and
   render again.
-- A missing `title`, `oneLiner`, or `graph` exits with code 2.
+- A missing `title`, `oneLiner`, or `graph` exits with code 2. The `wording`
+  case needs no `graph`.
 
 ### serve
 

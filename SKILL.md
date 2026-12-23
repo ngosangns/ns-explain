@@ -115,7 +115,7 @@ If this conversation already explained the change and the user only asks for the
 
 ### Serve the HTML page
 
-Do these steps after every chat reply.
+Do these steps after every chat reply that explains something. If there is nothing to explain, say so and do not render a page.
 
 The exported document comes from a fixed template rendered by the skill's own CLI — never hand-write the HTML document, its CSS, or its wiring; you author only a JSON manifest. This is what keeps every export structurally identical. Do not invoke any other skill for this — the export workflow lives here.
 
@@ -153,11 +153,11 @@ Mark a claim you did not verify as an inference.
 
 ### Serve the HTML page
 
-Do these steps after every chat reply. The page holds the sources, the matrix, and the answer boxes.
+Do these steps after every chat reply that gives a plan. If the reply only asks the user a question, wait for the answer first. The page holds the sources, the matrix, and the answer boxes.
 
 1. Run `node <this skill's dir>/scripts/ns-explain.ts playbook planner` and read it end to end. It prints the glossary, the shared rules, and the planner schema. Follow it.
 2. Write the manifest to `.ns-explain/<short-kebab-name>.json` with `"template": "planner"`. Reuse the research you already did. Do not read the sources a second time.
 3. Run `node <this skill's dir>/scripts/ns-explain.ts render .ns-explain/<name>.json`. Add `--check-sources` when the plan cites web pages. Fix every warning and render again.
-4. Run `node <this skill's dir>/scripts/ns-explain.ts serve .ns-explain/<name>.html` as a background process. Give the user the URL it prints.
+4. Run `node <this skill's dir>/scripts/ns-explain.ts serve .ns-explain/<name>.html` as a background process. It opens the browser. Give the user the URL it prints.
 5. Review loop. The user answers the open questions on the page, comments on any block, and presses Approve or Request changes. They paste the copied block back. It has `Field:` lines, `## Answers`, and `## Decision`. Write each answer into `questions[].answer`. Resolve each comment by editing the field it names. Set `status: "approved"` only after an `approve` verdict and when no blocking question lacks an answer. Render again. The page lists the changes since the last render. Keep the server running.
 6. After approval, run `node <this skill's dir>/scripts/ns-explain.ts tasks .ns-explain/<name>.json` and load the steps into your todo list in dependency order. Update each step `state` in the manifest while you work.

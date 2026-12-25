@@ -44,7 +44,7 @@ node scripts/ns-explain.ts serve .ns-explain/<name>.html
 | --- | --- |
 | `help` (or no command) | Prints the command and manifest-field index. An unknown command prints the same index and exits with code 2. |
 | `templates` | Lists the templates, with one line on when to use each. |
-| `playbook [template]` | Without a template: lists the templates. With a template: prints the glossary, the shared rules (`scripts/playbook-shared.md`), and that template's `playbook.md` (manifest schema, authoring rules). Read it before writing a manifest. |
+| `playbook [template]` | Without a template: lists the templates. With a template: prints the glossary, the shared rules (`scripts/playbook-shared.md`), that template's `playbook.md` (manifest schema, authoring rules), and, when the repository has one, `.ns-explain/rules.md`. Read it before writing a manifest. |
 | `render <manifest.json> [--check-sources]` | Validates the manifest, bundles the viewer with `bun build`, and writes one self-contained HTML file. `--check-sources` also requests every `web` source URL of a planner manifest and warns about failures. |
 | `tasks <manifest.json>` | Planner only. Prints the steps in dependency order, one per line, for a todo list. |
 | `serve <file.html> [--port <n>] [--no-open]` | Serves the file's directory over HTTP and opens the browser. |
@@ -303,6 +303,7 @@ move into an open dialog or popover, because those sit above the page.
 SKILL.md                         skill instructions for the agent (router)
 scripts/ns-explain.ts            CLI dispatch: playbook, templates, render, serve, tasks, glossary
 scripts/serve.ts                 local HTTP server used by `serve`
+scripts/rules.ts                 rules of one repository (.ns-explain/rules.md)
 scripts/playbook-shared.md       shared rules, printed first by `playbook <template>`
 scripts/core/                    shared code: html, concepts, refs, graph, charts, revision, l10n, shell
 scripts/core/shell.html          fixed HTML shell filled in by `render`

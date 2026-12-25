@@ -8,7 +8,7 @@
 // Usage:
 //   node ns-explain.ts                          terse index
 //   node ns-explain.ts playbook                 list templates
-//   node ns-explain.ts playbook <template>      glossary + shared rules + that template's playbook
+//   node ns-explain.ts playbook <template>      glossary + shared rules + that template's playbook + repo rules
 //   node ns-explain.ts templates                list templates
 //   node ns-explain.ts glossary                 terms to keep untranslated (user + repo files)
 //   node ns-explain.ts render <file.json> [--check-sources]   -> .ns-explain/<name>.html
@@ -20,6 +20,7 @@ import { resolve, dirname, join, basename } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { checkGlossary, formatGlossary, loadGlossary } from "./glossary.ts";
+import { repoRulesBlock } from "./rules.ts";
 import { conceptIsPresent, normalizeConcepts } from "./core/concepts.ts";
 import { checkRefs } from "./core/refs.ts";
 import { secretReason } from "./core/secrets.ts";
@@ -37,7 +38,7 @@ const HELP = `ns-explain artifact renderer — fixed HTML shell, manifest-driven
 
 commands:
   playbook                 list templates and when to use each
-  playbook <template>      glossary + shared rules + that template's playbook (read before writing a manifest)
+  playbook <template>      glossary + shared rules + that template's playbook + repo rules (read before writing a manifest)
   templates                list templates
   glossary                 terms the agent must keep untranslated (~/.ns-explain/glossary.json + .ns-explain/glossary.json)
   render <manifest.json>   build the viewer and pack it into .ns-explain/<name>.html (--check-sources: planner also checks source URLs)
@@ -107,7 +108,7 @@ async function playbook(id: string | undefined): Promise<void> {
     return;
   }
   const shared = await readFile(join(DIR, "playbook-shared.md"), "utf8");
-  process.stdout.write(`${await glossaryBlock()}${shared}\n---\n\n${body}`);
+  process.stdout.write(`${await glossaryBlock()}${shared}\n---\n\n${body}${await repoRulesBlock()}`);
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {

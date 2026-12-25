@@ -606,6 +606,35 @@ describe("reviewer case review", () => {
   });
 });
 
+describe("rules of a repository", () => {
+  const playbook = (rules?: string) => {
+    const dir = join(work, `case-${++n}`);
+    mkdirSync(join(dir, ".ns-explain"), { recursive: true });
+    mkdirSync(join(dir, ".git"));
+    mkdirSync(join(dir, "home"));
+    if (rules != null) writeFileSync(join(dir, ".ns-explain", "rules.md"), rules);
+    const run = Bun.spawnSync(["bun", CLI, "playbook", "reviewer"], {
+      cwd: dir, stderr: "pipe", stdout: "pipe", env: { ...process.env, HOME: join(dir, "home") },
+    });
+    // The empty glossary block names the folder of this case.
+    return { out: run.stdout.toString().replaceAll(dir, "<dir>").replaceAll("/private<dir>", "<dir>"), exitCode: run.exitCode };
+  };
+
+  test("should print the repository rules last when the repository has them", () => {
+    const r = playbook("- Run the route check after you add a route.\n");
+    expect(r.exitCode).toBe(0);
+    expect(r.out).toEndWith("# Rules of this repository\n\n- Run the route check after you add a route.\n");
+  });
+
+  test("should print nothing more when the repository has no rules", () => {
+    const without = playbook();
+    expect(without.exitCode).toBe(0);
+    expect(without.out).not.toContain("# Rules of this repository\n\n-");
+    expect(playbook("x").out.startsWith(without.out)).toBe(true);
+    expect(playbook("  \n").out).toBe(without.out);
+  });
+});
+
 describe("secrets stay out of the page", () => {
   // Built at run time, so no key text sits in the repository.
   const header = ["-----BEGIN", "RSA", "PRIVATE", "KEY-----"].join(" ");

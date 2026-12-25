@@ -65,6 +65,12 @@ rule only in the chat or in a manifest: the next report would translate the
 word again. A broken file is skipped with a `warning:` line on stderr, so run
 `glossary` after you edit it.
 
+## Rules of this repository
+
+`.ns-explain/rules.md` at the repository root holds rules for one repository
+only. `playbook` prints it after the template rules. It can add checks. It does
+not change the manifest schema. Keep it under 40 lines.
+
 ## Review comments
 
 Every export includes a comment layer; it needs no manifest field. The reader

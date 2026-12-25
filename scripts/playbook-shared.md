@@ -170,6 +170,9 @@ Do these checks before you write a path or a `diff` in the manifest:
 - Print the diff of such a file only by name, for example with
   `git diff --name-only`.
 
+`render` leaves out an environment file and a file or a diff that shows a private
+key, and it warns. It does not find a password or a token. Keep to the rules above.
+
 ## Concepts the user asked about — `concepts`
 
 Only when the user asked what a word or idea means. Each `explain` is the

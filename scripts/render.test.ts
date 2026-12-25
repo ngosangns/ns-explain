@@ -606,6 +606,53 @@ describe("reviewer case review", () => {
   });
 });
 
+describe("secrets stay out of the page", () => {
+  // Built at run time, so no key text sits in the repository.
+  const header = ["-----BEGIN", "RSA", "PRIVATE", "KEY-----"].join(" ");
+  const fakeKey = `${header}\nTHIS-IS-NOT-A-KEY-only-a-test-value\n`;
+  const tree = (path: string, diff: string) => [{
+    label: "sign-in",
+    changes: [{ kind: "added", text: "a key", hunks: [{ path, diff, explain: "Adds a key." }] }],
+  }];
+
+  test("should not embed a file that holds a private key", () => {
+    const r = render(manifest({ lang: "en", files: ["deploy.pem", "a.ts"] }), {
+      "deploy.pem": fakeKey,
+      "a.ts": "body-of-the-plain-file",
+    });
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings).toContain("deploy.pem: not embedded — it holds a private key");
+    expect(r.html).toContain("body-of-the-plain-file");
+    expect(r.html).not.toContain("only-a-test-value");
+  });
+
+  test("should not embed an environment file but should embed its example", () => {
+    const r = render(manifest({ lang: "en", files: [".env", ".env.example"] }), {
+      ".env": "VALUE=only-a-test-value",
+      ".env.example": "VALUE=body-of-the-example",
+    });
+    expect(r.warnings).toContain(".env: not embedded — it is an environment file");
+    expect(r.html).toContain("body-of-the-example");
+    expect(r.html).not.toContain("only-a-test-value");
+  });
+
+  test("should leave out a hunk diff that shows a private key", () => {
+    const r = render(manifest({ lang: "en", featureTree: tree("gone.pem", `+${fakeKey}`) }));
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings.join("\n")).toContain("diff of gone.pem left out — it holds a private key");
+    expect(r.html).toContain("Adds a key.");
+    expect(r.html).not.toContain("only-a-test-value");
+  });
+
+  test("should leave out a diff from the middle of a key file", () => {
+    const r = render(manifest({ lang: "en", featureTree: tree("deploy.pem", "+only-a-test-value") }), {
+      "deploy.pem": fakeKey,
+    });
+    expect(r.warnings.join("\n")).toContain("diff of deploy.pem left out");
+    expect(r.html).not.toContain("only-a-test-value");
+  });
+});
+
 describe("data-nsx-field hooks", () => {
   const full = manifest({
     lang: "en",

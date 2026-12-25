@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { checkGlossary, formatGlossary, loadGlossary } from "./glossary.ts";
 import { conceptIsPresent, normalizeConcepts } from "./core/concepts.ts";
 import { checkRefs } from "./core/refs.ts";
+import { secretReason } from "./core/secrets.ts";
 import { renderShell } from "./core/shell.ts";
 import { getTemplate, importIfPresent, listTemplates, templateIds } from "./core/template.ts";
 import { resolveCase } from "./templates/reviewer/cases.ts";
@@ -185,11 +186,16 @@ async function render(manifestPath: string, flags: string[]) {
   const store: Record<string, string> = {};
   const missing: string[] = [];
   for (const p of [...paths].sort()) {
+    let body: string;
     try {
-      store[p] = await readFile(resolve(p), "utf8");
+      body = await readFile(resolve(p), "utf8");
     } catch {
       missing.push(p);
+      continue;
     }
+    const secret = secretReason(p, body);
+    if (secret) warnings.push(`${p}: not embedded — ${secret}`);
+    else store[p] = body;
   }
 
   const html = await renderShell({

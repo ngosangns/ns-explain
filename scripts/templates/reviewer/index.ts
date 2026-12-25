@@ -9,6 +9,7 @@ import { inertTerms, wrapConcepts } from "../../core/concepts.ts";
 import type { Concept } from "../../core/concepts.ts";
 import { REF_RE, checkBareCode, refSpan } from "../../core/refs.ts";
 import { validateGraph } from "../../core/graph.ts";
+import { secretDiffReason } from "../../core/secrets.ts";
 import type { RenderContext, Template, TemplateResult } from "../../core/template.ts";
 import { L10N } from "./l10n.ts";
 import type { Copy, PlanCopy, ReviewCopy, TestCopy } from "./l10n.ts";
@@ -67,7 +68,9 @@ function cleanHunk(raw: unknown, where: string, warnings: string[]): FeatureHunk
     warnings.push(
       `featureTree: ${where} hunk has no plain explanation — say what this diff does in a sentence a reader understands`,
     );
-  return { path, line, diff, explain };
+  const secret = secretDiffReason(path, diff);
+  if (secret) warnings.push(`featureTree: ${where} diff of ${path} left out — ${secret}`);
+  return { path, line, diff: secret ? "…" : diff, explain };
 }
 
 function cleanHunks(raw: unknown, where: string, warnings: string[]): FeatureHunk[] {

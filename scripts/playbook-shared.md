@@ -2,14 +2,8 @@
 
 Fetched on demand by `ns-explain.ts playbook <template>` — read it fully before
 writing a manifest. This file holds the rules every template shares. The
-template's own playbook follows it. The exported HTML document comes from a
-**fixed template** (`scripts/core/shell.html` plus the section code of the
-template named in the manifest field `template`, default `reviewer`): the
-renderer injects a JSON manifest you write; you never author the HTML shell, its
-CSS, or its wiring. The diagram viewer and the page runtime are TypeScript.
-`render` builds them and packs the bundle into the HTML, so the export is one
-file. This is what keeps every export structurally identical — only the content
-varies.
+template's own playbook follows it. The page comes from a fixed template. You
+write only a JSON manifest, never the HTML, its CSS, or its wiring.
 
 Templates: run `ns-explain.ts templates` to list them. `reviewer` explains a
 code change. Its manifest field `case` picks the sections (`change`, `fault`,
@@ -161,10 +155,20 @@ path stays out of the sentence:
   filename as the label — that is the file's name, not a location leak.
   `render` warns when a label looks like a path. `class` may hold `ref`
   together with other tokens.
-- Click shows the popover (path + desc + "View file"). Hover does not. "View
-  file" opens the file dialog syntax-highlighted, scrolled to `data-line`.
 - The renderer reads every file a `data-path` or graph `path` points at and
   embeds it — write the span, never the file body.
+
+## Before you embed a file
+
+`render` copies the whole body of every referenced file into the HTML page.
+Do these checks before you write a path or a `diff` in the manifest:
+
+- Do not reference a file that holds a secret: a private key, a password, a
+  token, or an environment file. Do not copy such a line into a `diff`.
+- If a secret is part of the change, name the file and say that it holds a
+  secret. Do not write its value in the chat or in the manifest.
+- Print the diff of such a file only by name, for example with
+  `git diff --name-only`.
 
 ## Concepts the user asked about — `concepts`
 
@@ -178,22 +182,10 @@ spans; `render` wraps the words. `render` warns on a hand-written `.term`.
 ]
 ```
 
-- `term` — the word as it should be found in the prose. Matching is
-  case-insensitive, whole-word, and Unicode-normalized (`NFC` or `NFD` both
-  match). Runs of spaces in the text match one space. `timeout` also wraps
-  `Timeout` and does not wrap `setTimeout` or `tu\u0301`. A longer term wins over
-  a shorter one inside it (`page size` before `page`). A term shorter than two
-  characters is rejected with a warning.
+- `term` — the word as it stands in the prose. Matching ignores letter case and
+  takes whole words only. A term needs two characters or more.
 - `explain` — plain text, one short paragraph. No file names.
-- `render` wraps each match in the prose of the template (reviewer: the
-  one-liner, the feature tree, the plain terms, and the three lenses). It does
-  not wrap inside a `.ref`, a `.term`, `<code>`, `<pre>`, or an interactive
-  element (`<a>`, `<button>`, `<label>`, `<summary>`, `<select>`, `<textarea>`,
-  `<option>`, or any element with an interactive ARIA role), so links and
-  controls do not get a nested button. It never matches inside an HTML entity
-  (`R&amp;D` stays whole).
-- Click opens the popover with that explanation. Hover does not. Closing
-  matches `.ref`: click the word again, click outside, or press Escape.
+- `render` wraps each match in the prose. It leaves code, links, and controls alone.
 - A `.ref` or a diagram node label whose text is exactly that word keeps
   its own popover and adds this explanation under it. An edge with `decides`
   shows `label — decides`, so exact-label matching does not apply to that edge.
@@ -209,7 +201,6 @@ once. Never several diagrams, never Mermaid/SVG/images.
 
 ```json
 {
-  "labels": { "structural": "Structural", "creational": "Creational", "behavioral": "Behavioral" },
   "nodes": [
     { "id": "orderFilter", "label": "OrderFilter", "kind": "class",
       "parent": "pkgOrders",
@@ -246,26 +237,8 @@ once. Never several diagrams, never Mermaid/SVG/images.
 - `change` drives color: `added` green, `modified` amber, `removed` red dimmed
   + dashed (always visible — before/after in one view), `same` neutral.
 - Node `desc`, edge `label`/`decides`, and flow `note`s are in the document
-  language; identifiers stay verbatim. The renderer sets the legend language
-  from `lang`. `labels` is accepted but ignored.
-- The viewer shows **one merged graph** — there is no lens switcher and no
-  separate per-lens diagrams; every element is always on the canvas. A drag
-  with the left or the wheel (middle)
-  mouse button pans the graph, including one that starts on a node, edge, or
-  package container. The wheel scrolls the
-  page. Cmd/Ctrl + scroll zooms the graph. A fullscreen button on the canvas
-  opens a dialog that fills the browser tab with this same diagram. The flow
-  controls and the step list are hidden until that dialog is open, where they
-  sit in a panel on the right and the graph keeps the remaining width.
-  Package containers still stay open.
-- Click a child node or an edge → the `.ref` popover (name, path, desc,
-  **structural relations** — its incoming/outgoing hops — and View file).
-  A package/module container does not open the popover. Clicking one closes
-  an open popover and clears the focused node or edge: the click highlight
-  and the active flow step. Hover does not open it. Click the same element
-  again, or click empty canvas, to close the popover.
-  A drag pans; it does not move the node. In the fullscreen dialog, the flow
-  panel replays `flows` step by step.
+  language; identifiers stay verbatim.
+- One merged graph shows every element. Do not make one graph for each lens.
 - Child nodes and edges carry `path` + `line` so the popover is complete:
   nodes point at the symbol's definition, edges point at the **call site** —
   the source node's file/line where the hop happens. `render` warns on a node

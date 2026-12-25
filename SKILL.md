@@ -74,6 +74,13 @@ Use GitButler when `but` manages the repo. Otherwise use git.
 - Uncommitted: `but diff`, or `git diff` and `git status`.
 - One commit: `but show <commit>`, or `git show <commit>`.
 - A branch: `but branch show <branch> -f` and `but diff <branch>`, or `git log <base>..<branch>` and `git diff <base>...<branch>`.
+- A pull request: read the description, the base branch, and the diff with the forge's command line tool, for example `gh pr view <n>` and `gh pr diff <n>`. Read only. Do not comment, approve, or push.
+
+Before you explain a diff, check these three things:
+
+1. **The real base.** If the change stands on another open change, read only the difference from that parent. If the diff repeats lines of the parent, say which lines are new.
+2. **Noise.** Compare the diff size with `git diff -w --stat`. If most lines differ only in spaces or line endings, say so and explain only the rest.
+3. **The description is a claim.** Compare it with the diff. Say what the diff does not do, and what it does that the description does not mention.
 
 Read the changed files when the diff is truncated. Explain only what that diff shows. If the case is `change` and nothing changed, say so and stop. If the case is `map`, explain the code the user named. Do not stop because the git tree is clean.
 
@@ -120,11 +127,10 @@ Do these steps after every chat reply that explains something. If there is nothi
 The exported document comes from a fixed template rendered by the skill's own CLI — never hand-write the HTML document, its CSS, or its wiring; you author only a JSON manifest. This is what keeps every export structurally identical. Do not invoke any other skill for this — the export workflow lives here.
 
 1. Run `node <this skill's dir>/scripts/ns-explain.ts playbook reviewer` and read it end to end — it prints the shared rules, the manifest schema, the `.ref` component-reference contract, the diagram's JSON DSL, and the render/serve commands. Follow it.
-2. Write the manifest to `.ns-explain/<short-kebab-name>.json` under the current working directory. Set `case` to the row you chose. Reuse the sections that case lists. Do not re-derive them from the diff a second time. `change` reuses the one-liner, feature tree, plain terms, three lenses, pseudocode flows, and graph. `fault` reuses plain terms, structural, behavioral, flows, and graph. `map` reuses plain terms, structural, flows, and graph. `wording` reuses plain terms and `edits`, and omits `graph`. Put each requested concept in `concepts` as `{term, explain}` where `explain` is the reply text from the Concepts block. The playbook owns that field: render wraps the words, so do not hand-write popover spans. If an export of this explanation already exists, add the concepts to its manifest and render again. If that export has no manifest, explain in chat and leave the HTML alone.
-   - If the explained change adds or edits tests, also fill `testResults` (the report's last section; the playbook has the shape). Take every number from a test run that actually happened in this session: the real command, the real passed/total/skipped counts, the real failure messages. Never invent or round numbers. If no run happened, set `testResults.notRun` to the reason instead. State honestly whether the run was `full` (whole repo), `package` (the package holding the change), or `related` (only those specs), and say so in `scopeNote`. If an earlier run failed and a fix made it pass, keep that run in `earlier`. Each added or modified test gets its verbatim name and a sentence on the behavior it checks. Omit the field when the change touches no tests.
+2. Write the manifest to `.ns-explain/<short-kebab-name>.json` under the current working directory. Set `case` to the row you chose. Reuse the sections that case lists. Do not re-derive them from the diff a second time. Put each requested concept in `concepts`. If an export of this explanation already exists, add the concepts to its manifest and render again. If that export has no manifest, explain in chat and leave the HTML alone.
 3. Run `node <this skill's dir>/scripts/ns-explain.ts render .ns-explain/<name>.json` — it builds the TypeScript diagram viewer and page runtime, packs that bundle into `.ns-explain/<name>.html`, and embeds every referenced file's body. The export is one HTML file. Fix anything it warns about and re-render.
 4. Serve it: run `node <this skill's dir>/scripts/ns-explain.ts serve .ns-explain/<name>.html` as a background process. It serves the file's directory over a local HTTP server and opens the browser. Give the user the URL it prints. Stop it when the session ends.
-5. Stop there. Deliver a finished exported document — no polling. The page has a built-in comment layer (hover a block or select text, then click the comment icon; this also works inside feature popovers, reference popovers and the file view). The `Comments` button lists them with jump, edit and delete, and the `Copy comments` button copies every comment with its position. When the user pastes that block back, treat each numbered comment as an edit to the manifest: change `.ns-explain/<name>.json` accordingly, render again, and keep the server running.
+5. Stop there. Deliver a finished exported document — no polling. When the user pastes review comments back, change the manifest, render again, and keep the server running. The playbook has the format.
 
 ## Template: planner
 
@@ -159,5 +165,5 @@ Do these steps after every chat reply that gives a plan. If the reply only asks 
 2. Write the manifest to `.ns-explain/<short-kebab-name>.json` with `"template": "planner"`. Reuse the research you already did. Do not read the sources a second time.
 3. Run `node <this skill's dir>/scripts/ns-explain.ts render .ns-explain/<name>.json`. Add `--check-sources` when the plan cites web pages. Fix every warning and render again.
 4. Run `node <this skill's dir>/scripts/ns-explain.ts serve .ns-explain/<name>.html` as a background process. It opens the browser. Give the user the URL it prints.
-5. Review loop. The user answers the open questions on the page, comments on any block, and presses Approve or Request changes. They paste the copied block back. It has `Field:` lines, `## Answers`, and `## Decision`. Write each answer into `questions[].answer`. Resolve each comment by editing the field it names. Set `status: "approved"` only after an `approve` verdict and when no blocking question lacks an answer. Render again. The page lists the changes since the last render. Keep the server running.
+5. When the user pastes the review block back, follow "Review loop" in the playbook. Keep the server running.
 6. After approval, run `node <this skill's dir>/scripts/ns-explain.ts tasks .ns-explain/<name>.json` and load the steps into your todo list in dependency order. Update each step `state` in the manifest while you work.

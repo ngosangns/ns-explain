@@ -162,22 +162,6 @@ Fields:
   like code (camelCase, snake_case, `file.ext`, `a/b/c`, `foo()`, `data-*`),
   when the tree is flat or still grouped by change type, or when a leaf has
   no `changes`.
-  Each level indents by one guide, and a long description wraps under its
-  own text. Each item shows its own description on the row: modified is the old
-  behavior struck, then the new one; added is the new behavior; removed is
-  struck. A node that has source hunks on itself or under it is a text
-  button. Click opens a popover of those relative hunks only — the unified
-  diff that implements this item and the smaller items under it. A hunk that
-  comes from a smaller item is named by its place under this item. Each hunk
-  shows a plain sentence of what that diff does, then its repo path and the
-  diff. The sentence is `explain`: one or two sentences a reader understands,
-  in the document language, about this hunk only — not a repeat of the row.
-  The item's own description stays on the row and is not repeated in the
-  popover. Hover does not open it. Escape or a click outside closes it. A
-  diff line that starts with `+` is green; a line that starts with `-` is
-  red. Modified description text stays red then green. Removed description
-  text stays struck and red. Added description text stays green. The Sửa
-  badge is a red-to-green bar, not yellow.
   `hunks` is `[{path, line, diff, explain}]`. `path` is repo-relative.
   `line` is the line in the file after the change, when the hunk still has
   one. `diff` is the unified-diff body (` `, `+`, `-` lines) for that
@@ -228,9 +212,6 @@ Fields:
     `name` is verbatim, `behavior` is one plain sentence of what the test checks
     (not a restatement of the name). A test with its own `line` is also a `.ref`.
     Spec files are embedded automatically.
-  - Built from `h2`, `p`, `ul`/`li` only, so each part is commentable. `render`
-    warns when `passed > total`, when failures are listed but counts say all
-    passed, when a test has no `behavior`, and when a spec path is unreadable.
 
 ## Content rules (same as the chat reply)
 
@@ -242,8 +223,3 @@ Fields:
   feature tree. `explain` names no files and no identifiers.
 - Every flow from the reply ships as a `pseudocode` entry; the behavioral
   outcomes live in `graph.flows`.
-- Test results: when the change touches tests, the last section reports the run
-  honestly — real command, real counts, and whether the run was the full suite,
-  the package, or only related specs. Never invent or round numbers; with no
-  run, use `notRun` and say why. Each added or modified test states the
-  behavior it checks, not its name again.

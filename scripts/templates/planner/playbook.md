@@ -22,15 +22,15 @@ Do the steps in this order. Do not write a plan from memory.
 2. Research the code base, the docs, the web, and the history (commits,
    earlier sessions). Add a `source` the moment you read something. Do not add
    sources later from memory.
-3. Write `findings`. Each finding cites one or more sources.
+3. Check the premise on the current code. Reproduce the fault, or follow it from
+   the input to the wrong result. Look for an open or merged change that already
+   does the work. If the premise is false, say so and stop.
+   Then write `findings`. Each finding cites one or more sources.
 4. Write `options`, `criteria`, and `scores`.
 5. Write the `decision`. Name the findings that drive it.
 6. Write `phases` and `steps`.
 7. Write `risks`, `questions`, and `assumptions`.
-8. Write `.ns-explain/<name>.json`.
-9. Run `ns-explain.ts render .ns-explain/<name>.json`. Fix every warning.
-   Render again.
-10. Run `ns-explain.ts serve .ns-explain/<name>.html` and give the user the URL.
+8. Write the manifest, render it, and serve it as the shared rules say.
 
 ## Manifest schema
 
@@ -173,25 +173,10 @@ Hard errors:
 
 Warnings to fix before you show the plan:
 
-- An item has no `id`, or a value is not in its enum (the default is used).
-- A `code` or `doc` source has no `path`. A `command` source has no `command`.
-- A finding has no sources (`no sources`), or an id points to nothing
-  (`unknown source id "S9"; dropped`).
-- A source is never cited by a finding, a fact, or a chart.
-- A goal has no acceptance criteria. No step covers a goal.
-- A `score` is missing, is not a number from 1 to 5, or names an unknown option
-  or criterion. A criterion weight is not a number greater than 0.
-- `decision.chosen` is empty. `decision.drivers` is empty. A rejected option has
-  no `rejectedBecause`.
-- A step has no `verify`.
-- An estimate is not `o <= m <= p`, or a value is not positive. Steps use mixed
-  units.
-- A blocking question has no `default`.
-- `status` is not `draft` while a blocking question has no answer. `status` is
-  `done` while a step is not `done`.
-- A chart has no `source`, or its source id is unknown.
-- A `[S9]` or `[F9]` id in an HTML field that does not exist.
-- Bare `<code>` identifiers and `.ref` spans without `data-desc` (shared rules).
+`render` prints one line for each problem, with its path. Fix every line. The
+usual ones are a finding without a source, a goal that no step covers, a step
+without `verify`, a rejected option without `rejectedBecause`, and a blocking
+question without a `default`.
 
 `render --check-sources` also sends a request to every `web` source URL. It
 prints `warning: source S1 <url> -> 404` for each URL that fails and one line
@@ -212,6 +197,12 @@ sources.
 - Every step has `verify`: one check a person or a command can do. Write the
   command or the visible result.
 - Make each step small enough for one commit.
+- When one fault stands in several places, list every place in one step. Prefer
+  one shared helper to the same edit in each module.
+- When a step refuses something that worked before, plan it in this order: count
+  the affected cases, log only, then refuse. Give the setting that turns it off.
+- When steps ship in separate changes, write the merge order and the deploy
+  order in `detail`, and set `dependsOn`.
 - Estimates are PERT numbers `o` (best case), `m` (most likely), `p` (worst
   case) in one unit for the whole plan. The default unit is `h`.
 - A chart number needs a `source`. Take the number from a source you recorded.
@@ -222,17 +213,8 @@ sources.
 
 ## Review loop
 
-The page shows a box for each open question. The user can answer them, comment
-on any block, and press `Approve` or `Request changes`. The `Copy comments`
-button copies everything. The user pastes the block back to you.
-
-The block has these parts:
-
-- Comment entries. A `Field:` line names the manifest field, for example
-  `Field: phases[P1].steps[T1.2]`.
-- `## Answers`: one entry per answered question, with `Field: questions[Q1]`
-  and `Answer:`.
-- `## Decision`: `Verdict: approve` or `Verdict: request-changes`, and `Note:`.
+The user pastes a block back with comments, `## Answers`, and `## Decision`. The
+shared rules describe its format.
 
 Do this for each part:
 

@@ -6,8 +6,8 @@ template's own playbook follows it. The page comes from a fixed template. You
 write only a JSON manifest, never the HTML, its CSS, or its wiring.
 
 Templates: run `ns-explain.ts templates` to list them. `reviewer` explains a
-code change. Its manifest field `case` picks the sections (`change`, `fault`,
-`map`, or `wording`). Omit `case` and the page is `change`. `planner` plans work.
+code change. Its manifest field `case` picks the sections (`change`, `review`,
+`fault`, `map`, or `wording`). Omit `case` and the page is `change`. `planner` plans work.
 
 ## Workflow
 

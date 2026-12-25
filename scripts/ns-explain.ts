@@ -53,11 +53,12 @@ common manifest fields:
   concepts     [{term, explain}] — plain popovers on words the user asked about
   files        extra repo-relative paths to embed beyond auto-detected refs
 
-reviewer manifest[12]{field,required}:
-  case         "change" (default) | "fault" | "map" | "wording" — which sections the page shows
+reviewer manifest[13]{field,required}:
+  case         "change" (default) | "review" | "fault" | "map" | "wording" — which sections the page shows
   title*       document title
   oneLiner*    one-sentence summary (HTML fragment, may hold .ref spans)
-  graph*       lens-diagram JSON DSL (labels, nodes, edges, flows). Required for change, fault, and map. wording omits it.
+  graph*       lens-diagram JSON DSL (labels, nodes, edges, flows). Required for change, fault, and map. review and wording omit it.
+  review       review only: {read:{full, partly, notRead}, claims:[{claim, holds, proof, path, line}], findings:[{title, severity, status, path, line, scenario, fix}], beforeMerge:[text]} — see playbook
   edits        wording only: [{before, after, rule}] — old words, new words, and the rule for that pair
   featureTree  nested [{label, children, changes:[{kind, text|old, new, hunks:[{path, line, diff, explain}]}]}] — see playbook
   plainTerms   HTML paragraphs (features only, no identifiers)

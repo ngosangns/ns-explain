@@ -8,7 +8,7 @@ concepts, graph DSL) apply to every field here.
 
 When a pasted comment has no `Field:` line, find the manifest field from the
 section: `Tóm tắt`/`Summary` is `oneLiner`, the feature section is `featureTree`,
-plain terms is `plainTerms`, the three lens sections are `lenses.*`, `Sửa câu chữ`/
+plain terms is `plainTerms`, the review section is `review`, the three lens sections are `lenses.*`, `Sửa câu chữ`/
 `Edits` is `edits`, `Sơ đồ`/`Diagram` is `graph`, flows are `pseudocode`, and
 `Kết quả test`/`Test results` is `testResults`. The page marks these blocks
 with `data-nsx-field`, so a comment normally carries the `Field:` line already.
@@ -130,13 +130,14 @@ Fields:
 - `lang` — `"vi"` (default) or `"en"`; drives section labels, the lens
   headings (Khởi tạo/Cấu trúc/Hành vi vs Creational/Structural/Behavioral),
   the concept popover label, the diagram legend, and the comment copy.
-- `case` — `change` (default when omitted), `fault`, `map`, or `wording`.
+- `case` — `change` (default when omitted), `review`, `fault`, `map`, or `wording`.
   An unknown `case` makes `render` exit 2 and write no HTML. The page shows
   only the sections of that row.
 
   | case | sections |
   | --- | --- |
   | `change` | `featureTree`, `plainTerms`, `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `plan`, `testResults` |
+  | `review` | `plainTerms`, `review`, `testResults` |
   | `fault` | `plainTerms`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
   | `map` | `plainTerms`, `lenses.structural`, `graph`, `flows` |
   | `wording` | `plainTerms`, `edits` |
@@ -146,7 +147,7 @@ Fields:
   when `lenses.creational` is filled. A filled field that the case does not
   list is a warning. The page omits that field.
 - `title`, `oneLiner` — required. `graph` — required for `change`, `fault`,
-  and `map`. `wording` does not use `graph`.
+  and `map`. `review` and `wording` do not use `graph`.
 - `edits` — `wording` only. A list of `{before, after, rule}`. `before` is the
   old words. `after` is the new words. `rule` is the rule that pair follows.
 - `featureTree` — a nested tree, not a list grouped by added/modified/removed.
@@ -212,6 +213,50 @@ Fields:
     `name` is verbatim, `behavior` is one plain sentence of what the test checks
     (not a restatement of the name). A test with its own `line` is also a `.ref`.
     Spec files are embedded automatically.
+
+## `review` — find what can go wrong
+
+Use this case when the user asks for a review, not only for an explanation.
+
+```json
+"review": {
+  "read": { "full": ["src/orders/export.ts"], "partly": [], "notRead": ["test/orders/"] },
+  "claims": [
+    { "claim": "Only the owner can export an order.", "holds": "no",
+      "proof": "The new download route has no owner check.", "path": "src/orders/routes.ts", "line": 31 }
+  ],
+  "findings": [
+    { "title": "Anyone with a link can download an order", "severity": "high", "status": "proven",
+      "path": "src/orders/routes.ts", "line": 31,
+      "scenario": "A signed-out visitor opens /download/42 and gets the file.",
+      "fix": "Call the same owner check as the order page." }
+  ],
+  "beforeMerge": ["Merge the change that adds the owner check first."]
+}
+```
+
+- `read` — be exact. Make no claim about a file in `notRead`.
+- `claims` — each promise of the description, compared with the diff. `holds` is
+  `yes`, `no`, or `unproven`.
+- `findings` — worst first. `status` is `proven` only when you followed the
+  current code from the input to the wrong result. Otherwise it is `suspected`.
+  `scenario` names a real input and the wrong result. An empty list is a valid
+  answer.
+- `beforeMerge` — merge order, deploy order, settings, and data work.
+
+Do these five checks. Say in chat which ones you could not do:
+
+1. **Combined result.** Compare with the newest base and with other open or just
+   merged changes. Look for a list, a table, a limit, or a test that one change
+   closes and another extends.
+2. **Same fault elsewhere.** Search for the same pattern in the rest of the code.
+   Name each place that this change leaves as it was.
+3. **Weaker protection.** When the change adds a route, a pass, or an exception,
+   ask who can now do what they could not do before.
+4. **True premise.** Check that the fault can happen in the current code. A test
+   double must behave like the real part in the point that the test proves.
+5. **Proof.** For each important claim, name the test that fails without the
+   change. Mark a result that you only read in the description as "reported".
 
 ## Content rules (same as the chat reply)
 

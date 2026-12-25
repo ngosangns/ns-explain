@@ -12,8 +12,15 @@ export interface PlanCopy {
   title: string; fileDesc: string; touched: (n: number, m: number) => string;
   status: Record<string, string>; states: Record<string, string>;
 }
+export interface ReviewCopy {
+  title: string; findings: string; noFindings: string; claims: string; beforeMerge: string;
+  read: string; readKinds: Record<"full" | "partly" | "notRead", string>;
+  severities: Record<string, string>; statuses: Record<string, string>; holds: Record<string, string>;
+  scenario: string; fix: string; proof: string; findingDesc: string; claimDesc: string;
+}
 export interface Copy {
   plan: PlanCopy;
+  review: ReviewCopy;
   features: string;
   plain: string;
   lenses: Record<"creational" | "structural" | "behavioral", string>;
@@ -31,6 +38,16 @@ export const L10N: Record<Lang, Copy> = {
       touched: (n, m) => `${n} / ${m} bước của kế hoạch chạm tới change này`,
       status: { draft: "Bản nháp", approved: "Đã duyệt", "in-progress": "Đang làm", done: "Xong" },
       states: { todo: "Chưa làm", doing: "Đang làm", done: "Xong", blocked: "Bị chặn" },
+    },
+    review: {
+      title: "Kết quả review", findings: "Lỗi tìm thấy", noFindings: "Không tìm thấy lỗi.",
+      claims: "Lời hứa trong mô tả", beforeMerge: "Việc cần làm trước khi merge", read: "Phạm vi đã đọc",
+      readKinds: { full: "Đọc hết", partly: "Đọc một phần", notRead: "Chưa đọc" },
+      severities: { high: "Nặng", medium: "Vừa", low: "Nhẹ" },
+      statuses: { proven: "Đã chứng minh", suspected: "Nghi ngờ" },
+      holds: { yes: "Đúng", no: "Sai", unproven: "Chưa chứng minh" },
+      scenario: "Tình huống", fix: "Cách sửa", proof: "Bằng chứng",
+      findingDesc: "Chỗ có lỗi này.", claimDesc: "Chỗ dùng để kiểm tra lời hứa này.",
     },
     features: "Tính năng bị ảnh hưởng", plain: "Nói cho dễ hiểu",
     lenses: { creational: "Khởi tạo", structural: "Cấu trúc", behavioral: "Hành vi" },
@@ -62,6 +79,16 @@ export const L10N: Record<Lang, Copy> = {
       changesHead: "Tests added or edited in this change",
       specDesc: "Spec file with tests added or edited in this change.",
       kinds: { added: "Added", modified: "Modified" },
+    },
+    review: {
+      title: "Review", findings: "Findings", noFindings: "No fault found.",
+      claims: "Claims of the description", beforeMerge: "Before merge", read: "What was read",
+      readKinds: { full: "Read in full", partly: "Read in part", notRead: "Not read" },
+      severities: { high: "High", medium: "Medium", low: "Low" },
+      statuses: { proven: "Proven", suspected: "Suspected" },
+      holds: { yes: "Holds", no: "Does not hold", unproven: "Unproven" },
+      scenario: "Scenario", fix: "Fix", proof: "Proof",
+      findingDesc: "Where this fault is.", claimDesc: "The place that checks this claim.",
     },
     features: "Features affected", plain: "In plain terms",
     lenses: { creational: "Creational", structural: "Structural", behavioral: "Behavioral" },

@@ -1,7 +1,7 @@
 // One row is one reader question. `render` shows `sections` and nothing else.
 // Omit `case` and the page stays `change`.
 
-export const CASE_IDS = ["change", "fault", "map", "wording"] as const;
+export const CASE_IDS = ["change", "review", "fault", "map", "wording"] as const;
 
 export type CaseId = (typeof CASE_IDS)[number];
 
@@ -28,6 +28,11 @@ export const CASES: Record<CaseId, CaseSpec> = {
       "testResults",
     ],
     warnIfMissing: [],
+  },
+  review: {
+    id: "review",
+    sections: ["plainTerms", "review", "testResults"],
+    warnIfMissing: ["review"],
   },
   fault: {
     id: "fault",

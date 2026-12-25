@@ -407,7 +407,7 @@ describe("reviewer cases", () => {
     const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: dir, stderr: "pipe", stdout: "pipe" });
     expect(run.exitCode).toBe(2);
     expect(run.stderr.toString()).toContain('unknown case "nope"');
-    expect(run.stderr.toString()).toContain("change, fault, map, wording");
+    expect(run.stderr.toString()).toContain("change, review, fault, map, wording");
     expect(existsSync(join(dir, ".ns-explain", "r.html"))).toBe(false);
   });
 
@@ -538,8 +538,63 @@ describe("reviewer cases", () => {
   test("`playbook reviewer` prints every case row", () => {
     const r = cli(["playbook", "reviewer"]);
     expect(r.exitCode).toBe(0);
-    for (const id of ["change", "fault", "map", "wording"])
+    for (const id of ["change", "review", "fault", "map", "wording"])
       expect(r.stdout).toContain(`\`${id}\``);
+  });
+});
+
+describe("reviewer case review", () => {
+  const review = {
+    read: { full: ["a.ts"], partly: [], notRead: ["test/"] },
+    claims: [{ claim: "Only the owner can export.", holds: "no", proof: "No owner check.", path: "a.ts", line: 1 }],
+    findings: [{
+      title: "Anyone can download", severity: "high", status: "proven", path: "src/routes.ts", line: 1,
+      scenario: "A visitor opens /download/42.", fix: "Check the owner.",
+    }],
+    beforeMerge: ["Merge the owner check first."],
+  };
+  const reviewManifest = (extra: Record<string, unknown> = {}) =>
+    withoutGraph({ case: "review", lang: "en", plainTerms: "<p>Someone downloads an order.</p>", review, ...extra });
+  const files = { "a.ts": "body-of-the-claim-file", "src/routes.ts": "body-of-the-finding-file" };
+
+  test("should show findings, claims, merge steps and what was read when the case is review", () => {
+    const r = render(reviewManifest(), files);
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings).toEqual([]);
+    for (const shown of [
+      "Anyone can download", "A visitor opens /download/42.", "Check the owner.", "Only the owner can export.",
+      "Does not hold", "Proven", "Merge the owner check first.", "Not read", 'data-nsx-field="review.findings[0]"',
+      'data-path="src/routes.ts"',
+    ]) expect(r.html).toContain(shown);
+    for (const body of Object.values(files)) expect(r.html).toContain(body);
+  });
+
+  test("should warn when a finding has no scenario, no path, or an unknown status", () => {
+    const r = render(reviewManifest({
+      review: { ...review, findings: [{ title: "t", severity: "low", status: "maybe" }] },
+    }), files);
+    expect(r.exitCode).toBe(0);
+    const warnings = r.warnings.join("\n");
+    expect(warnings).toContain("review.findings[0]: missing scenario");
+    expect(warnings).toContain("review.findings[0]: missing path");
+    expect(warnings).toContain('status must be proven or suspected (got "maybe")');
+  });
+
+  test("should accept an empty findings list as an answer", () => {
+    const r = render(reviewManifest({ review: { ...review, findings: [] } }), files);
+    expect(r.warnings).toEqual([]);
+    expect(r.html).toContain("No fault found.");
+  });
+
+  test("should warn when a review page has no review", () => {
+    const r = render(reviewManifest({ review: undefined }), files);
+    expect(r.warnings.join("\n")).toContain("case review: missing review");
+  });
+
+  test("should warn when another case carries a review", () => {
+    const r = render(manifest({ lang: "en", review }), files);
+    expect(r.warnings.join("\n")).toContain("review is not in this case");
+    expect(r.html).not.toContain("Anyone can download");
   });
 });
 

@@ -11,7 +11,7 @@ import { REF_RE, checkBareCode, refSpan } from "../../core/refs.ts";
 import { validateGraph } from "../../core/graph.ts";
 import type { RenderContext, Template, TemplateResult } from "../../core/template.ts";
 import { L10N } from "./l10n.ts";
-import type { Copy, PlanCopy, TestCopy } from "./l10n.ts";
+import type { Copy, PlanCopy, ReviewCopy, TestCopy } from "./l10n.ts";
 import { resolveCase } from "./cases.ts";
 import type { CaseSpec } from "./cases.ts";
 import { normalizePlan } from "../planner/model.ts";
@@ -27,6 +27,13 @@ interface TestFile { path?: string; line?: number; desc?: string; tests?: TestCa
 interface TestResults extends TestRun {
   notRun?: string; command?: string; scope?: string; scopeNote?: string;
   environment?: string; earlier?: TestRun[]; files?: TestFile[];
+}
+interface Located { path?: string; line?: number }
+interface Claim extends Located { claim?: string; holds?: string; proof?: string }
+interface Finding extends Located { title?: string; severity?: string; status?: string; scenario?: string; fix?: string }
+interface Review {
+  read?: { full?: string[]; partly?: string[]; notRead?: string[] };
+  claims?: Claim[]; findings?: Finding[]; beforeMerge?: string[];
 }
 interface FeatureHunk { path: string; line?: number; diff: string; explain: string }
 interface FeatureChange { kind?: string; text?: string; old?: string; new?: string; hunks: FeatureHunk[] }
@@ -440,7 +447,86 @@ function renderTestResults(tr: TestResults | undefined, t: TestCopy): string {
   return `<section class="rounded-box bg-base-100 p-6 shadow-sm space-y-2" data-nsx-field="testResults"><h2 class="text-xl font-semibold mb-3">${t.title}</h2>${parts.join("")}</section>`;
 }
 
+const items = <T>(list: T[] | undefined): T[] => (Array.isArray(list) ? list : []);
+const filled = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
+const oneOf = (map: Record<string, string>, v: unknown): v is string => typeof v === "string" && Object.hasOwn(map, v);
+const isObject = (v: unknown): v is object => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** Files the findings and claims point at. */
+function reviewPaths(raw: unknown): string[] {
+  if (!isObject(raw)) return [];
+  const review = raw as Review;
+  return [...items(review.findings), ...items(review.claims)].map((item) => item?.path).filter(filled);
+}
+
+function renderReview(raw: unknown, t: ReviewCopy, concepts: Concept[], warnings: string[]): string {
+  if (raw == null) return "";
+  if (!isObject(raw)) {
+    warnings.push("review: expected an object");
+    return "";
+  }
+  const review = raw as Review;
+  const text = (value: unknown) => wrapConcepts(escHtml(value ?? ""), concepts);
+  const chip = (tone: string, label: string) => `<span class="tr-chip tr-${tone}">${escHtml(label)}</span>`;
+  const at = (item: Located, desc: string) => {
+    if (!filled(item.path)) return "";
+    const line = Number.isInteger(item.line) && Number(item.line) >= 1 ? item.line : undefined;
+    return refSpan(item.path, line, desc, item.path.split("/").pop() ?? item.path);
+  };
+  const part = (label: string, value: unknown) =>
+    filled(value) ? `<p><span class="tr-sub">${label}:</span> ${text(value)}</p>` : "";
+  const head = (label: string) => `<h3 class="text-lg font-semibold mt-4">${label}</h3>`;
+  const parts: string[] = [];
+
+  if (!Array.isArray(review.findings))
+    warnings.push("review: findings must be a list — an empty list is a valid answer");
+  const severityTone: Record<string, string> = { high: "fail", medium: "warn", low: "info" };
+  const findings = items(review.findings).map((f, i) => {
+    const where = `review.findings[${i}]`;
+    for (const field of ["title", "scenario", "path"] as const)
+      if (!filled(f?.[field])) warnings.push(`${where}: missing ${field}`);
+    if (!oneOf(t.statuses, f?.status))
+      warnings.push(`${where}: status must be proven or suspected (got "${f?.status ?? ""}")`);
+    const severity = oneOf(t.severities, f?.severity)
+      ? chip(severityTone[f.severity], t.severities[f.severity])
+      : "";
+    const status = oneOf(t.statuses, f?.status)
+      ? chip(f.status === "proven" ? "fail" : "warn", t.statuses[f.status])
+      : "";
+    return `<article class="mt-3 space-y-1" data-nsx-field="${where}"><p>${severity}${status}<span class="tr-sub">${text(f?.title)}</span> ${at(f ?? {}, t.findingDesc)}</p>` +
+      `${part(t.scenario, f?.scenario)}${part(t.fix, f?.fix)}</article>`;
+  });
+  parts.push(head(t.findings), findings.length ? findings.join("") : `<p>${t.noFindings}</p>`);
+
+  const holdsTone: Record<string, string> = { yes: "pass", no: "fail", unproven: "warn" };
+  const claims = items(review.claims).map((c, i) => {
+    const where = `review.claims[${i}]`;
+    if (!filled(c?.claim)) warnings.push(`${where}: missing claim`);
+    if (!oneOf(t.holds, c?.holds))
+      warnings.push(`${where}: holds must be yes, no, or unproven (got "${c?.holds ?? ""}")`);
+    const holds = oneOf(t.holds, c?.holds) ? chip(holdsTone[c.holds], t.holds[c.holds]) : "";
+    return `<li data-nsx-field="${where}">${holds}${text(c?.claim)} ${at(c ?? {}, t.claimDesc)}${part(t.proof, c?.proof)}</li>`;
+  });
+  if (claims.length) parts.push(head(t.claims), `<ul class="tr-list">${claims.join("")}</ul>`);
+
+  const before = items(review.beforeMerge).map((step, i) =>
+    `<li data-nsx-field="review.beforeMerge[${i}]">${text(step)}</li>`);
+  if (before.length) parts.push(head(t.beforeMerge), `<ul class="list-disc pl-5 space-y-1">${before.join("")}</ul>`);
+
+  if (!isObject(review.read)) warnings.push("review: missing read — say what was read and what was not");
+  const read = (["full", "partly", "notRead"] as const).map((kind) => {
+    const list = items(review.read?.[kind]);
+    return list.length
+      ? `<p><span class="tr-sub">${t.readKinds[kind]}:</span> ${list.map((p) => `<code>${escHtml(p)}</code>`).join(", ")}</p>`
+      : "";
+  }).join("");
+  if (read) parts.push(head(t.read), `<div data-nsx-field="review.read">${read}</div>`);
+
+  return `<section class="rounded-box bg-base-100 p-6 shadow-sm space-y-2" data-nsx-field="review"><h2 class="text-xl font-semibold mb-3">${t.title}</h2>${parts.join("")}</section>`;
+}
+
 interface Manifest {
+  review?: unknown;
   title?: string;
   oneLiner?: string;
   featureTree?: unknown[];
@@ -543,6 +629,10 @@ function lensText(manifest: Manifest, key: "creational" | "structural" | "behavi
 function warnCase(manifest: Manifest, spec: CaseSpec, warnings: string[]) {
   const show = (id: string) => spec.sections.includes(id);
   for (const field of spec.warnIfMissing) {
+    if (field === "review") {
+      if (manifest.review == null) warnings.push(`case ${spec.id}: missing review`);
+      continue;
+    }
     if (field === "edits") {
       if (!Array.isArray(manifest.edits) || manifest.edits.length === 0)
         warnings.push("edits: missing — each item needs before, after, and rule");
@@ -564,6 +654,7 @@ function warnCase(manifest: Manifest, spec: CaseSpec, warnings: string[]) {
     extra.push("pseudocode");
   if (typeof manifest.plan === "string" && manifest.plan.trim() && !show("plan")) extra.push("plan");
   if (manifest.testResults != null && !show("testResults")) extra.push("testResults");
+  if (manifest.review != null && !show("review")) extra.push("review");
   if (Array.isArray(manifest.edits) && manifest.edits.length > 0 && !show("edits")) extra.push("edits");
   for (const field of extra) warnings.push(`case ${spec.id}: ${field} is not in this case`);
 }
@@ -627,6 +718,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   }
   for (const n of graphModel?.nodes || []) if (n.path) paths.add(n.path);
   for (const e of graphModel?.edges || []) if (e.path) paths.add(e.path);
+  if (show("review")) for (const p of reviewPaths(manifest.review)) paths.add(p);
   if (show("testResults")) {
     for (const f of testFiles(manifest.testResults))
       if (f?.path) paths.add(String(f.path));
@@ -668,6 +760,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const behavioral = lensOn("behavioral") ? wrapConcepts(manifest.lenses?.behavioral || "", concepts) : "";
   const testsSection = show("testResults") ? renderTestResults(manifest.testResults, t.tests) : "";
   const editsSection = show("edits") ? renderEdits(manifest.edits, t.edits, warnings) : "";
+  const reviewSection = show("review") ? renderReview(manifest.review, t.review, concepts, warnings) : "";
 
   const block = (field: string, heading: string, inner: string) =>
     `<section class="rounded-box bg-base-100 p-6 shadow-sm" data-nsx-field="${field}">\n    <h2 class="text-xl font-semibold mb-3">${heading}</h2>\n    ${inner}\n  </section>`;
@@ -677,6 +770,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     lensOn("creational") ? block("lenses.creational", escHtml(t.lenses.creational), creational) : "",
     lensOn("structural") ? block("lenses.structural", escHtml(t.lenses.structural), structural) : "",
     lensOn("behavioral") ? block("lenses.behavioral", escHtml(t.lenses.behavioral), behavioral) : "",
+    reviewSection,
     editsSection,
     show("graph") ? block("graph", t.diagram, `<div class="lens-diagram"><script class="graph-model" type="application/json">${escJson(graph)}</script></div>`) : "",
     flowsSection,
@@ -716,7 +810,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     sections,
     embed: [...paths],
     ui: { plain: t.plain },
-    prose: [oneLiner, featureTree, plain, creational, structural, behavioral, editsSection],
+    prose: [oneLiner, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],
     labels,
     refFragments: fragments,
     afterWrite: () => checkBareCode(bareFields, warnings),

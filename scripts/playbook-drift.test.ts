@@ -15,6 +15,7 @@ import {
 } from "./templates/planner/model.ts";
 import { planner } from "./templates/planner/index.ts";
 import { reviewer } from "./templates/reviewer/index.ts";
+import { CASE_IDS } from "./templates/reviewer/cases.ts";
 import { L10N as REVIEWER_L10N } from "./templates/reviewer/l10n.ts";
 import { L10N as PLANNER_L10N } from "./templates/planner/l10n.ts";
 
@@ -139,6 +140,25 @@ describe("playbook schema matches the renderer", () => {
     const md = read("templates/reviewer/playbook.md");
     expect(md).not.toContain("feature-tree group labels");
     expect(md).not.toContain("Added/Modified/Removed");
+  });
+});
+
+describe("reviewer cases are named the same everywhere", () => {
+  const rows = (md: string, column: number) =>
+    md.split("\n")
+      .map((line) => line.trim().split("|")[column]?.trim() ?? "")
+      .map((cell) => /^`([a-z]+)`$/.exec(cell)?.[1])
+      .filter((id): id is string => id != null);
+  const between = (md: string, from: string, to: string) => md.slice(md.indexOf(from), md.indexOf(to));
+
+  test("should list every case in the playbook table", () => {
+    const table = between(read("templates/reviewer/playbook.md"), "| case | sections |", "`fault` warns");
+    expect(rows(table, 1).sort()).toEqual([...CASE_IDS].sort());
+  });
+
+  test("should list every case in the skill table", () => {
+    const table = between(read("../SKILL.md"), "## Choose a reviewer case", "## Reply");
+    expect(rows(table, 2).sort()).toEqual([...CASE_IDS].sort());
   });
 });
 

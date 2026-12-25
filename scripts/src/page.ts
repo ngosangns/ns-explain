@@ -162,7 +162,7 @@ export function mountPage(): void {
       if (!dir) continue;
       const other = nodeById[dir === "→" ? e.target : e.source];
       const hop = e.decides ? `${e.label} — ${e.decides}` : e.label;
-      rels.push(`<div class="rel">${dir} ${escText(other?.label ?? "?")}<br><span class="opacity-70">${escText(hop ?? "")}</span></div>`);
+      rels.push(`<div class="rel py-0.5">${dir} ${escText(other?.label ?? "?")}<br><span class="text-muted">${escText(hop ?? "")}</span></div>`);
     }
     return rels;
   }
@@ -214,7 +214,7 @@ export function mountPage(): void {
   }
 
   function conceptNote(explain: string): string {
-    return `<div class="term-note"><div class="term-kicker">${escText(plainLabel)}</div>` +
+    return `<div class="term-note mt-2 border-t border-border pt-2"><div class="term-kicker text-xs font-medium text-muted">${escText(plainLabel)}</div>` +
       `<div class="term-explain">${escText(explain)}</div></div>`;
   }
 
@@ -243,13 +243,14 @@ export function mountPage(): void {
     const explain = conceptExplain(d.label);
     const note = explain && explain !== (d.desc ?? "").trim() ? conceptNote(explain) : "";
     pop.innerHTML =
-      (d.label ? `<div class="ref-name">${escText(d.label)}</div>` : "") +
-      (d.path ? `<div class="ref-path">${escText(d.path)}</div>` : "") +
+      (d.label ? `<div class="ref-name popover__heading">${escText(d.label)}</div>` : "") +
+      (d.path ? `<div class="ref-path font-mono text-xs text-muted">${escText(d.path)}</div>` : "") +
       `<div>${escText(d.desc ?? "")}</div>` +
       note +
-      (rels.length ? `<div class="ref-rels">${rels.join("")}</div>` : "") +
-      (hasFile ? `<button class="btn btn-xs ref-view">${escText(viewFile)}</button>` : "");
+      (rels.length ? `<div class="ref-rels mt-2 border-t border-border pt-2 text-xs">${rels.join("")}</div>` : "") +
+      (hasFile ? `<button class="button button--tertiary button--sm ref-view mt-2">${escText(viewFile)}</button>` : "");
     pop.querySelector(".ref-view")?.addEventListener("click", () => openFile(d.path, d.line));
+    pop.setAttribute("aria-label", d.label || d.path || viewFile);
     placePopover(x, y);
   }
 
@@ -290,9 +291,10 @@ export function mountPage(): void {
     const label = el.textContent?.trim() ?? "";
     const explain = conceptExplain(el.dataset.term || label) ?? "";
     pop.innerHTML =
-      `<div class="term-kicker">${escText(plainLabel)}</div>` +
-      (label ? `<div class="ref-name">${escText(label)}</div>` : "") +
+      `<div class="term-kicker text-xs font-medium text-muted">${escText(plainLabel)}</div>` +
+      (label ? `<div class="ref-name popover__heading">${escText(label)}</div>` : "") +
       (explain ? `<div class="term-explain">${escText(explain)}</div>` : "");
+    pop.setAttribute("aria-label", label || plainLabel);
     const rect = el.getBoundingClientRect();
     placePopover(rect.left, rect.bottom);
   }
@@ -319,6 +321,30 @@ export function mountPage(): void {
         e.preventDefault();
         open(el);
       });
+    });
+  }
+
+  // The section menu: mark the section on screen, close the phone menu after a pick.
+  const menuLinks = [...document.querySelectorAll<HTMLAnchorElement>('.nsx-shell-nav a[href^="#sec-"]')];
+  const mark = (): void => {
+    const sections = [...document.querySelectorAll<HTMLElement>('section[id^="sec-"]')];
+    const past = sections.filter((s) => s.getBoundingClientRect().top < innerHeight / 3);
+    const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+    const current = (atEnd && scrollY > 0 ? sections[sections.length - 1] : past[past.length - 1] ?? sections[0])?.id;
+    for (const link of menuLinks) {
+      const on = link.hash === `#${current}`;
+      link.classList.toggle("button--secondary", on);
+      link.classList.toggle("button--ghost", !on);
+      if (on) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+  };
+  addEventListener("scroll", mark, { passive: true });
+  mark();
+  for (const link of menuLinks) {
+    link.addEventListener("click", () => {
+      const menu = link.closest<HTMLElement>("[popover]");
+      if (menu?.matches(":popover-open")) menu.hidePopover();
     });
   }
 

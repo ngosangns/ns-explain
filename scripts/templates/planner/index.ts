@@ -4,12 +4,12 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { REF_RE, checkBareCode, checkRefs } from "../../core/refs.ts";
-import { escAttr, escHtml } from "../../core/html.ts";
+import { escHtml } from "../../core/html.ts";
 import { wrapConcepts } from "../../core/concepts.ts";
 import { diffManifests } from "../../core/revision.ts";
 import type { RevisionChange } from "../../core/revision.ts";
 import type { RenderContext, Template, TemplateResult } from "../../core/template.ts";
-import { PLANNER_CSS } from "./css.ts";
+import { CHART_CSS } from "../../core/charts.ts";
 import { L10N } from "./l10n.ts";
 import { allSteps, normalizePlan } from "./model.ts";
 import { chartsSection, questionsSection, verdictSection } from "./sections-end.ts";
@@ -19,9 +19,6 @@ import { goalsSection, requestSection, researchSection, revisionSection, startin
 import { checkSources } from "./sources.ts";
 import type { Env, Sec } from "./ui.ts";
 
-export { PLANNER_CSS };
-
-const TOC_MIN_SECTIONS = 6;
 const CHECK_TIMEOUT_MS = 8000;
 const REF_ID_RE = /\[([SF]\d+)\]/g;
 const DATA_PATH_RE = /data-path=["']([^"']+)["']/g;
@@ -34,12 +31,6 @@ function checkIdTypos(fragments: [string, string][], env: Env): void {
       if (!known.has(m[1])) env.warnings.push(`${where}: "[${m[1]}]" is not a source or finding id`);
     }
   }
-}
-
-function toc(env: Env, sections: Sec[]): string {
-  if (sections.length < TOC_MIN_SECTIONS) return "";
-  const links = sections.map((s) => `<a href="#sec-${escAttr(s.id)}">${escHtml(s.title)}</a>`).join("");
-  return `<nav class="nsx-toc" aria-label="${escAttr(env.t.tocLabel)}">${links}</nav>`;
 }
 
 async function render(ctx: RenderContext): Promise<TemplateResult> {
@@ -102,7 +93,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     verdictSection(env),
   ];
   const sections = body.filter((s): s is Sec => s !== null);
-  const [first, ...rest] = [statusStrip(env), toc(env, sections), ...sections.map((s) => s.html)];
+  const [first, ...rest] = [statusStrip(env), ...sections.map((s) => s.html)];
 
   const webSources = plan.sources.filter((s) => s.kind === "web");
   const afterWrite = async () => {
@@ -121,9 +112,10 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   return {
     oneLiner,
     sections: [first, ...rest].filter(Boolean).join("\n  "),
+    nav: sections.map((s) => ({ id: `sec-${s.id}`, title: s.title })),
     embed: [...env.embed],
     ui: { plain: env.t.plain, comments: env.t.comments },
-    css: PLANNER_CSS,
+    css: CHART_CSS,
     prose: env.prose,
     labels: env.labels,
     refFragments: env.fragments,

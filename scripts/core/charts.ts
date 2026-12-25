@@ -1,5 +1,5 @@
 // Server-side SVG charts for report templates. Pure functions: data in, SVG string out. No client JS.
-// Colors come only from CSS classes in CHART_CSS, which use daisyUI 5 variables, so charts follow the theme.
+// Colors come only from CSS classes in CHART_CSS, which use the palette 5 variables, so charts follow the theme.
 // Every chart is readable without color: numbers are printed, series use different marker shapes and line
 // dashes, gantt state and critical path have text or pattern cues, and each SVG has a <desc> with its data.
 import type { Lang } from "./template.ts";
@@ -152,19 +152,19 @@ export function niceTicks(min: number, max: number, target = 5): number[] {
 
 export const CHART_CSS: string = `
 .nsx-chart{display:block;width:100%;height:auto;max-width:100%;overflow:visible}
-.nsx-chart text{fill:var(--color-base-content);font-size:${FONT}px;font-family:inherit}
+.nsx-chart text{fill:var(--foreground);font-size:${FONT}px;font-family:inherit}
 .nsx-chart .nsx-muted{opacity:.65}
 .nsx-chart .nsx-axis-title{opacity:.75;font-size:${FONT}px}
-.nsx-chart .nsx-grid{stroke:var(--color-base-300);stroke-width:1}
-.nsx-chart .nsx-axis{stroke:var(--color-base-content);stroke-opacity:.5;stroke-width:1}
+.nsx-chart .nsx-grid{stroke:var(--border);stroke-width:1}
+.nsx-chart .nsx-axis{stroke:var(--foreground);stroke-opacity:.5;stroke-width:1}
 .nsx-chart .nsx-val{font-size:10px;font-weight:600}
 .nsx-chart .nsx-total{font-size:10px;font-weight:700}
-.nsx-chart .nsx-s0{--c:var(--color-primary);--t:var(--color-primary-content)}
-.nsx-chart .nsx-s1{--c:var(--color-secondary);--t:var(--color-secondary-content)}
-.nsx-chart .nsx-s2{--c:var(--color-accent);--t:var(--color-accent-content)}
-.nsx-chart .nsx-s3{--c:var(--color-info);--t:var(--color-info-content)}
-.nsx-chart .nsx-s4{--c:var(--color-success);--t:var(--color-success-content)}
-.nsx-chart .nsx-s5{--c:var(--color-warning);--t:var(--color-warning-content)}
+.nsx-chart .nsx-s0{--c:var(--chart-1);--t:var(--on-chart-1)}
+.nsx-chart .nsx-s1{--c:var(--chart-2);--t:var(--on-chart-2)}
+.nsx-chart .nsx-s2{--c:var(--chart-3);--t:var(--on-chart-3)}
+.nsx-chart .nsx-s3{--c:var(--chart-4);--t:var(--on-chart-4)}
+.nsx-chart .nsx-s4{--c:var(--chart-5);--t:var(--on-chart-5)}
+.nsx-chart .nsx-s5{--c:var(--chart-6);--t:var(--on-chart-6)}
 .nsx-chart .nsx-bar,.nsx-chart .nsx-sw{fill:var(--c)}
 .nsx-chart text.nsx-seg{fill:var(--t);font-size:10px;font-weight:600}
 .nsx-chart .nsx-line{fill:none;stroke:var(--c);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
@@ -173,10 +173,10 @@ export const CHART_CSS: string = `
 .nsx-chart .nsx-line.nsx-s3{stroke-dasharray:9 3 2 3}
 .nsx-chart .nsx-line.nsx-s4{stroke-dasharray:4 2}
 .nsx-chart .nsx-line.nsx-s5{stroke-dasharray:1 3}
-.nsx-chart .nsx-pt{fill:var(--c);stroke:var(--color-base-100);stroke-width:1}
-.nsx-chart .nsx-pt.nsx-hollow{fill:var(--color-base-100);stroke:var(--c);stroke-width:2}
-.nsx-chart .nsx-gbar{--c:var(--color-primary)}
-.nsx-chart .nsx-gbar.nsx-crit{--c:var(--color-error)}
+.nsx-chart .nsx-pt{fill:var(--c);stroke:var(--surface);stroke-width:1}
+.nsx-chart .nsx-pt.nsx-hollow{fill:var(--surface);stroke:var(--c);stroke-width:2}
+.nsx-chart .nsx-gbar{--c:var(--chart-1)}
+.nsx-chart .nsx-gbar.nsx-crit{--c:var(--danger)}
 .nsx-chart .nsx-gb{fill:var(--c);stroke:var(--c);stroke-width:1.5}
 .nsx-chart .nsx-gbar.nsx-crit .nsx-gb{stroke-width:3}
 .nsx-chart .nsx-st-todo .nsx-gb{fill-opacity:.2}
@@ -184,17 +184,17 @@ export const CHART_CSS: string = `
 .nsx-chart .nsx-st-done .nsx-gb{fill-opacity:1}
 .nsx-chart .nsx-st-blocked .nsx-gb{fill:none;stroke-dasharray:4 3}
 .nsx-chart .nsx-hatch{fill:url(#nsx-hatch);pointer-events:none}
-.nsx-chart .nsx-hatch-line{stroke:var(--color-base-100);stroke-opacity:.55;stroke-width:2}
-.nsx-chart .nsx-grouprow{fill:var(--color-base-300);fill-opacity:.45}
+.nsx-chart .nsx-hatch-line{stroke:var(--surface);stroke-opacity:.55;stroke-width:2}
+.nsx-chart .nsx-grouprow{fill:var(--border);fill-opacity:.45}
 .nsx-chart .nsx-group{font-weight:700}
-.nsx-chart .nsx-mark{font-weight:700;fill:var(--color-error)}
-.nsx-chart .nsx-cell{stroke:var(--color-base-100);stroke-width:2}
-.nsx-chart .nsx-low{fill:var(--color-success);fill-opacity:.25}
-.nsx-chart .nsx-medium{fill:var(--color-warning);fill-opacity:.3}
-.nsx-chart .nsx-high{fill:var(--color-warning);fill-opacity:.7}
-.nsx-chart .nsx-critical{fill:var(--color-error);fill-opacity:.55}
+.nsx-chart .nsx-mark{font-weight:700;fill:var(--danger)}
+.nsx-chart .nsx-cell{stroke:var(--surface);stroke-width:2}
+.nsx-chart .nsx-low{fill:var(--success);fill-opacity:.25}
+.nsx-chart .nsx-medium{fill:var(--warning);fill-opacity:.3}
+.nsx-chart .nsx-high{fill:var(--warning);fill-opacity:.7}
+.nsx-chart .nsx-critical{fill:var(--danger);fill-opacity:.55}
 .nsx-chart .nsx-score{font-size:9px;opacity:.55}
-.nsx-chart .nsx-risk circle{fill:var(--color-base-100);stroke:var(--color-base-content);stroke-width:1.5}
+.nsx-chart .nsx-risk circle{fill:var(--surface);stroke:var(--foreground);stroke-width:1.5}
 .nsx-chart .nsx-risk text{font-weight:700}
 `.trim();
 

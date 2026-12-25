@@ -1,4 +1,4 @@
-// The page loads cytoscape from a CDN script. This is only the surface the
+// The page carries cytoscape as its own script (scripts/vendor). This is only the surface the
 // viewer calls — the library itself stays outside the bundle.
 import type { Box } from "./types.ts";
 

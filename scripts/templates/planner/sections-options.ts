@@ -11,14 +11,14 @@ const EPS = 1e-9;
 function optionCard(env: Env, o: PlanOption, chosen: boolean, hasDecision: boolean): string {
   const { t } = env;
   const rejected = hasDecision && !chosen && o.rejectedBecause
-    ? `<p class="nsx-rejected"><strong>${escHtml(t.rejected)}:</strong> ${wrapText(env, o.rejectedBecause)}</p>`
+    ? `<p class="nsx-rejected text-sm"><strong>${escHtml(t.rejected)}:</strong> ${wrapText(env, o.rejectedBecause)}</p>`
     : "";
-  const pros = o.pros.length ? `<div><h4 class="nsx-sub">${escHtml(t.pros)}</h4>${list(o.pros.map((p) => wrapText(env, p)), "nsx-pros")}</div>` : "";
-  const cons = o.cons.length ? `<div><h4 class="nsx-sub">${escHtml(t.cons)}</h4>${list(o.cons.map((c) => wrapText(env, c)), "nsx-cons")}</div>` : "";
-  return `<article class="nsx-card nsx-option${chosen ? " nsx-chosen" : ""}" id="${escAttr(o.id)}"${field(`options[${o.id}]`)}>
-      <div class="nsx-meta">${chip(o.id, "info")}<strong>${escHtml(o.title)}</strong>${chosen ? chip(t.chosen, "ok") : ""}</div>
+  const pros = o.pros.length ? `<div><h3 class="nsx-sub mt-2 text-base font-semibold">${escHtml(t.pros)}</h3>${list(o.pros.map((p) => wrapText(env, p)), "nsx-pros list-disc marker:text-success")}</div>` : "";
+  const cons = o.cons.length ? `<div><h3 class="nsx-sub mt-2 text-base font-semibold">${escHtml(t.cons)}</h3>${list(o.cons.map((c) => wrapText(env, c)), "nsx-cons list-disc marker:text-danger")}</div>` : "";
+  return `<article class="nsx-card nsx-option card card--secondary min-w-0${chosen ? " nsx-chosen border-2 border-success" : ""}" id="${escAttr(o.id)}"${field(`options[${o.id}]`)}>
+      <div class="nsx-meta flex flex-wrap items-center gap-2">${chip(o.id, "info")}<strong>${escHtml(o.title)}</strong>${chosen ? chip(t.chosen, "ok") : ""}</div>
       ${o.summary ? `<p>${wrapText(env, o.summary)}</p>` : ""}
-      ${pros || cons ? `<div class="nsx-cols">${pros}${cons}</div>` : ""}
+      ${pros || cons ? `<div class="nsx-cols grid gap-3 sm:grid-cols-2">${pros}${cons}</div>` : ""}
       ${rejected}
     </article>`;
 }
@@ -44,19 +44,19 @@ function matrix(env: Env, totals: Record<string, number>): string {
   ];
   const rows = plan.criteria.map(
     (c) =>
-      `<tr><th scope="row">${escHtml(c.label)} <span class="nsx-muted">(${escHtml(t.weight)} ${num(c.weight, lang)})</span></th>${plan.options
-        .map((o) => `<td class="nsx-num${win(o.id)}">${plan.scores[o.id]?.[c.id] ?? "–"}</td>`)
+      `<tr class="table__row"><th scope="row" class="table__cell">${escHtml(c.label)} <span class="nsx-muted text-sm text-muted">(${escHtml(t.weight)} ${num(c.weight, lang)})</span></th>${plan.options
+        .map((o) => `<td class="nsx-num${win(o.id)} table__cell">${plan.scores[o.id]?.[c.id] ?? "–"}</td>`)
         .join("")}</tr>`,
   );
   rows.push(
-    `<tr class="nsx-total"><th scope="row">${escHtml(t.total)}</th>${plan.options
+    `<tr class="nsx-total table__row"><th scope="row" class="table__cell">${escHtml(t.total)}</th>${plan.options
       .map((o) => {
         const pct = Math.round((totals[o.id] / maxScore) * 100);
-        return `<td class="nsx-num${win(o.id)}"${o.id === winner ? ' data-winner="true"' : ""}><strong>${num(totals[o.id], lang)}</strong><span class="nsx-score-bar" aria-hidden="true"><span style="width:${pct}%"></span></span></td>`;
+        return `<td class="nsx-num${win(o.id)} table__cell"${o.id === winner ? ' data-winner="true"' : ""}><strong>${num(totals[o.id], lang)}</strong><span class="nsx-score-bar progress-bar progress-bar--sm" role="progressbar" aria-valuenow="${pct}" aria-hidden="true"><span class="progress-bar__track"><span class="progress-bar__fill" style="width:${pct}%"></span></span></span></td>`;
       })
       .join("")}</tr>`,
   );
-  return `<h3 class="nsx-sub">${escHtml(t.matrixTitle)}</h3>${table(head, rows, "nsx-matrix")}`;
+  return `<h3 class="nsx-sub mt-2 text-base font-semibold">${escHtml(t.matrixTitle)}</h3>${table(head, rows, "nsx-matrix")}`;
 }
 
 function why(env: Env): string {
@@ -65,16 +65,16 @@ function why(env: Env): string {
   if (!d) return "";
   const chosen = plan.options.find((o) => o.id === d.chosen);
   const drivers = d.drivers.length
-    ? `<div class="nsx-chips"><span class="nsx-muted">${escHtml(t.drivers)}:</span>${d.drivers.map((id) => linkChip(id)).join("")}</div>`
+    ? `<div class="nsx-chips flex flex-wrap items-center gap-1"><span class="nsx-muted text-sm text-muted">${escHtml(t.drivers)}:</span>${d.drivers.map((id) => linkChip(id)).join("")}</div>`
     : "";
   const tone: Record<string, Tone> = { good: "ok", bad: "bad", neutral: "" };
   const consequences = d.consequences.length
-    ? `<h4 class="nsx-sub">${escHtml(t.consequences)}</h4>${list(
+    ? `<h3 class="nsx-sub mt-2 text-base font-semibold">${escHtml(t.consequences)}</h3>${list(
         d.consequences.map((c) => `${chip(t.tone[c.tone], tone[c.tone])} ${wrapText(env, c.text)}`),
         "nsx-conseq",
       )}`
     : "";
-  return `<div${field("decision")}><h3 class="nsx-sub">${escHtml(t.whyTitle)}</h3>
+  return `<div${field("decision")}><h3 class="nsx-sub mt-2 text-base font-semibold">${escHtml(t.whyTitle)}</h3>
       <p class="nsx-lead">${chosen ? `<strong>${escHtml(chosen.id)} ${escHtml(chosen.title)}.</strong> ` : ""}${wrapHtml(env, escHtml(d.because))}</p>
       ${drivers}${consequences}</div>`;
 }
@@ -94,7 +94,7 @@ function sensitivity(env: Env): string {
     return escHtml((down ? t.sensDown : t.sensUp)(label, from, to, name));
   });
   const body = sentences.length ? list(sentences, "nsx-sens") : `<p>${escHtml(t.sensNone)}</p>`;
-  return `<div${field("criteria")}><h3 class="nsx-sub">${escHtml(t.sensitivityTitle)}</h3>${body}</div>`;
+  return `<div${field("criteria")}><h3 class="nsx-sub mt-2 text-base font-semibold">${escHtml(t.sensitivityTitle)}</h3>${body}</div>`;
 }
 
 export function optionsSection(env: Env): Sec | null {
@@ -102,7 +102,7 @@ export function optionsSection(env: Env): Sec | null {
   if (plan.options.length === 0) return null;
   const totals = weightedTotals(plan);
   const chosen = plan.decision?.chosen;
-  let inner = `<div class="nsx-stack">${plan.options.map((o) => optionCard(env, o, o.id === chosen, !!plan.decision)).join("")}</div>`;
+  let inner = `<div class="nsx-stack flex flex-col gap-3">${plan.options.map((o) => optionCard(env, o, o.id === chosen, !!plan.decision)).join("")}</div>`;
   if (plan.criteria.length) inner += matrix(env, totals);
   inner += why(env);
   inner += sensitivity(env);

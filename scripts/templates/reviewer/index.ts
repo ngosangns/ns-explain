@@ -12,6 +12,8 @@ import { validateGraph } from "../../core/graph.ts";
 import { secretDiffReason } from "../../core/secrets.ts";
 import type { RenderContext, Template, TemplateResult } from "../../core/template.ts";
 import { L10N } from "./l10n.ts";
+import { chipClass, chipSpan, sectionCard } from "../../core/ui.ts";
+import type { Color } from "../../core/ui.ts";
 import type { Copy, PlanCopy, ReviewCopy, TestCopy } from "./l10n.ts";
 import { resolveCase } from "./cases.ts";
 import type { CaseSpec } from "./cases.ts";
@@ -260,10 +262,10 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], warnings: string
       return `<span class="${cls}">${escHtml(line)}</span>`;
     }).join("\n");
   const hunkHtml = (hunk: ShownHunk) => {
-    const where = hunk.where ? `<p class="ft-where">${textOf(hunk.where)}</p>` : "";
-    const explain = hunk.explain ? `<p class="ft-explain">${textOf(hunk.explain)}</p>` : "";
+    const where = hunk.where ? `<p class="ft-where text-xs text-muted">${textOf(hunk.where)}</p>` : "";
+    const explain = hunk.explain ? `<p class="ft-explain text-sm wrap-break-word">${textOf(hunk.explain)}</p>` : "";
     const at = hunk.line != null ? `${hunk.path}:${hunk.line}` : hunk.path;
-    return `<li class="ft-hunk">${where}${explain}<p class="ft-path">${escHtml(at)}</p><pre class="ft-diff">${diffHtml(hunk.diff)}</pre></li>`;
+    return `<li class="ft-hunk flex min-w-0 flex-col gap-1">${where}${explain}<p class="ft-path font-mono text-xs text-muted wrap-anywhere">${escHtml(at)}</p><pre tabindex="0" class="ft-diff surface surface--secondary rounded-xl p-3 font-mono text-xs leading-5">${diffHtml(hunk.diff)}</pre></li>`;
   };
   const renderNode = (node: FeatureNode): string => {
     const hunks = relativeHunks(node);
@@ -278,11 +280,11 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], warnings: string
     const desc = node.changes.map(hunkBody).join(" ");
     const face = desc ? `${textOf(node.label)} ${desc}` : textOf(node.label);
     if (!hunks.length)
-      return `<li class="ft-item"><div class="ft-row"><span class="${["ft-label", tone].filter(Boolean).join(" ")}">${inertTerms(face)}</span></div>${kids}</li>`;
+      return `<li class="ft-item"><div class="ft-row"><span class="${["ft-label", tone].filter(Boolean).join(" ")}"><span>${inertTerms(face)}</span></span></div>${kids}</li>`;
     const n = ++seq;
     return `<li class="ft-item"><div class="ft-row">` +
-      `<button type="button" class="${["ft-trigger", tone].filter(Boolean).join(" ")}" id="ftb-${n}" popovertarget="ftc-${n}" aria-expanded="false" aria-controls="ftc-${n}">${inertTerms(face)}</button>` +
-      `<div id="ftc-${n}" class="ft-changes" popover aria-labelledby="ftb-${n}"><ul>${hunks.map(hunkHtml).join("")}</ul></div>` +
+      `<button type="button" class="${["ft-trigger button button--ghost button--sm", tone].filter(Boolean).join(" ")}" id="ftb-${n}" popovertarget="ftc-${n}" aria-expanded="false" aria-controls="ftc-${n}"><span>${inertTerms(face)}</span></button>` +
+      `<div id="ftc-${n}" class="ft-changes popover p-4" popover aria-labelledby="ftb-${n}"><ul class="flex flex-col gap-4">${hunks.map(hunkHtml).join("")}</ul></div>` +
       `</div>${kids}</li>`;
   };
   return `<div class="ftree-scroll"><ul class="ftree">${nodes.map(renderNode).join("")}</ul></div>`;
@@ -392,13 +394,16 @@ function checkTestResults(tr: TestResults | undefined, warnings: string[]) {
   }
 }
 
+const TONE: Record<string, Color> = { pass: "success", fail: "danger", warn: "warning", info: "default" };
+const KIND_COLOR: Record<string, Color> = { added: "success", modified: "warning", removed: "danger" };
+
 function renderTestResults(tr: TestResults | undefined, t: TestCopy): string {
   if (tr == null || typeof tr !== "object" || Array.isArray(tr)) return "";
-  const chip = (tone: string, text: string) => `<span class="tr-chip tr-${tone}">${escHtml(text)}</span>`;
+  const chip = (tone: string, text: string) => chipSpan(`tr-chip tr-${tone} ${chipClass(TONE[tone])}`, text);
   const failList = (failed: TestFailure[] | undefined) => {
     const items = (Array.isArray(failed) ? failed : []).map((f) =>
-      `<li><span class="tr-name">${escHtml(f?.name ?? "")}</span> <span class="tr-msg">${escHtml(f?.message ?? "")}</span></li>`);
-    return items.length ? `<ul class="tr-list">${items.join("")}</ul>` : "";
+      `<li><span class="tr-name font-mono">${escHtml(f?.name ?? "")}</span> <span class="tr-msg text-danger">${escHtml(f?.message ?? "")}</span></li>`);
+    return items.length ? `<ul class="tr-list flex flex-col gap-2 text-sm">${items.join("")}</ul>` : "";
   };
   const counts = (run: TestRun) => {
     const passed = Number(run.passed), total = Number(run.total);
@@ -416,16 +421,16 @@ function renderTestResults(tr: TestResults | undefined, t: TestCopy): string {
     const scope = String(tr.scope);
     parts.push(`<p>${counts(tr)}</p>`);
     parts.push(
-      `<p><span class="tr-sub">${t.scope}:</span> ${chip(scope === "full" ? "pass" : "info", t.scopes[scope] ?? scope)} ${escHtml(tr.scopeNote ?? "")}</p>`,
+      `<p><span class="tr-sub font-semibold">${t.scope}:</span> ${chip(scope === "full" ? "pass" : "info", t.scopes[scope] ?? scope)} ${escHtml(tr.scopeNote ?? "")}</p>`,
     );
-    const env = tr.environment ? ` <span class="opacity-70">(${escHtml(tr.environment)})</span>` : "";
-    parts.push(`<p><span class="tr-sub">${t.command}:</span> <code class="tr-cmd">${escHtml(tr.command ?? "")}</code>${env}</p>`);
+    const env = tr.environment ? ` <span class="text-muted">(${escHtml(tr.environment)})</span>` : "";
+    parts.push(`<p><span class="tr-sub font-semibold">${t.command}:</span> <code class="tr-cmd font-mono wrap-anywhere">${escHtml(tr.command ?? "")}</code>${env}</p>`);
     const failures = failList(tr.failed);
-    parts.push(failures ? `<p class="tr-sub">${t.failedHead}</p>${failures}` : `<p>${t.failedNone}</p>`);
+    parts.push(failures ? `<p class="tr-sub font-semibold">${t.failedHead}</p>${failures}` : `<p>${t.failedNone}</p>`);
     for (const run of Array.isArray(tr.earlier) ? tr.earlier : []) {
       parts.push(
-        `<p><span class="tr-sub">${t.earlier}:</span> ${counts(run)} ${escHtml(run.label ?? "")}</p>` +
-        (run.cause ? `<p><span class="tr-sub">${t.cause}:</span> ${escHtml(run.cause)}</p>` : "") +
+        `<p><span class="tr-sub font-semibold">${t.earlier}:</span> ${counts(run)} ${escHtml(run.label ?? "")}</p>` +
+        (run.cause ? `<p><span class="tr-sub font-semibold">${t.cause}:</span> ${escHtml(run.cause)}</p>` : "") +
         failList(run.failed),
       );
     }
@@ -433,21 +438,21 @@ function renderTestResults(tr: TestResults | undefined, t: TestCopy): string {
 
   const files = testFiles(tr).filter((f) => f?.path && Array.isArray(f.tests) && f.tests.length);
   if (files.length) {
-    parts.push(`<p class="tr-sub">${t.changesHead}</p>`);
+    parts.push(`<p class="tr-sub font-semibold">${t.changesHead}</p>`);
     for (const file of files) {
       const path = String(file.path);
-      parts.push(`<p class="tr-file">${refSpan(path, file.line, file.desc || t.specDesc, path)}</p>`);
+      parts.push(`<p class="tr-file mt-2 font-semibold">${refSpan(path, file.line, file.desc || t.specDesc, path)}</p>`);
       const items = (file.tests ?? []).map((test) => {
         const kind = TR_KINDS.has(String(test.kind)) ? String(test.kind) : "modified";
         const name = test.line != null
           ? refSpan(path, test.line, test.behavior ?? "", test.name ?? "")
           : escHtml(test.name ?? "");
-        return `<li><span class="ftree-badge ft-${kind}">${t.kinds[kind]}</span> <span class="tr-name">${name}</span> ${escHtml(test.behavior ?? "")}</li>`;
+        return `<li>${chipSpan(`ftree-badge ft-${kind} ${chipClass(KIND_COLOR[kind])}`, t.kinds[kind])} <span class="tr-name font-mono">${name}</span> ${escHtml(test.behavior ?? "")}</li>`;
       });
-      parts.push(`<ul class="tr-list">${items.join("")}</ul>`);
+      parts.push(`<ul class="tr-list flex flex-col gap-2 text-sm">${items.join("")}</ul>`);
     }
   }
-  return `<section class="rounded-box bg-base-100 p-6 shadow-sm space-y-2" data-nsx-field="testResults"><h2 class="text-xl font-semibold mb-3">${t.title}</h2>${parts.join("")}</section>`;
+  return sectionCard("testResults", t.title, parts.join(""), ' data-nsx-field="testResults"');
 }
 
 const items = <T>(list: T[] | undefined): T[] => (Array.isArray(list) ? list : []);
@@ -470,15 +475,15 @@ function renderReview(raw: unknown, t: ReviewCopy, concepts: Concept[], warnings
   }
   const review = raw as Review;
   const text = (value: unknown) => wrapConcepts(escHtml(value ?? ""), concepts);
-  const chip = (tone: string, label: string) => `<span class="tr-chip tr-${tone}">${escHtml(label)}</span>`;
+  const chip = (tone: string, label: string) => chipSpan(`tr-chip tr-${tone} ${chipClass(TONE[tone])} me-1`, label);
   const at = (item: Located, desc: string) => {
     if (!filled(item.path)) return "";
     const line = Number.isInteger(item.line) && Number(item.line) >= 1 ? item.line : undefined;
     return refSpan(item.path, line, desc, item.path.split("/").pop() ?? item.path);
   };
   const part = (label: string, value: unknown) =>
-    filled(value) ? `<p><span class="tr-sub">${label}:</span> ${text(value)}</p>` : "";
-  const head = (label: string) => `<h3 class="text-lg font-semibold mt-4">${label}</h3>`;
+    filled(value) ? `<p><span class="tr-sub font-semibold">${label}:</span> ${text(value)}</p>` : "";
+  const head = (label: string) => `<h3 class="mt-3 text-base font-semibold">${label}</h3>`;
   const parts: string[] = [];
 
   if (!Array.isArray(review.findings))
@@ -496,7 +501,7 @@ function renderReview(raw: unknown, t: ReviewCopy, concepts: Concept[], warnings
     const status = oneOf(t.statuses, f?.status)
       ? chip(f.status === "proven" ? "fail" : "warn", t.statuses[f.status])
       : "";
-    return `<article class="mt-3 space-y-1" data-nsx-field="${where}"><p>${severity}${status}<span class="tr-sub">${text(f?.title)}</span> ${at(f ?? {}, t.findingDesc)}</p>` +
+    return `<article class="surface surface--secondary flex flex-col gap-1 rounded-2xl p-3 text-sm" data-nsx-field="${where}"><p>${severity}${status}<span class="tr-sub font-semibold">${text(f?.title)}</span> ${at(f ?? {}, t.findingDesc)}</p>` +
       `${part(t.scenario, f?.scenario)}${part(t.fix, f?.fix)}</article>`;
   });
   parts.push(head(t.findings), findings.length ? findings.join("") : `<p>${t.noFindings}</p>`);
@@ -510,22 +515,22 @@ function renderReview(raw: unknown, t: ReviewCopy, concepts: Concept[], warnings
     const holds = oneOf(t.holds, c?.holds) ? chip(holdsTone[c.holds], t.holds[c.holds]) : "";
     return `<li data-nsx-field="${where}">${holds}${text(c?.claim)} ${at(c ?? {}, t.claimDesc)}${part(t.proof, c?.proof)}</li>`;
   });
-  if (claims.length) parts.push(head(t.claims), `<ul class="tr-list">${claims.join("")}</ul>`);
+  if (claims.length) parts.push(head(t.claims), `<ul class="tr-list flex flex-col gap-2 text-sm">${claims.join("")}</ul>`);
 
   const before = items(review.beforeMerge).map((step, i) =>
     `<li data-nsx-field="review.beforeMerge[${i}]">${text(step)}</li>`);
-  if (before.length) parts.push(head(t.beforeMerge), `<ul class="list-disc pl-5 space-y-1">${before.join("")}</ul>`);
+  if (before.length) parts.push(head(t.beforeMerge), `<ul class="flex list-disc flex-col gap-1 ps-5 text-sm">${before.join("")}</ul>`);
 
   if (!isObject(review.read)) warnings.push("review: missing read — say what was read and what was not");
   const read = (["full", "partly", "notRead"] as const).map((kind) => {
     const list = items(review.read?.[kind]);
     return list.length
-      ? `<p><span class="tr-sub">${t.readKinds[kind]}:</span> ${list.map((p) => `<code>${escHtml(p)}</code>`).join(", ")}</p>`
+      ? `<p><span class="tr-sub font-semibold">${t.readKinds[kind]}:</span> ${list.map((p) => `<code class="font-mono wrap-anywhere">${escHtml(p)}</code>`).join(", ")}</p>`
       : "";
   }).join("");
-  if (read) parts.push(head(t.read), `<div data-nsx-field="review.read">${read}</div>`);
+  if (read) parts.push(head(t.read), `<div class="flex flex-col gap-1 text-sm" data-nsx-field="review.read">${read}</div>`);
 
-  return `<section class="rounded-box bg-base-100 p-6 shadow-sm space-y-2" data-nsx-field="review"><h2 class="text-xl font-semibold mb-3">${t.title}</h2>${parts.join("")}</section>`;
+  return sectionCard("review", t.title, parts.join(""), ' data-nsx-field="review"');
 }
 
 interface Manifest {
@@ -613,14 +618,13 @@ async function renderPlan(
   const status = t.status[plan.status] ?? plan.status;
   const rows = hit.map((s) => {
     const state = t.states[s.state] ?? s.state;
-    const check = s.state === "done" ? ` <span class="badge badge-success badge-sm" data-plan-done>✓ ${escHtml(state)}</span>` : "";
-    return `<li data-plan-step="${escHtml(s.id)}"><span class="font-mono text-sm">${escHtml(s.id)}</span> ${escHtml(s.title)} — ${escHtml(state)}${check}</li>`;
+    const check = s.state === "done" ? ` <span class="${chipClass("success")}" data-plan-done><span class="chip__label">✓ ${escHtml(state)}</span></span>` : "";
+    return `<li data-plan-step="${escHtml(s.id)}"><span class="font-mono">${escHtml(s.id)}</span> ${escHtml(s.title)} — ${escHtml(state)}${check}</li>`;
   });
-  const html =
-    `<section class="rounded-box bg-base-100 p-6 shadow-sm space-y-3" data-nsx-field="plan"><h2 class="text-xl font-semibold mb-3">${t.title}</h2>` +
-    `<p>${refSpan(planPath, undefined, t.fileDesc, plan.title)} <span class="badge badge-outline badge-sm">${escHtml(status)}</span></p>` +
-    (rows.length ? `<ul class="list-disc pl-5 space-y-1">${rows.join("")}</ul>` : "") +
-    `<p class="text-sm opacity-70">${escHtml(t.touched(hit.length, steps.length))}</p></section>`;
+  const html = sectionCard("plan", t.title,
+    `<p>${refSpan(planPath, undefined, t.fileDesc, plan.title)} ${chipSpan(chipClass("default"), status)}</p>` +
+    (rows.length ? `<ul class="flex list-disc flex-col gap-1 ps-5 text-sm">${rows.join("")}</ul>` : "") +
+    `<p class="text-sm text-muted">${escHtml(t.touched(hit.length, steps.length))}</p>`, ' data-nsx-field="plan"');
   return html;
 }
 
@@ -674,17 +678,14 @@ function renderEdits(
     if (!after.trim()) warnings.push(`edits[${i}]: missing after`);
     if (!rule.trim()) warnings.push(`edits[${i}]: missing rule`);
     return (
-      `<article data-nsx-field="edits[${i}]">` +
-      `<p data-nsx-field="edits[${i}].before">${escHtml(before)}</p>` +
-      `<p data-nsx-field="edits[${i}].after">${escHtml(after)}</p>` +
-      `<p data-nsx-field="edits[${i}].rule">${escHtml(rule)}</p>` +
+      `<article class="surface surface--secondary flex flex-col gap-1 rounded-2xl p-3" data-nsx-field="edits[${i}]">` +
+      `<p class="ft-old line-through wrap-anywhere" data-nsx-field="edits[${i}].before">${escHtml(before)}</p>` +
+      `<p class="ft-new wrap-anywhere" data-nsx-field="edits[${i}].after">${escHtml(after)}</p>` +
+      `<p class="text-sm text-muted wrap-anywhere" data-nsx-field="edits[${i}].rule">${escHtml(rule)}</p>` +
       `</article>`
     );
   });
-  return (
-    `<section class="rounded-box bg-base-100 p-6 shadow-sm space-y-4" data-nsx-field="edits">` +
-    `<h2 class="text-xl font-semibold mb-3">${heading}</h2>${items.join("\n")}</section>`
-  );
+  return sectionCard("edits", heading, items.join("\n"), ' data-nsx-field="edits"');
 }
 
 async function render(ctx: RenderContext): Promise<TemplateResult> {
@@ -744,13 +745,13 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     ? (manifest.pseudocode || [])
       .map(
         (f, i) =>
-          `<figure class="space-y-1" data-nsx-field="pseudocode[${i}]"><figcaption class="font-medium">${escHtml(f.title ?? "")}</figcaption>` +
-          `<pre class="mockup-code pcode bg-base-300 text-base-content p-4 rounded-box overflow-x-auto text-sm"><code class="language-nspseudo">${escHtml(dedent(f.code ?? ""))}</code></pre></figure>`,
+          `<figure class="flex flex-col gap-1" data-nsx-field="pseudocode[${i}]"><figcaption class="text-sm font-medium">${escHtml(f.title ?? "")}</figcaption>` +
+          `<pre tabindex="0" class="pcode surface surface--default overflow-x-auto rounded-xl border border-border p-4 font-mono text-sm leading-6"><code class="language-nspseudo">${escHtml(dedent(f.code ?? ""))}</code></pre></figure>`,
       )
       .join("\n")
     : "";
   const flowsSection = pseudocode
-    ? `<section class="rounded-box bg-base-100 p-6 shadow-sm space-y-4"><h2 class="text-xl font-semibold mb-3">${t.flows}</h2>${pseudocode}</section>`
+    ? sectionCard("flows", t.flows, pseudocode)
     : "";
 
   const oneLiner = wrapConcepts(manifest.oneLiner ?? "", concepts);
@@ -763,21 +764,29 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const editsSection = show("edits") ? renderEdits(manifest.edits, t.edits, warnings) : "";
   const reviewSection = show("review") ? renderReview(manifest.review, t.review, concepts, warnings) : "";
 
-  const block = (field: string, heading: string, inner: string) =>
-    `<section class="rounded-box bg-base-100 p-6 shadow-sm" data-nsx-field="${field}">\n    <h2 class="text-xl font-semibold mb-3">${heading}</h2>\n    ${inner}\n  </section>`;
-  const sections = [
-    show("featureTree") ? block("featureTree", t.features, featureTree) : "",
-    show("plainTerms") ? block("plainTerms", t.plain, plain) : "",
-    lensOn("creational") ? block("lenses.creational", escHtml(t.lenses.creational), creational) : "",
-    lensOn("structural") ? block("lenses.structural", escHtml(t.lenses.structural), structural) : "",
-    lensOn("behavioral") ? block("lenses.behavioral", escHtml(t.lenses.behavioral), behavioral) : "",
-    reviewSection,
-    editsSection,
-    show("graph") ? block("graph", t.diagram, `<div class="lens-diagram"><script class="graph-model" type="application/json">${escJson(graph)}</script></div>`) : "",
-    flowsSection,
-    planSection ?? "",
-    testsSection,
-  ].filter(Boolean).join("\n  ");
+  const nav: { id: string; title: string }[] = [];
+  const block = (field: string, heading: string, inner: string) => {
+    const id = field.replace(".", "-");
+    return sectionCard(id, heading, inner, ` data-nsx-field="${field}"`);
+  };
+  const prose = (html: string) => `<div class="typography-prose nsx-prose">${html}</div>`;
+  const lensEntry = (key: "creational" | "structural" | "behavioral", title: string, text: string): [string, string, string] =>
+    [`lenses-${key}`, title, lensOn(key) ? block(`lenses.${key}`, escHtml(title), prose(text)) : ""];
+  const listed: [string, string, string][] = [
+    ["featureTree", t.features, show("featureTree") ? block("featureTree", t.features, featureTree) : ""],
+    ["plainTerms", t.plain, show("plainTerms") ? block("plainTerms", t.plain, prose(plain)) : ""],
+    lensEntry("creational", t.lenses.creational, creational),
+    lensEntry("structural", t.lenses.structural, structural),
+    lensEntry("behavioral", t.lenses.behavioral, behavioral),
+    ["review", t.review.title, reviewSection],
+    ["edits", t.edits, editsSection],
+    ["graph", t.diagram, show("graph") ? block("graph", t.diagram, `<div class="lens-diagram rounded-2xl"><script class="graph-model" type="application/json">${escJson(graph)}</script></div>`) : ""],
+    ["flows", t.flows, flowsSection],
+    ["plan", t.plan.title, planSection ?? ""],
+    ["testResults", t.tests.title, testsSection],
+  ];
+  for (const [id, title, html] of listed) if (html) nav.push({ id: `sec-${id}`, title });
+  const sections = listed.map(([, , html]) => html).filter(Boolean).join("\n  ");
 
   if (show("featureTree")) checkFeaturesOnly("featureTree", treeTexts(manifest.featureTree), warnings);
   if (show("plainTerms")) {
@@ -809,6 +818,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   return {
     oneLiner,
     sections,
+    nav,
     embed: [...paths],
     ui: { plain: t.plain },
     prose: [oneLiner, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],

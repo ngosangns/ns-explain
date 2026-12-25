@@ -4,15 +4,18 @@
 // canvas button opens the diagram in a dialog that fills the browser tab.
 import { cytoscapeLib } from "./cytoscape.ts";
 import type { CyCore, CyElement, CyEvent, CyStyleBlock } from "./cytoscape.ts";
-import { DIAGRAM_CSS } from "./diagram-css.ts";
+import { ICONS } from "../core/icons.ts";
 import type { ChangeKind, GraphEdge, GraphFlow, GraphModel, GraphNode } from "./types.ts";
 
 const KINDS = ["added", "modified", "removed", "same"] as const;
 const PLAY_MS = 1600;
-const FONT = "ui-sans-serif, system-ui, -apple-system, sans-serif";
+const FONT = '"Google Sans Flex Variable", ui-sans-serif, system-ui, sans-serif';
 
 interface Tone { fill: string; line: string }
 interface Paint {
+  accent: string;
+  accentInk: string;
+  accentSoft: string;
   ink: string;
   parentFill: string;
   parentLine: string;
@@ -45,7 +48,7 @@ const LABELS: Record<"vi" | "en", Labels> = {
 };
 
 // Cytoscape paints on a canvas, so it cannot use the CSS tokens directly.
-// Sample the computed color (light-dark and daisyUI already resolved).
+// Sample the computed color (color-mix already resolved).
 function asRgb(color: string): string {
   if (/^rgba?\(/.test(color)) return color;
   const canvas = document.createElement("canvas");
@@ -76,6 +79,9 @@ function readPaint(probe: HTMLElement): Paint {
     line: color(`--cy-${kind}-line`),
   });
   return {
+    accent: color("--cy-accent"),
+    accentInk: color("--cy-accent-ink"),
+    accentSoft: color("--cy-accent-soft"),
     ink: color("--cy-ink"),
     parentFill: color("--cy-parent-fill"),
     parentLine: color("--cy-parent-line"),
@@ -171,24 +177,24 @@ function graphStyle(paint: Paint): CyStyleBlock[] {
       } },
     { selector: "edge[change='removed']", style: { "line-style": "dashed", opacity: 0.5 } },
     { selector: ".flow-member", style: {
-        "overlay-color": "#7c3aed", "overlay-opacity": 0.1, "overlay-padding": 6,
+        "overlay-color": paint.accent, "overlay-opacity": 0.1, "overlay-padding": 6,
       } },
     { selector: "edge.flow-member", style: {
-        "underlay-color": "#7c3aed", "underlay-opacity": 0.28, "underlay-padding": 3,
+        "underlay-color": paint.accent, "underlay-opacity": 0.28, "underlay-padding": 3,
       } },
     { selector: "node.step-active", style: {
-        "background-color": "#7c3aed", "border-color": "#ede9fe",
-        color: "#ffffff", opacity: 1,
+        "background-color": paint.accent, "border-color": paint.accentSoft,
+        color: paint.accentInk, opacity: 1,
         "overlay-opacity": 0,
-        "underlay-color": "#c4b5fd", "underlay-opacity": 1, "underlay-padding": 10,
+        "underlay-color": paint.accentSoft, "underlay-opacity": 1, "underlay-padding": 10,
         "z-index": 99,
       } },
     { selector: "edge.step-active", style: {
-        "line-color": "#5b21b6", "target-arrow-color": "#5b21b6",
-        color: "#ffffff", opacity: 1,
-        "text-background-color": "#7c3aed", "text-background-opacity": 1,
-        "text-border-color": "#ede9fe",
-        "underlay-color": "#c4b5fd", "underlay-opacity": 1, "underlay-padding": 7,
+        "line-color": paint.accent, "target-arrow-color": paint.accent,
+        color: paint.accentInk, opacity: 1,
+        "text-background-color": paint.accent, "text-background-opacity": 1,
+        "text-border-color": paint.accentSoft,
+        "underlay-color": paint.accentSoft, "underlay-opacity": 1, "underlay-padding": 7,
         "overlay-opacity": 0,
         "z-index": 20,
       } },
@@ -215,20 +221,13 @@ function isCyElement(target: CyEvent["target"], cy: CyCore): target is CyElement
   return target !== cy;
 }
 
-function svgIcon(cls: string, d: string): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", cls);
-  svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "1.5");
-  path.setAttribute("stroke-linecap", "round");
-  path.setAttribute("stroke-linejoin", "round");
-  path.setAttribute("d", d);
-  svg.append(path);
-  return svg;
+/** A button holding a Lucide icon. */
+function iconButton(cls: string, label: string, ...icons: string[]): HTMLButtonElement {
+  const button = el("button", `${cls} button button--tertiary button--icon-only`);
+  button.type = "button";
+  button.setAttribute("aria-label", label);
+  button.innerHTML = icons.join("");
+  return button;
 }
 
 function mount(container: HTMLElement, cyFactory: ReturnType<typeof cytoscapeLib>): void {
@@ -239,9 +238,9 @@ function mount(container: HTMLElement, cyFactory: ReturnType<typeof cytoscapeLib
   const UI = model.lang === "en" ? LABELS.en : LABELS.vi;
 
   const canvas = el("div", "cy-canvas");
-  const legend = el("div", "cy-legend");
+  const legend = el("div", "cy-legend flex flex-wrap gap-2 border-t border-border bg-surface px-3 py-2");
   for (const k of KINDS) {
-    const item = el("span");
+    const item = el("span", "chip chip--sm chip--default items-center gap-1.5");
     const sw = el("i");
     sw.dataset.k = k;
     item.append(sw, document.createTextNode(UI[k]));
@@ -249,16 +248,15 @@ function mount(container: HTMLElement, cyFactory: ReturnType<typeof cytoscapeLib
   }
   const flowBar = el("div", "cy-flow");
   const flowDd = el("div", "cy-flow-dd");
-  const flowBtn = el("button", "cy-flow-trigger");
+  const flowBtn = el("button", "cy-flow-trigger button button--tertiary button--sm button--full-width justify-between");
   flowBtn.type = "button";
   flowBtn.setAttribute("aria-haspopup", "listbox");
   flowBtn.setAttribute("aria-expanded", "false");
   flowBtn.setAttribute("aria-label", UI.flow);
   const flowLabel = el("span", "cy-flow-trigger-label", "—");
-  const flowCaret = el("span", "cy-flow-caret");
-  flowCaret.setAttribute("aria-hidden", "true");
-  flowBtn.append(flowLabel, flowCaret);
-  const flowMenu = el("div", "cy-flow-menu");
+  flowBtn.append(flowLabel);
+  flowBtn.insertAdjacentHTML("beforeend", ICONS["chevron-down"]);
+  const flowMenu = el("div", "cy-flow-menu popover p-2");
   const flowMenuId = "cy-flow-" + Math.random().toString(36).slice(2, 8);
   flowMenu.id = flowMenuId;
   flowMenu.setAttribute("popover", "auto");
@@ -267,23 +265,11 @@ function mount(container: HTMLElement, cyFactory: ReturnType<typeof cytoscapeLib
   flowBtn.setAttribute("popovertarget", flowMenuId);
   flowBtn.setAttribute("aria-controls", flowMenuId);
   flowDd.append(flowBtn, flowMenu);
-  const prevB = el("button", "lens-btn");
-  prevB.type = "button";
-  prevB.setAttribute("aria-label", UI.prev);
-  prevB.append(svgIcon("icon-prev", "M10.75 3.75 5.25 8l5.5 4.25"));
-  const playB = el("button", "lens-btn");
-  playB.type = "button";
-  playB.setAttribute("aria-label", UI.play);
+  const prevB = iconButton("lens-btn", UI.prev, ICONS["chevron-left"]);
+  const playB = iconButton("lens-btn", UI.play, ICONS.play, ICONS.pause);
   playB.setAttribute("aria-pressed", "false");
-  playB.append(
-    svgIcon("icon-play", "M6.25 3.75 11.75 8 6.25 12.25Z"),
-    svgIcon("icon-pause", "M6 4.25v7.5M10 4.25v7.5"),
-  );
-  const nextB = el("button", "lens-btn");
-  nextB.type = "button";
-  nextB.setAttribute("aria-label", UI.next);
-  nextB.append(svgIcon("icon-next", "M5.25 3.75 10.75 8l-5.5 4.25"));
-  const stepNote = el("span", "cy-step-note");
+  const nextB = iconButton("lens-btn", UI.next, ICONS["chevron-right"]);
+  const stepNote = el("span", "cy-step-note text-sm");
   flowBar.append(flowDd, prevB, playB, nextB, stepNote);
   const stepsList = el("div", "cy-steps");
   const flowPanel = el("div", "cy-flow-panel");
@@ -292,16 +278,10 @@ function mount(container: HTMLElement, cyFactory: ReturnType<typeof cytoscapeLib
   fsDialog.id = "cy-fs-" + Math.random().toString(36).slice(2, 8);
   fsDialog.setAttribute("aria-label", UI.enterFs);
   document.body.append(fsDialog);
-  const fsBtn = el("button", "cy-fullscreen");
-  fsBtn.type = "button";
+  const fsBtn = iconButton("cy-fullscreen", UI.enterFs, ICONS.maximize, ICONS.minimize);
   fsBtn.setAttribute("aria-haspopup", "dialog");
   fsBtn.setAttribute("aria-controls", fsDialog.id);
   fsBtn.setAttribute("aria-expanded", "false");
-  fsBtn.setAttribute("aria-label", UI.enterFs);
-  fsBtn.append(
-    svgIcon("icon-enter", "M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"),
-    svgIcon("icon-exit", "M6 2v4H2M14 6V2h-4M10 14v-4h4M2 10h4v4"),
-  );
   const stage = el("div", "cy-stage");
   stage.append(canvas, legend, fsBtn);
   container.append(stage, flowPanel);
@@ -484,6 +464,17 @@ function mount(container: HTMLElement, cyFactory: ReturnType<typeof cytoscapeLib
         "text-background-color": next.plate,
         "text-border-color": next.plateLine,
       })
+      .selector(".flow-member").style({ "overlay-color": next.accent })
+      .selector("edge.flow-member").style({ "underlay-color": next.accent })
+      .selector("node.step-active").style({
+        "background-color": next.accent, "border-color": next.accentSoft,
+        color: next.accentInk, "underlay-color": next.accentSoft,
+      })
+      .selector("edge.step-active").style({
+        "line-color": next.accent, "target-arrow-color": next.accent, color: next.accentInk,
+        "text-background-color": next.accent, "text-border-color": next.accentSoft,
+        "underlay-color": next.accentSoft,
+      })
       .selector("node.el-hover").style({
         "background-color": next.ink, "border-color": next.plate,
         color: next.plate, "underlay-color": next.ink,
@@ -500,6 +491,8 @@ function mount(container: HTMLElement, cyFactory: ReturnType<typeof cytoscapeLib
     attributes: true, attributeFilter: ["data-theme", "class", "style"],
   });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retint);
+  // The canvas measures text when it draws: draw again when the embedded font is ready.
+  void document.fonts.load(`500 12px ${FONT}`).then(() => cy.style().update());
 
   function relayout(animate = true, fit = true): Promise<void> {
     const motion = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -592,7 +585,7 @@ function mount(container: HTMLElement, cyFactory: ReturnType<typeof cytoscapeLib
   const flowsWithSteps = (model.flows ?? []).filter((f) => f.steps?.length);
 
   function optionButton(value: string, title: string): HTMLButtonElement {
-    const opt = el("button", "cy-flow-option", title);
+    const opt = el("button", "cy-flow-option list-box-item text-start text-sm", title);
     opt.type = "button";
     opt.setAttribute("role", "option");
     opt.dataset.value = value;
@@ -628,10 +621,10 @@ function mount(container: HTMLElement, cyFactory: ReturnType<typeof cytoscapeLib
     stepsList.replaceChildren();
     if (!flow?.steps) return;
     flow.steps.forEach((s, i) => {
-      const row = el("button", "cy-step");
+      const row = el("button", "cy-step list-box-item text-sm");
       row.type = "button";
       row.dataset.step = String(i);
-      row.append(el("span", "cy-step-idx", String(i + 1)), el("span", "cy-step-text", s.note));
+      row.append(el("span", "cy-step-idx chip chip--sm chip--default flex-none tabular-nums", String(i + 1)), el("span", "cy-step-text min-w-0", s.note));
       row.addEventListener("click", () => {
         stopPlayback();
         stepIdx = i;
@@ -759,18 +752,9 @@ function mount(container: HTMLElement, cyFactory: ReturnType<typeof cytoscapeLib
   void relayout(false);
 }
 
-function injectCss(): void {
-  if (document.getElementById("nsx-diagram-css")) return;
-  const styleEl = document.createElement("style");
-  styleEl.id = "nsx-diagram-css";
-  styleEl.textContent = DIAGRAM_CSS;
-  document.head.appendChild(styleEl);
-}
-
 export function mountDiagrams(): void {
   const cyFactory = cytoscapeLib();
   if (!cyFactory) return;
-  injectCss();
   document.querySelectorAll(".lens-diagram").forEach((node) => {
     if (node instanceof HTMLElement) mount(node, cyFactory);
   });

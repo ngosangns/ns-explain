@@ -100,6 +100,8 @@ export interface Target {
   /** True when the place lives in the top layer or a fixed box: the UI then uses viewport coordinates. */
   fixed: boolean;
   /** `outside`: the icon sits beside the box when there is room. `inside`: it sits in the box's top-right corner. */
+  /** A control of the target sits in its top right corner. */
+  cornerTaken?: boolean;
   side: "outside" | "inside";
   /** The block itself, for vertical alignment. */
   rect(): DOMRect;

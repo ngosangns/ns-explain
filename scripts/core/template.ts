@@ -22,6 +22,7 @@ export interface RenderContext {
 export interface TemplateResult {
   oneLiner: string;                // already concept-wrapped HTML
   sections: string;                // every <section> after the header, in order
+  nav: { id: string; title: string }[]; // the same sections for the side menu
   embed: string[];                 // repo-relative paths to embed in the file store
   ui?: Record<string, unknown>;    // merged into the #nsx-ui JSON
   css?: string;                    // extra CSS, put in a <style> after the base styles

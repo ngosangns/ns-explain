@@ -1,0 +1,53 @@
+/* Copied from gnasdev infra ui-shared/tokens/heroui-theme.css (commit 20604e01). */
+/* How HeroUI's other variables follow from palette.css. No colour values here. */
+@theme {
+  --font-sans: "Google Sans Flex Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --font-heading: var(--font-sans);
+}
+
+@theme inline {
+  --text-color-accent: color-mix(in oklab, var(--accent-text) 80%, var(--foreground));
+  --text-color-success: color-mix(in oklab, var(--success) 80%, var(--foreground));
+  --text-color-warning: var(--warning-soft-foreground);
+  --text-color-danger: color-mix(in oklab, var(--danger) 80%, var(--foreground));
+}
+
+:root,
+[data-theme] {
+  --surface-secondary: color-mix(in oklab, var(--surface) 95%, var(--foreground));
+  --surface-tertiary: color-mix(in oklab, var(--surface) 92%, var(--foreground));
+  --default: color-mix(in oklab, var(--surface) 92%, var(--foreground));
+  --default-foreground: var(--foreground);
+  --field-background: var(--surface);
+  --field-foreground: var(--foreground);
+  --separator: var(--border);
+  --segment: var(--overlay);
+  --segment-foreground: var(--foreground);
+  --success-foreground: var(--surface);
+  --danger-foreground: var(--surface);
+  --accent-soft-foreground: color-mix(in oklab, var(--accent-text) 70%, var(--foreground));
+  --success-soft-foreground: color-mix(in oklab, var(--success) 70%, var(--foreground));
+  --warning-soft-foreground: color-mix(in oklab, var(--warning-text) 75%, var(--foreground));
+  --danger-soft-foreground: color-mix(in oklab, var(--danger) 65%, var(--foreground));
+  --accent-hover: color-mix(in oklab, var(--accent) 90%, black);
+  --success-hover: color-mix(in oklab, var(--success) 90%, var(--foreground));
+  --danger-hover: color-mix(in oklab, var(--danger) 90%, var(--foreground));
+  --focus: var(--accent-text);
+}
+
+[data-theme="dark"] {
+  --segment: color-mix(in oklab, var(--surface) 80%, var(--foreground));
+}
+
+@layer components {
+  .button--outline {
+    border-color: var(--control-border);
+  }
+
+  .switch.switch {
+    --switch-control-bg: var(--control-border);
+    --switch-control-bg-hover: var(--muted);
+    --switch-control-bg-pressed: var(--muted);
+  }
+}

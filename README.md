@@ -25,8 +25,9 @@ Requirements:
 
 - Node 22.18 or newer. It runs the TypeScript directly, no build step.
 - `bun` on `PATH` for `render`. It bundles the diagram viewer into the page.
-- Internet access when you open an export. The page loads Tailwind, DaisyUI,
-  highlight.js, Cytoscape, and dagre from `cdn.jsdelivr.net`.
+- No network when you open an export: the page carries its styles (HeroUI),
+  fonts, and libraries. To change them, run `bun install` and
+  `bun run build:assets`, then commit `scripts/vendor`.
 
 ## Commands
 
@@ -117,7 +118,7 @@ marked `*` are required.
 | `pseudocode` | `[{title, code}]`, one per flow. `code` is plain text. |
 | `concepts` | `[{term, explain}]`. `render` wraps each term in the prose with a click popover. |
 | `graph`* | The diagram, see below. |
-| `theme` | `"system"` (default, follows the OS) or a DaisyUI theme name. |
+| `theme` | `"system"` (default, follows the OS) `"light"`, or `"dark"`. |
 | `extraHead` | Raw HTML appended to `<head>`, for project fonts or tokens. |
 | `files` | Extra repo-relative paths to embed besides the auto-detected ones. |
 | `testResults` | Optional, adds a last "Test results" section. Shape: `{command, environment?, scope: "full" \| "package" \| "related", scopeNote, passed, total, skipped?, failed: [{name, message}], earlier?: [{label, passed, total, failed, cause?}], files: [{path, line?, desc?, tests: [{kind: "added" \| "modified", name, line?, behavior}]}]}`. Use `{notRun: "reason", files}` when nothing was run. Counts must come from a run that really happened. `render` warns on `passed > total`, failures with all-pass counts, a test with no `behavior`, and an unreadable spec path. |
@@ -284,7 +285,7 @@ tool:
   opens a commented popover gets a dot, so you can see where comments are
   without opening anything.
 - Comments live in memory only. Reloading the page drops them.
-- The `Comments (n)` button, bottom right, opens the list in document order. Each
+- The `Comments (n)` button, bottom right (a bottom bar on a phone), opens the list in document order. Each
   entry shows its place, an excerpt, and the note, with `Jump to`, `Edit` and
   `Delete`. `Jump to` scrolls to the block, or reopens the popover or file that
   held the comment and flashes it. `Clear all` asks for a second click.
@@ -310,6 +311,7 @@ scripts/core/shell.html          fixed HTML shell filled in by `render`
 scripts/templates/reviewer/      reviewer render, case table, copy, playbook.md
 scripts/templates/planner/       planner model, source check, render, copy, playbook.md
 scripts/src/                     TypeScript viewer and page runtime, bundled by bun
+scripts/styles/, scripts/vendor/ stylesheet source; built CSS, fonts, libraries, licenses
 scripts/*.test.ts                tests (run with `bun test`)
 docs/                            example manifests and screenshots
 ```

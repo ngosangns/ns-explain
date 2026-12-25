@@ -6,6 +6,8 @@ import type { Concept } from "../../core/concepts.ts";
 import type { Lang } from "../../core/template.ts";
 import type { Plan, Step } from "./model.ts";
 import type { Copy } from "./l10n.ts";
+import { chipClass, chipSpan, sectionCard } from "../../core/ui.ts";
+import type { Color } from "../../core/ui.ts";
 
 export type Tone = "ok" | "warn" | "bad" | "info" | "primary" | "";
 
@@ -36,14 +38,16 @@ export function withUnit(n: number, unit: string, lang: Lang): string {
   return unit ? `${num(n, lang)} ${unit}` : num(n, lang);
 }
 
+const COLORS: Record<Tone, Color> = { ok: "success", warn: "warning", bad: "danger", primary: "accent", info: "default", "": "default" };
+
 export function chip(text: string, tone: Tone = "", extra = ""): string {
-  const cls = ["nsx-chip", tone && `nsx-${tone}`, extra].filter(Boolean).join(" ");
-  return `<span class="${cls}">${escHtml(text)}</span>`;
+  const cls = [chipClass(COLORS[tone]), "nsx-chip", tone && `nsx-${tone}`, extra].filter(Boolean).join(" ");
+  return chipSpan(cls, text);
 }
 
 export function linkChip(id: string, href = `#${id}`, tone: Tone = ""): string {
-  const cls = ["nsx-chip", "nsx-link", tone && `nsx-${tone}`].filter(Boolean).join(" ");
-  return `<a class="${cls}" href="${escAttr(href)}">${escHtml(id)}</a>`;
+  const cls = [chipClass(tone ? COLORS[tone] : "accent"), "nsx-chip nsx-link hover:underline", tone && `nsx-${tone}`].filter(Boolean).join(" ");
+  return `<a class="${cls}" href="${escAttr(href)}"><span class="chip__label">${escHtml(id)}</span></a>`;
 }
 
 export function sourceChips(ids: string[]): string {
@@ -69,22 +73,19 @@ export function section(id: string, title: string, inner: string, extra = ""): S
   return {
     id,
     title,
-    html: `<section id="sec-${id}" class="nsx-sec rounded-box bg-base-100 p-6 shadow-sm"${extra}>
-    <h2 class="text-xl font-semibold mb-3">${escHtml(title)}</h2>
-    ${inner}
-  </section>`,
+    html: sectionCard(id, escHtml(title), inner, extra, "nsx-sec"),
   };
 }
 
 export const field = (path: string) => ` data-nsx-field="${escAttr(path)}"`;
 
 export function table(head: string[], rows: string[], cls = ""): string {
-  const th = head.map((h) => `<th scope="col">${h}</th>`).join("");
-  return `<div class="nsx-scroll"><table class="nsx-table ${cls}"><thead><tr>${th}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+  const th = head.map((h) => `<th scope="col" class="table__column">${h}</th>`).join("");
+  return `<div class="table-root table-root--primary"><div class="table__scroll-container"><table class="table__content nsx-table ${cls}"><thead class="table__header"><tr>${th}</tr></thead><tbody class="table__body">${rows.join("")}</tbody></table></div></div>`;
 }
 
 export function list(items: string[], cls = ""): string {
-  return items.length ? `<ul class="nsx-list ${cls}">${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : "";
+  return items.length ? `<ul class="nsx-list ${cls || "list-disc"} flex flex-col gap-1 ps-5 text-sm">${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : "";
 }
 
 /** `path:line` -> { path, line }. A bare path has no line. */

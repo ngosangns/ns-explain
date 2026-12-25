@@ -1,0 +1,47 @@
+/* Copied from gnasdev infra ui-shared/tokens/palette.css (commit 20604e01). Radix Colors 3.0.0, MIT. Blue accent: ns-explain has no logo, the palette rule gives blue. */
+:root,
+[data-theme="light"] {
+  --background: #f0f0f3;
+  --surface: #ffffff;
+  --overlay: #ffffff;
+  --foreground: #1c2024;
+  --muted: #60646c;
+  --border: #d9d9e0;
+  --control-border: #80838d;
+  --accent: #0d74ce;
+  --accent-foreground: #ffffff;
+  --accent-text: #0d74ce;
+  --success: #208368;
+  --warning: #ffc53d;
+  --danger: #ce2c31;
+  --warning-text: #ab6400;
+  --chart-1: #113264;
+  --chart-2: #ef5f00;
+  --chart-3: #29a383;
+  --chart-4: #ab4aba;
+  --chart-5: #4f3422;
+  --chart-6: #60646c;
+}
+
+[data-theme="dark"] {
+  --background: #111113;
+  --surface: #212225;
+  --overlay: #272a2d;
+  --foreground: #edeef0;
+  --muted: #b0b4ba;
+  --border: #363a3f;
+  --control-border: #777b84;
+  --accent: #0d74ce;
+  --accent-foreground: #ffffff;
+  --accent-text: #70b8ff;
+  --success: #1fd8a4;
+  --warning: #ffc53d;
+  --danger: #ec5d5e;
+  --warning-text: #ffca16;
+  --chart-1: #3b9eff;
+  --chart-2: #f76b15;
+  --chart-3: #adf0d4;
+  --chart-4: #92549c;
+  --chart-5: #ffd60a;
+  --chart-6: #b0b4ba;
+}

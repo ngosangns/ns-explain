@@ -4,7 +4,6 @@
 import type { Lang } from "../../core/template.ts";
 
 const vi = {
-  tocLabel: "Mục lục",
   plain: "Nói cho dễ hiểu",
   status: { draft: "Bản nháp", approved: "Đã duyệt", "in-progress": "Đang làm", done: "Xong" },
   chipSteps: (n: number) => `${n} bước`,
@@ -122,7 +121,6 @@ const vi = {
 export type Copy = typeof vi;
 
 const en: Copy = {
-  tocLabel: "Contents",
   plain: "In plain terms",
   status: { draft: "Draft", approved: "Approved", "in-progress": "In progress", done: "Done" },
   chipSteps: (n) => `${n} ${n === 1 ? "step" : "steps"}`,

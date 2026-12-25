@@ -17,5 +17,22 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ngosangns/ns-explain.git"
+  },
+  "scripts": {
+    "build:assets": "bun build-assets.ts",
+    "typecheck": "tsc -p scripts/tsconfig.json"
+  },
+  "devDependencies": {
+    "@fontsource-variable/google-sans-flex": "5.3.5",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@heroui/styles": "3.2.9",
+    "@highlightjs/cdn-assets": "11.11.1",
+    "@tailwindcss/cli": "4.3.5",
+    "cytoscape": "3.32.0",
+    "cytoscape-dagre": "2.5.0",
+    "dagre": "0.8.5",
+    "lucide-static": "1.96.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2"
   }
 }

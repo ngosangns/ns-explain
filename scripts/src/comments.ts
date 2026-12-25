@@ -5,7 +5,7 @@
 // Every comment stays in memory (a reload drops them); answers and the decision persist (see comments-inputs.ts). The dock at the bottom right
 // lists them (jump, edit, delete, clear) and copies them all, with where each one
 // sits, so they can be pasted straight into the agent that owns the manifest.
-import { COMMENTS_CSS } from "./comments-css.ts";
+import { ICONS } from "../core/icons.ts";
 import { createInputs } from "./comments-inputs.ts";
 import { buildReportText, hasDecision, nonEmptyAnswers } from "./comments-report.ts";
 import { createTargets, cut, squash } from "./comments-targets.ts";
@@ -36,14 +36,9 @@ interface PendingSelection {
   quote: string;
 }
 
-const ICON_SVG =
-  '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" ' +
-  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-  '<path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
-
 const QUOTE_LIMIT = 500;
 const HIDE_DELAY_MS = 180;
-const ICON_SIZE = 28;
+const ICON_SIZE = 36;
 const CLEAR_ARM_MS = 3000;
 const NARROW_PX = 640;
 
@@ -82,13 +77,6 @@ export function mountComments(): void {
   if (!mainEl) return;
   const main: HTMLElement = mainEl;
 
-  if (!document.getElementById("nsx-comments-css")) {
-    const style = document.createElement("style");
-    style.id = "nsx-comments-css";
-    style.textContent = COMMENTS_CSS;
-    document.head.appendChild(style);
-  }
-
   const targets = createTargets(t, main);
   const comments: ReviewComment[] = [];
   const inputs = createInputs(main, ui.name ?? location.pathname, () => refresh());
@@ -107,34 +95,34 @@ export function mountComments(): void {
 
   // --- floating pieces -----------------------------------------------------
 
-  const hoverBtn = el("button", "nsx-c-ui nsx-c-icon");
+  const hoverBtn = el("button", "nsx-c-ui nsx-c-icon button button--primary button--sm button--icon-only");
   hoverBtn.type = "button";
   hoverBtn.setAttribute("aria-label", t.comment);
   hoverBtn.title = t.comment;
-  hoverBtn.innerHTML = ICON_SVG;
-  const badge = el("span", "nsx-c-badge");
+  hoverBtn.innerHTML = ICONS["message-square"];
+  const badge = el("span", "nsx-c-badge chip chip--sm chip--danger chip--primary");
   hoverBtn.appendChild(badge);
 
-  const selBtn = el("button", "nsx-c-ui nsx-c-icon nsx-c-sel");
+  const selBtn = el("button", "nsx-c-ui nsx-c-icon nsx-c-sel button button--primary button--sm button--icon-only");
   selBtn.type = "button";
   selBtn.setAttribute("aria-label", t.comment);
   selBtn.title = t.comment;
-  selBtn.innerHTML = ICON_SVG;
+  selBtn.innerHTML = ICONS["message-square"];
 
-  const composer = el("div", "nsx-c-ui nsx-c-composer");
+  const composer = el("div", "nsx-c-ui nsx-c-composer popover flex-col gap-2 p-3 text-sm");
   composer.setAttribute("role", "dialog");
   composer.setAttribute("aria-label", t.comment);
 
-  const dock = el("div", "nsx-c-ui nsx-c-dock");
-  const listBtn = el("button", "nsx-c-listbtn");
+  const dock = el("div", "nsx-c-ui nsx-c-dock flex flex-wrap justify-end gap-2");
+  const listBtn = el("button", "nsx-c-listbtn button button--tertiary shadow-overlay");
   listBtn.type = "button";
   listBtn.setAttribute("aria-haspopup", "dialog");
   listBtn.setAttribute("aria-expanded", "false");
-  const copyBtn = el("button", "nsx-c-copy");
+  const copyBtn = el("button", "nsx-c-copy button button--primary shadow-overlay");
   copyBtn.type = "button";
   dock.append(listBtn, copyBtn);
 
-  const panel = el("div", "nsx-c-ui nsx-c-panel");
+  const panel = el("div", "nsx-c-ui nsx-c-panel popover flex-col overflow-hidden text-sm");
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-label", t.list);
 
@@ -273,7 +261,8 @@ export function mountComments(): void {
     const edge = target.edge();
     const roomRight = target.side === "outside" && innerWidth - edge.right >= ICON_SIZE + 12;
     const x = roomRight ? edge.right + 8 : edge.right - ICON_SIZE - (target.side === "inside" ? 20 : 4);
-    let y = r.top + 2;
+    // The diagram keeps its full-screen button in the top corner: sit under it when the icon falls inside.
+    let y = r.top + (!roomRight && target.cornerTaken ? 52 : 2);
     if (clip) y = clamp(y, clip.top + 4, clip.bottom - ICON_SIZE - 4);
     placeAt(hoverBtn, x, y, target.fixed);
     badge.textContent = String(commentsAt(target.key).length || "");
@@ -370,33 +359,34 @@ export function mountComments(): void {
     const { anchor, quote } = draft;
     composer.replaceChildren();
 
-    const head = el("div", "nsx-c-head");
-    head.append(el("span", "nsx-c-where", whereOf(anchor)));
-    const x = button("nsx-c-x", "✕", () => closeComposer());
+    const head = el("div", "nsx-c-head flex items-start gap-2");
+    head.append(el("span", "nsx-c-where min-w-0 flex-1 font-medium wrap-anywhere", whereOf(anchor)));
+    const x = button("nsx-c-x close-button close-button--default flex-none", "", () => closeComposer());
+    x.innerHTML = ICONS.x;
     x.setAttribute("aria-label", t.cancel);
     head.appendChild(x);
     composer.appendChild(head);
 
     if (quote) {
-      const q = el("blockquote", "nsx-c-quote");
-      q.append(el("div", "nsx-c-kicker", t.selected), el("div", undefined, quote));
+      const q = el("blockquote", "nsx-c-quote rounded-md bg-default px-2 py-1 text-xs");
+      q.append(el("div", "nsx-c-kicker font-medium text-muted", t.selected), el("div", undefined, quote));
       composer.appendChild(q);
     }
 
     const existing = commentsAt(anchor.key);
     if (existing.length) {
-      const list = el("ul", "nsx-c-list");
+      const list = el("ul", "nsx-c-list flex max-h-48 flex-col gap-2 overflow-auto");
       existing.forEach((c) => {
-        const li = el("li", c.id === editingId ? "nsx-c-item is-editing" : "nsx-c-item");
-        if (c.quote) li.appendChild(el("div", "nsx-c-itemquote", c.quote));
+        const li = el("li", `nsx-c-item surface surface--secondary rounded-xl p-2${c.id === editingId ? " is-editing" : ""}`);
+        if (c.quote) li.appendChild(el("div", "nsx-c-itemquote border-s-2 border-border ps-2 text-xs text-muted wrap-anywhere", c.quote));
         li.appendChild(el("div", "nsx-c-text", c.text));
-        const actions = el("div", "nsx-c-itemactions");
+        const actions = el("div", "nsx-c-itemactions flex flex-wrap gap-1");
         actions.append(
-          button("nsx-c-link", t.edit, () => {
+          button("nsx-c-link button button--ghost button--sm", t.edit, () => {
             editingId = c.id;
             renderComposer();
           }),
-          button("nsx-c-link nsx-c-danger", t.remove, () => {
+          button("nsx-c-link nsx-c-danger button button--ghost button--sm text-danger", t.remove, () => {
             comments.splice(comments.indexOf(c), 1);
             if (editingId === c.id) editingId = null;
             refresh();
@@ -409,16 +399,16 @@ export function mountComments(): void {
       composer.appendChild(list);
     }
 
-    const ta = el("textarea", "nsx-c-input");
+    const ta = el("textarea", "nsx-c-input textarea textarea--secondary textarea--full-width min-h-20");
     ta.rows = 3;
     ta.placeholder = t.placeholder;
     ta.value = comments.find((c) => c.id === editingId)?.text ?? "";
     composer.appendChild(ta);
 
-    const foot = el("div", "nsx-c-foot");
-    foot.appendChild(el("span", "nsx-c-hint", t.hint));
-    const save = button("nsx-c-btn nsx-c-primary", t.save, () => commit());
-    foot.append(button("nsx-c-btn", t.cancel, () => closeComposer()), save);
+    const foot = el("div", "nsx-c-foot flex items-center gap-2");
+    foot.appendChild(el("span", "nsx-c-hint flex-1 text-xs text-muted", t.hint));
+    const save = button("nsx-c-btn nsx-c-primary button button--primary button--sm", t.save, () => commit());
+    foot.append(button("nsx-c-btn button button--tertiary button--sm", t.cancel, () => closeComposer()), save);
     composer.appendChild(foot);
 
     function commit(): void {
@@ -451,7 +441,7 @@ export function mountComments(): void {
     draft = next;
     editingId = null;
     mount(next.target.host);
-    composer.style.display = "block";
+    composer.style.display = "flex";
     renderComposer();
     const w = composer.offsetWidth;
     const h = composer.offsetHeight;
@@ -498,7 +488,8 @@ export function mountComments(): void {
   function setPanel(open: boolean): void {
     panelOpen = open;
     panel.style.display = open ? "flex" : "none";
-    listBtn.classList.toggle("is-open", open);
+    listBtn.classList.toggle("button--secondary", open);
+    listBtn.classList.toggle("button--tertiary", !open);
     listBtn.setAttribute("aria-expanded", String(open));
     if (open) renderPanel();
     else {
@@ -508,12 +499,12 @@ export function mountComments(): void {
   }
 
   function renderPanelItem(c: ReviewComment, index: number): HTMLElement {
-    const item = el("div", c.id === panelEditing ? "nsx-c-pitem is-editing" : "nsx-c-pitem");
-    item.appendChild(el("div", "nsx-c-pwhere", `${index + 1}. ${whereOf(c.anchor)}`));
-    item.appendChild(el("div", "nsx-c-pexcerpt", c.quote || c.anchor.excerpt));
+    const item = el("div", `nsx-c-pitem surface surface--secondary rounded-xl p-2${c.id === panelEditing ? " is-editing" : ""}`);
+    item.appendChild(el("div", "nsx-c-pwhere font-medium wrap-anywhere", `${index + 1}. ${whereOf(c.anchor)}`));
+    item.appendChild(el("div", "nsx-c-pexcerpt mb-1 text-xs text-muted wrap-anywhere", c.quote || c.anchor.excerpt));
 
     if (c.id === panelEditing) {
-      const ta = el("textarea", "nsx-c-input nsx-c-pedit");
+      const ta = el("textarea", "nsx-c-input nsx-c-pedit textarea textarea--secondary textarea--full-width mt-2 min-h-20");
       ta.rows = 3;
       ta.value = c.text;
       const save = (): void => {
@@ -538,11 +529,11 @@ export function mountComments(): void {
           save();
         }
       });
-      const foot = el("div", "nsx-c-foot");
+      const foot = el("div", "nsx-c-foot flex items-center gap-2");
       foot.append(
-        el("span", "nsx-c-hint", t.hint),
-        button("nsx-c-btn", t.cancel, cancel),
-        button("nsx-c-btn nsx-c-primary", t.save, save),
+        el("span", "nsx-c-hint flex-1 text-xs text-muted", t.hint),
+        button("nsx-c-btn button button--tertiary button--sm", t.cancel, cancel),
+        button("nsx-c-btn nsx-c-primary button button--primary button--sm", t.save, save),
       );
       item.append(ta, foot);
       window.setTimeout(() => ta.focus({ preventScroll: true }), 0);
@@ -550,18 +541,18 @@ export function mountComments(): void {
     }
 
     item.appendChild(el("div", "nsx-c-text", c.text));
-    const actions = el("div", "nsx-c-itemactions");
+    const actions = el("div", "nsx-c-itemactions flex flex-wrap gap-1");
     actions.append(
-      button("nsx-c-link", t.jump, () => {
+      button("nsx-c-link button button--ghost button--sm", t.jump, () => {
         c.anchor.reveal();
         // On a narrow screen the list would sit on top of the place it just revealed.
         if (innerWidth < NARROW_PX) setPanel(false);
       }),
-      button("nsx-c-link", t.edit, () => {
+      button("nsx-c-link button button--ghost button--sm", t.edit, () => {
         panelEditing = c.id;
         renderPanel();
       }),
-      button("nsx-c-link nsx-c-danger", t.remove, () => {
+      button("nsx-c-link nsx-c-danger button button--ghost button--sm text-danger", t.remove, () => {
         comments.splice(comments.indexOf(c), 1);
         if (panelEditing === c.id) panelEditing = null;
         if (draft) renderComposer();
@@ -577,9 +568,9 @@ export function mountComments(): void {
     panel.replaceChildren();
     const { answers, decision, total } = extras();
 
-    const head = el("div", "nsx-c-phead");
-    head.appendChild(el("span", "nsx-c-ptitle", `${t.list} (${total})`));
-    const clear = button("nsx-c-link nsx-c-danger", clearArmed ? t.clearConfirm : t.clear, () => {
+    const head = el("div", "nsx-c-phead flex items-center gap-2 border-b border-border px-3 py-2");
+    head.appendChild(el("span", "nsx-c-ptitle flex-1 font-semibold", `${t.list} (${total})`));
+    const clear = button("nsx-c-link nsx-c-danger button button--ghost button--sm text-danger", clearArmed ? t.clearConfirm : t.clear, () => {
       if (!clearArmed) {
         clearArmed = true;
         window.clearTimeout(clearTimer);
@@ -599,25 +590,26 @@ export function mountComments(): void {
       renderPanel();
     });
     clear.disabled = total === 0;
-    const close = button("nsx-c-x", "✕", () => {
+    const close = button("nsx-c-x close-button close-button--default", "", () => {
       setPanel(false);
       listBtn.focus();
     });
+    close.innerHTML = ICONS.x;
     close.setAttribute("aria-label", t.close);
     head.append(clear, close);
     panel.appendChild(head);
 
-    const body = el("div", "nsx-c-pbody");
-    if (total === 0) body.appendChild(el("div", "nsx-c-pempty", t.copyEmpty));
+    const body = el("div", "nsx-c-pbody flex flex-col gap-2 overflow-y-auto p-2");
+    if (total === 0) body.appendChild(el("div", "nsx-c-pempty p-2 text-muted", t.copyEmpty));
     inOrder().forEach((c, i) => body.appendChild(renderPanelItem(c, i)));
     if (answers.length) {
-      body.appendChild(el("div", "nsx-c-psection", `${t.answers} (${answers.length})`));
+      body.appendChild(el("div", "nsx-c-psection mt-2 text-xs font-medium text-muted", `${t.answers} (${answers.length})`));
       answers.forEach((a, i) => {
-        const item = el("div", "nsx-c-pitem");
-        item.appendChild(el("div", "nsx-c-pwhere", `${i + 1}. ${a.label || a.field}`));
+        const item = el("div", "nsx-c-pitem surface surface--secondary rounded-xl p-2");
+        item.appendChild(el("div", "nsx-c-pwhere font-medium wrap-anywhere", `${i + 1}. ${a.label || a.field}`));
         item.appendChild(el("div", "nsx-c-text", a.value));
-        const actions = el("div", "nsx-c-itemactions");
-        actions.appendChild(button("nsx-c-link", t.jump, () => {
+        const actions = el("div", "nsx-c-itemactions flex flex-wrap gap-1");
+        actions.appendChild(button("nsx-c-link button button--ghost button--sm", t.jump, () => {
           inputs.reveal(a.field);
           if (innerWidth < NARROW_PX) setPanel(false);
         }));
@@ -626,12 +618,12 @@ export function mountComments(): void {
       });
     }
     if (hasDecision(decision)) {
-      body.appendChild(el("div", "nsx-c-psection", t.decision));
-      const item = el("div", "nsx-c-pitem");
-      if (decision.verdict) item.appendChild(el("div", "nsx-c-pwhere", verdictLabel(decision.verdict)));
+      body.appendChild(el("div", "nsx-c-psection mt-2 text-xs font-medium text-muted", t.decision));
+      const item = el("div", "nsx-c-pitem surface surface--secondary rounded-xl p-2");
+      if (decision.verdict) item.appendChild(el("div", "nsx-c-pwhere font-medium wrap-anywhere", verdictLabel(decision.verdict)));
       if (decision.note.trim()) item.appendChild(el("div", "nsx-c-text", decision.note.trim()));
-      const actions = el("div", "nsx-c-itemactions");
-      actions.appendChild(button("nsx-c-link", t.jump, () => {
+      const actions = el("div", "nsx-c-itemactions flex flex-wrap gap-1");
+      actions.appendChild(button("nsx-c-link button button--ghost button--sm", t.jump, () => {
         inputs.reveal(null);
         if (innerWidth < NARROW_PX) setPanel(false);
       }));
@@ -656,12 +648,13 @@ export function mountComments(): void {
     const total = extras().total;
     if (total === 0) return;
     const ok = await writeClipboard(buildReport());
-    copyBtn.classList.toggle("is-ok", ok);
-    copyBtn.classList.toggle("is-fail", !ok);
+    copyBtn.classList.toggle("button--danger", !ok);
+    copyBtn.classList.toggle("button--primary", ok);
     copyBtn.textContent = ok ? `${t.copied} (${total})` : t.copyFailed;
     window.clearTimeout(copyTimer);
     copyTimer = window.setTimeout(() => {
-      copyBtn.classList.remove("is-ok", "is-fail");
+      copyBtn.classList.remove("button--danger");
+      copyBtn.classList.add("button--primary");
       refresh();
     }, 1600);
   });

@@ -8,13 +8,13 @@ const FLASH_MS = 1600;
 
 // Plain page blocks. Anything inside a popover or dialog is resolved separately.
 const BLOCK_SELECTOR = [
-  "main > header h1",
-  "main > header p",
-  "main > section > h2",
-  "main > section p",
-  "main > section li:not(.ft-item):not(.ft-hunk)",
-  "main > section .ft-item > .ft-row",
-  "main > section figure",
+  "main header.nsx-head h1",
+  "main header.nsx-head p",
+  "main section > h2",
+  "main section p",
+  "main section li:not(.ft-item):not(.ft-hunk)",
+  "main section .ft-item > .ft-row",
+  "main section figure",
   "main [data-nsx-field]",
 ].join(",");
 
@@ -99,8 +99,8 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
 
   function describeBlock(block: HTMLElement): { section: string; where: string } {
     const tagName = block.tagName;
-    if (block.matches("main > header h1")) return { section: t.locTitle, where: "" };
-    if (block.matches("main > header p")) return { section: t.locSummary, where: "" };
+    if (block.matches("main header.nsx-head h1")) return { section: t.locTitle, where: "" };
+    if (block.matches("main header.nsx-head p")) return { section: t.locSummary, where: "" };
     const section = block.closest("section");
     const heading = sectionHeading(block);
     if (block.matches("h2")) return { section: heading, where: "" };
@@ -165,6 +165,7 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
       host,
       fixed: host !== document.body,
       side: "outside",
+      cornerTaken: block.classList.contains("lens-diagram"),
       rect,
       edge: rect,
       alive: () => block.isConnected,

@@ -365,9 +365,10 @@ describe("escaping and theme", () => {
     }
   });
 
-  test("CSS uses daisyUI variables only, no literal colors", () => {
-    expect(CHART_CSS).toContain("var(--color-primary)");
-    expect(CHART_CSS).toContain("var(--color-base-content)");
+  test("CSS uses palette variables only, no literal colors", () => {
+    expect(CHART_CSS).toContain("var(--chart-1)");
+    expect(CHART_CSS).toContain("var(--foreground)");
+    expect(CHART_CSS).not.toContain("--color-base");
     expect(CHART_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/);
   });
 

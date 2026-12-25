@@ -180,13 +180,13 @@ Fields:
   text rendered into a `<pre>`, comments in the document language, real
   condition values and names verbatim.
 - `concepts` — words the user asked about. See "Concepts the user asked about" in the shared rules.
-- `theme` — omit or `"system"` to follow `prefers-color-scheme`; set a daisyui
-  theme name (`light`, `dark`, `luxury`, `nord`, …) only when the user asked
+- `theme` — omit or `"system"` to follow `prefers-color-scheme`; set
+  `light` or `dark` only when the user asked
   for a fixed look or the project's design dictates one.
 - `extraHead` — optional raw HTML appended to `<head>`: the project's font
   links, CSS variables, or design tokens when the subject project has its own
   design system (design-direction order: user request → subject project's own
-  system → the template's Tailwind v4 + DaisyUI fallback, which needs nothing).
+  system → the template's HeroUI look, which needs nothing).
 - `plan` — optional. Repo-relative path to a planner manifest (for example
   `.ns-explain/order-page-size-plan.json`) that this change implements. In the
   `change` case, `render` shows which plan steps this change covers. Leave it

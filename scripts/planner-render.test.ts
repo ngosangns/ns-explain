@@ -93,8 +93,9 @@ describe("planner page", () => {
     const body = bodyOf(r.html);
     for (const id of ["sec-request", "sec-research", "sec-plan", "sec-verdict"]) expect(body).toContain(`id="${id}"`);
     expect(body).toContain('data-nsx-field="phases[P1].steps[T1.1]"');
-    expect(r.html).toContain("daisyui");
-    expect(r.html).toContain(".nsx-chip");
+    expect(r.html).toContain('class="card card--default');
+    expect(r.html).toContain(".nsx-chart");
+    expect(r.html).toContain("[data-kinds~="); // the research filter works without script
   });
 
   test("the Vietnamese example fixture renders with zero warnings", () => {
@@ -215,8 +216,8 @@ describe("planner page", () => {
 
     test("the winner column is marked and totals are weighted sums", () => {
       const r = run(decided());
-      const totalRow = /<tr class="nsx-total">[\s\S]*?<\/tr>/.exec(r.html)?.[0] ?? "";
-      const cells = [...totalRow.matchAll(/<td class="nsx-num( nsx-win)?"[^>]*>([\s\S]*?)<\/td>/g)];
+      const totalRow = /<tr class="nsx-total table__row">[\s\S]*?<\/tr>/.exec(r.html)?.[0] ?? "";
+      const cells = [...totalRow.matchAll(/<td class="nsx-num( nsx-win)? table__cell"[^>]*>([\s\S]*?)<\/td>/g)];
       expect(cells.length).toBe(2);
       expect(cells[0][1]).toBe(" nsx-win");
       expect(text(cells[0][2])).toBe("17");
@@ -312,7 +313,7 @@ describe("planner page", () => {
     const r = run(
       plan({ sources: [{ id: "S1", kind: "web", title: "T", url: "https://example.com/a", retrieved: "2026-10-28", quote: "q" }] }),
     );
-    expect(r.html).toMatch(/<a href="https:\/\/example\.com\/a" target="_blank" rel="noopener noreferrer">example\.com<\/a>/);
+    expect(r.html).toMatch(/<a href="https:\/\/example\.com\/a" target="_blank" rel="noopener noreferrer" class="link underline">example\.com<\/a>/);
   });
 
   describe("revision", () => {

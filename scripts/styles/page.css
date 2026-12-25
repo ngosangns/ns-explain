@@ -1,0 +1,207 @@
+/* The one stylesheet of an exported page. `bun run build:assets` compiles it to vendor/page.css, which is
+   committed: the installed skill has no node_modules. HeroUI's own CSS and the shared tokens do the look; the
+   rules below the "custom" line are what no source offers, each with its reason. */
+@import "tailwindcss" source(none);
+@import "@heroui/styles/base" layer(base);
+@import "@heroui/styles/themes/default" layer(theme);
+@import "@heroui/styles/utilities";
+@import "@heroui/styles/variants";
+
+@import "@heroui/styles/components/button.css" layer(components);
+@import "@heroui/styles/components/card.css" layer(components);
+@import "@heroui/styles/components/chip.css" layer(components);
+@import "@heroui/styles/components/close-button.css" layer(components);
+@import "@heroui/styles/components/input.css" layer(components);
+@import "@heroui/styles/components/label.css" layer(components);
+@import "@heroui/styles/components/link.css" layer(components);
+@import "@heroui/styles/components/list-box-item.css" layer(components);
+@import "@heroui/styles/components/modal.css" layer(components);
+@import "@heroui/styles/components/popover.css" layer(components);
+@import "@heroui/styles/components/progress-bar.css" layer(components);
+@import "@heroui/styles/components/radio.css" layer(components);
+@import "@heroui/styles/components/radio-group.css" layer(components);
+@import "@heroui/styles/components/surface.css" layer(components);
+@import "@heroui/styles/components/table.css" layer(components);
+@import "@heroui/styles/components/textarea.css" layer(components);
+@import "@heroui/styles/components/textfield.css" layer(components);
+@import "@heroui/styles/components/typography.css" layer(components);
+
+@import "./palette.css";
+@import "./heroui-theme.css";
+
+@source "../core/*.ts";
+@source "../core/shell.html";
+@source "../src/*.ts";
+@source "../templates/**/*.ts";
+
+/* Same touch targets as infra ui-shared/src/heroui/heroui.css. */
+@media (pointer: coarse) {
+  :where(.button, .input, .list-box-item) { min-height: 2.75rem; }
+  :where(.button--icon-only, .close-button) { min-width: 2.75rem; min-height: 2.75rem; }
+}
+
+/* ===== custom ===== */
+
+/* Text inside a stacked-bar segment, readable on each chart colour of the palette. */
+:root { --on-chart-1: #ffffff; --on-chart-2: #000000; --on-chart-3: #000000; --on-chart-4: #ffffff; --on-chart-5: #ffffff; --on-chart-6: #ffffff; }
+[data-theme="dark"] { --on-chart-1: #000000; --on-chart-2: #000000; --on-chart-3: #000000; --on-chart-4: #ffffff; --on-chart-5: #000000; --on-chart-6: #000000; }
+
+@layer components {
+  /* Author HTML from a manifest: HeroUI's prose classes set no gap between blocks. */
+  .nsx-prose > * + * { margin-block-start: 0.75rem; }
+  .nsx-prose { overflow-wrap: anywhere; min-inline-size: 0; }
+
+  /* Words that open a popover: HeroUI has no inline "explain this word" trigger. */
+  .ref { font-family: var(--font-mono); font-size: 0.9em; border-bottom: 1px dashed currentColor; cursor: pointer; }
+  .term { text-decoration: underline dotted; text-underline-offset: 0.18em; cursor: pointer; }
+  :is(.ref, .term):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  /* Feature tree: HeroUI's free styles have no tree. Guide lines only; rows are ghost buttons. */
+  .ftree, .ftree ul { list-style: none; margin: 0; padding: 0; min-inline-size: 0; }
+  .ftree, .ftree ul { padding-inline-start: 1.25rem; }
+  .ft-item { position: relative; min-inline-size: 0; }
+  .ft-item::before { content: ""; position: absolute; inset-inline-start: -0.75rem; inset-block: 0; border-inline-start: 1px solid var(--border); }
+  .ft-item:last-child::before { block-size: 1.25rem; inset-block-end: auto; }
+  .ft-row { position: relative; display: flex; align-items: start; min-inline-size: 0; }
+  .ft-row::before { content: ""; position: absolute; inset-inline-start: -0.75rem; inset-block-start: 1.25rem; inline-size: 0.5rem; border-block-start: 1px solid var(--border); }
+  .ft-trigger.button { block-size: auto; min-block-size: 2.5rem; max-inline-size: 100%; white-space: normal; text-align: start; justify-content: start; text-decoration: underline dotted; text-underline-offset: 0.18em; padding-block: 0.5rem; }
+  .ft-trigger > span, .ft-label > span { min-inline-size: 0; overflow-wrap: anywhere; }
+  .ft-label { padding: 0.5rem 0.75rem; min-inline-size: 0; font-size: var(--text-sm); }
+  :is(.ft-label, .ft-trigger).ft-added { color: var(--text-color-success, var(--success)); }
+  :is(.ft-label, .ft-trigger).ft-removed { color: var(--text-color-danger, var(--danger)); }
+
+  /* Diff lines: no free HeroUI code or diff component. */
+  .ft-diff { overflow-x: auto; overscroll-behavior-x: contain; white-space: pre; tab-size: 4; min-inline-size: 0; max-inline-size: 100%; }
+  .ft-add { @apply text-success; }
+  .ft-del, .ft-old { @apply text-danger; }
+  .ft-new { @apply text-success; }
+
+  /* Native popover and dialog placement; the surface itself is HeroUI's .popover and .modal__dialog. */
+  .ft-changes { inline-size: min(48rem, 92vw); max-block-size: min(70dvh, 36rem); overflow: auto; overscroll-behavior: contain; color: var(--foreground); }
+  @supports (position-area: block-end) {
+    .ft-changes { margin: 0.35rem 0 0; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
+  }
+  #ref-popover { position: fixed; z-index: 60; display: none; max-inline-size: min(24rem, calc(100vw - 16px)); color: var(--foreground); overflow-wrap: anywhere; }
+
+  /* File viewer: line numbers and indent guides. No free code-viewer component. */
+  dialog.file-dialog { position: fixed; inset: 0; margin: auto; padding: 0; border: 0; overflow: hidden; inline-size: min(92vw, 64rem); max-inline-size: none; block-size: fit-content; max-block-size: 85dvh; color: var(--foreground); }
+  dialog.file-dialog:not([open]) { display: none; }
+  dialog.file-dialog[open] { display: flex; flex-direction: column; }
+  dialog::backdrop { background: var(--backdrop); }
+  dialog.file-dialog pre { margin: 0; flex: 1 1 auto; min-block-size: 0; overflow: auto; overscroll-behavior: contain; }
+  pre.pcode code.hljs { overflow: visible; padding: 0; background: transparent; }
+  dialog.file-dialog pre code.hljs, dialog.file-dialog pre code { display: block; overflow: visible; padding: 0.5rem 0; background: transparent; position: relative; min-inline-size: 100%; tab-size: var(--indent-unit, 4); }
+  .code-line { display: flex; align-items: stretch; min-inline-size: 100%; inline-size: max-content; }
+  /* A tint behind the line drops highlighted words under 4.5:1: frame the line, fill its number. */
+  .code-line.is-focus { box-shadow: inset 0 0 0 1px var(--warning-text); }
+  .ln { position: sticky; inset-inline-start: 0; z-index: 1; flex: none; box-sizing: border-box; inline-size: calc(var(--line-digits, 2) * 1ch + 1.5rem); padding-inline: 0.75rem; text-align: end; font-variant-numeric: tabular-nums; user-select: none; pointer-events: none; color: var(--muted); background: var(--overlay); border-inline-end: 1px solid var(--border); }
+  .code-line.is-focus .ln { color: var(--foreground); background: color-mix(in oklab, var(--warning) 25%, var(--overlay)); }
+  .code-text { position: relative; padding-inline: 1rem 1.25rem; white-space: pre; }
+  .indents { position: absolute; inset-inline-start: 1rem; inset-block: 0; display: flex; pointer-events: none; user-select: none; }
+  .indent { flex: none; inline-size: calc(1ch * var(--indent-unit, 4)); box-shadow: inset -1px 0 0 var(--border); }
+
+  /* Diagram canvas: Cytoscape draws it; HeroUI has no graph. Colors are the palette, sampled by the viewer. */
+  .lens-diagram { position: relative; overflow: clip; border: 1px solid var(--border);
+    --cy-field: var(--surface-secondary); --cy-ink: var(--foreground);
+    --cy-parent-fill: color-mix(in oklab, var(--surface) 70%, var(--surface-secondary));
+    --cy-parent-line: color-mix(in oklab, var(--foreground) 28%, transparent);
+    --cy-parent-ink: color-mix(in oklab, var(--foreground) 80%, var(--surface));
+    --cy-plate: var(--surface); --cy-plate-line: var(--border);
+    --cy-accent: var(--accent); --cy-accent-ink: var(--accent-foreground);
+    --cy-accent-soft: color-mix(in oklab, var(--accent) 45%, var(--surface));
+    --cy-same-fill: var(--surface); --cy-same-line: var(--control-border);
+    --cy-added-fill: color-mix(in oklab, var(--success) 22%, var(--surface)); --cy-added-line: var(--success);
+    --cy-modified-fill: color-mix(in oklab, var(--warning) 28%, var(--surface)); --cy-modified-line: var(--warning-text);
+    --cy-removed-fill: color-mix(in oklab, var(--danger) 18%, var(--surface)); --cy-removed-line: var(--danger); }
+  .cy-canvas { inline-size: 100%; block-size: 26rem; background: var(--cy-field); }
+  .cy-canvas.is-panning { cursor: grabbing !important; }
+  .cy-fullscreen { position: absolute; z-index: 2; inset-block-start: 0.5rem; inset-inline-end: 0.5rem; }
+  .lens-btn svg + svg, .cy-fullscreen svg + svg { display: none; }
+  .lens-btn[aria-pressed="true"] svg, .cy-fullscreen[aria-expanded="true"] svg { display: none; }
+  .lens-btn[aria-pressed="true"] svg + svg, .cy-fullscreen[aria-expanded="true"] svg + svg { display: block; }
+  .cy-stage, .cy-flow-panel { display: contents; }
+  .cy-flow { display: none; align-items: center; flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem 0.75rem; border-block-start: 1px solid var(--border); }
+  .cy-flow-dd { flex: 0 1 16rem; min-inline-size: 10rem; }
+  .cy-flow-trigger-label { min-inline-size: 0; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
+  .cy-step-note { flex: 1 1 12rem; min-inline-size: 0; overflow-wrap: break-word; }
+  .cy-flow-menu { max-block-size: min(16rem, 50dvh); min-inline-size: 12rem; max-inline-size: 92vw; overflow: auto; color: var(--foreground); }
+  @supports (position-area: block-start) {
+    .cy-flow-menu { margin: 0 0 0.35rem; position-area: block-start span-inline-start; position-try-fallbacks: flip-block, flip-inline; min-inline-size: max(12rem, anchor-size(inline)); }
+  }
+  .cy-flow-option.list-box-item[aria-selected="true"], .cy-step.list-box-item.active { background: var(--accent-soft); color: var(--accent-soft-foreground); }
+  .cy-steps { display: none; padding: 0.5rem; border-block-start: 1px solid var(--border); max-block-size: 10rem; overflow: auto; overscroll-behavior: contain; }
+  .cy-step.list-box-item { text-align: start; align-items: start; }
+  .cy-legend i { flex: none; inline-size: 0.95rem; block-size: 0.7rem; border-radius: 0.25rem; border: 1.5px solid var(--cy-same-line); background: var(--cy-same-fill); }
+  .cy-legend i[data-k="added"] { background: var(--cy-added-fill); border-color: var(--cy-added-line); }
+  .cy-legend i[data-k="modified"] { background: var(--cy-modified-fill); border-color: var(--cy-modified-line); }
+  .cy-legend i[data-k="removed"] { background: var(--cy-removed-fill); border-color: var(--cy-removed-line); border-style: dashed; }
+  dialog.cy-fs-dialog:not([open]) { display: none; }
+  dialog.cy-fs-dialog[open] { display: flex; flex-direction: column; position: fixed; inset: 0; margin: 0; padding: 0; border: 0; inline-size: 100%; block-size: 100%; max-inline-size: none; max-block-size: none; overflow: hidden; background: var(--surface); color: var(--foreground); }
+  dialog.cy-fs-dialog[open] .lens-diagram { display: flex; flex-flow: row wrap; align-items: stretch; flex: 1 1 auto; min-block-size: 0; border: 0; border-radius: 0; inline-size: 100%; block-size: 100%; }
+  dialog.cy-fs-dialog[open] .cy-stage { display: flex; flex-direction: column; position: relative; flex-basis: 0; flex-grow: 999; min-inline-size: 50%; min-block-size: 0; }
+  dialog.cy-fs-dialog[open] .lens-diagram.has-flows .cy-flow-panel { display: flex; flex-direction: column; flex-basis: 22rem; flex-grow: 1; min-inline-size: min(100%, 18rem); min-block-size: 0; max-block-size: 100%; border-inline-start: 1px solid var(--border); }
+  dialog.cy-fs-dialog[open] .lens-diagram:not(.has-flows) .cy-flow-panel { display: none; }
+  dialog.cy-fs-dialog[open] .lens-diagram.has-flows .cy-flow { display: flex; flex: none; border-block-start: 0; border-block-end: 1px solid var(--border); }
+  dialog.cy-fs-dialog[open] .cy-flow-dd, dialog.cy-fs-dialog[open] .cy-step-note { flex-basis: 100%; }
+  dialog.cy-fs-dialog[open] .cy-steps { display: block; flex: 1 1 auto; min-block-size: 0; max-block-size: none; scrollbar-gutter: stable; border-block-start: 0; }
+  dialog.cy-fs-dialog[open] .cy-canvas { flex: 1 1 auto; min-block-size: 8rem; block-size: auto; }
+  html:has(dialog[open]) { overflow: hidden; }
+
+  /* Planner: research filter without script, and score bars on HeroUI's progress-bar. */
+  #sec-research:has(.nsx-kf[value="web"]:checked) [data-kinds]:not([data-kinds~="web"]) { display: none; }
+  #sec-research:has(.nsx-kf[value="code"]:checked) [data-kinds]:not([data-kinds~="code"]) { display: none; }
+  #sec-research:has(.nsx-kf[value="command"]:checked) [data-kinds]:not([data-kinds~="command"]) { display: none; }
+  #sec-research:has(.nsx-kf[value="doc"]:checked) [data-kinds]:not([data-kinds~="doc"]) { display: none; }
+  #sec-research:has(.nsx-kf[value="user"]:checked) [data-kinds]:not([data-kinds~="user"]) { display: none; }
+  #sec-research:has(.nsx-kf[value="history"]:checked) [data-kinds]:not([data-kinds~="history"]) { display: none; }
+  .nsx-pill:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .nsx-pill:has(input:checked) { background: var(--accent); color: var(--accent-foreground); }
+  .nsx-sec :target, :is(.nsx-card, .nsx-step, .nsx-phase):target { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .nsx-verdict [data-nsx-verdict="approve"][aria-pressed="true"] { background: var(--success); color: var(--success-foreground); }
+  .nsx-verdict [data-nsx-verdict="request-changes"][aria-pressed="true"] { background: var(--warning); color: var(--warning-foreground); }
+  .nsx-verdict [aria-pressed="true"]::before { content: "✓ "; }
+  .nsx-quote { border-inline-start: 3px solid var(--control-border); }
+  .nsx-ears strong { font-weight: 600; }
+
+  /* Comment layer: floating controls and the marks on a commented place. */
+  .nsx-c-icon, .nsx-c-composer { position: absolute; z-index: 70; }
+  .nsx-c-icon.button { display: none; }
+  .nsx-c-badge { position: absolute; inset-block-start: -0.25rem; inset-inline-end: -0.25rem; }
+  .nsx-c-badge:empty { display: none; }
+  .nsx-c-sel { z-index: 71; }
+  .nsx-c-has { box-shadow: -3px 0 0 0 var(--accent); }
+  .code-line.nsx-c-has { box-shadow: none; background: var(--accent-soft); }
+  .code-line.nsx-c-has .ln { box-shadow: inset 3px 0 0 var(--accent); }
+  .nsx-c-dot::after { content: ""; display: inline-block; inline-size: 0.45em; block-size: 0.45em; margin-inline-start: 0.25em; border-radius: 9999px; vertical-align: super; background: var(--accent); }
+  .nsx-c-composer { display: none; inline-size: min(22rem, calc(100vw - 16px)); color: var(--foreground); }
+  .nsx-c-dock { position: fixed; inset-block-end: max(1rem, env(safe-area-inset-bottom)); inset-inline-end: 1rem; z-index: 65; max-inline-size: calc(100vw - 2rem); }
+  /* Phones: the two buttons are a bottom bar, as the shared AppShell has. */
+  @media (width < 48rem) {
+    .nsx-c-dock { inset-inline: 0; inset-block-end: 0; max-inline-size: none; flex-wrap: nowrap; padding: 0.5rem 1rem max(0.5rem, env(safe-area-inset-bottom)); background: var(--surface); border-block-start: 1px solid var(--border); }
+    .nsx-c-dock > .button { flex: 1 1 0; min-inline-size: 0; }
+    /* Full-screen boxes end above the bar, so their own controls stay reachable. */
+    dialog.cy-fs-dialog[open] { padding-block-end: 3.75rem; }
+    dialog.file-dialog[open] { max-block-size: calc(100dvh - 8rem); }
+    .ft-changes { max-block-size: min(70dvh, calc(100dvh - 8rem)); }
+    .nsx-c-panel { inset-block-end: 4rem; inset-inline-end: 1rem; }
+  }
+  .nsx-c-panel { display: none; position: fixed; inset-block-end: 4.5rem; inset-inline-end: 1rem; z-index: 66; inline-size: min(26rem, calc(100vw - 2rem)); max-block-size: min(70vh, 34rem); color: var(--foreground); }
+  .nsx-c-quote { border-inline-start: 3px solid var(--accent); max-block-size: 6rem; overflow: auto; overflow-wrap: anywhere; }
+  .nsx-c-item.is-editing, .nsx-c-pitem.is-editing { outline: 2px solid var(--focus); }
+  .nsx-c-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .nsx-c-flash { animation: nsx-c-flash 1.5s ease-out; }
+  @keyframes nsx-c-flash { from { background-color: var(--accent-soft); } }
+  @media (prefers-reduced-motion: reduce) { .nsx-c-flash { animation: none; outline: 2px solid var(--focus); } }
+}
+
+/* Print: the page as a document. */
+@media print {
+  .nsx-shell-nav, .nsx-c-ui, .cy-fullscreen, #ref-popover, .nsx-filter { display: none !important; }
+  .card { box-shadow: none; border: 1px solid var(--border); break-inside: auto; }
+  h2, h3 { break-after: avoid; }
+  /* The graph is a bitmap drawn for the screen: scale it down to the paper. */
+  .cy-canvas > div, .cy-canvas canvas { width: 100% !important; }
+  .cy-canvas canvas { height: auto !important; }
+  .nsx-c-has { box-shadow: none; }
+  .ft-diff, pre { white-space: pre-wrap !important; overflow-wrap: anywhere; }
+}

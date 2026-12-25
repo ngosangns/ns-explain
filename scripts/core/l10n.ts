@@ -4,12 +4,16 @@ import type { Lang } from "./template.ts";
 
 export interface SharedCopy {
   viewFile: string;
+  sections: string;
+  close: string;
   comments: Record<string, string>;
 }
 
 export const SHARED_COPY: Record<Lang, SharedCopy> = {
   vi: {
     viewFile: "Xem file",
+    sections: "Mục lục",
+    close: "Đóng",
     comments: {
       comment: "Bình luận", placeholder: "Viết bình luận…", hint: "Ctrl+Enter để lưu",
       save: "Lưu", cancel: "Hủy", edit: "Sửa", remove: "Xóa",
@@ -24,6 +28,8 @@ export const SHARED_COPY: Record<Lang, SharedCopy> = {
   },
   en: {
     viewFile: "View file",
+    sections: "Contents",
+    close: "Close",
     comments: {
       comment: "Comment", placeholder: "Write a comment…", hint: "Ctrl+Enter to save",
       save: "Save", cancel: "Cancel", edit: "Edit", remove: "Delete",

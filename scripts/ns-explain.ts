@@ -205,6 +205,7 @@ async function render(manifestPath: string, flags: string[]) {
     title: String(manifest.title ?? ""),
     oneLiner: result.oneLiner,
     sections: result.sections,
+    nav: result.nav,
     store,
     concepts,
     theme: typeof manifest.theme === "string" ? manifest.theme : undefined,

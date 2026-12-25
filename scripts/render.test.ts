@@ -163,8 +163,9 @@ describe("testResults section", () => {
       testResults: { ...passingRun, files: [] },
     }));
     expect(r.warnings).toEqual([]);
-    const flows = r.html.indexOf(">Flows<");
-    const tests = r.html.indexOf(">Test results<");
+    const main = r.html.indexOf("<main");
+    const flows = r.html.indexOf(">Flows<", main);
+    const tests = r.html.indexOf(">Test results<", main);
     expect(flows).toBeGreaterThan(-1);
     expect(tests).toBeGreaterThan(flows);
     expect(r.html).toContain("10/10 passed");
@@ -178,7 +179,7 @@ describe("testResults section", () => {
     const r = render(manifest({
       testResults: { ...passingRun, passed: 9, total: 10, failed: [{ name: "x", message: "boom" }], files: [] },
     }));
-    expect(r.html).toContain('class="tr-chip tr-fail"');
+    expect(r.html).toContain('class="tr-chip tr-fail ');
     expect(r.html).toContain("boom");
   });
 
@@ -187,8 +188,8 @@ describe("testResults section", () => {
     expect(r.warnings).toEqual([]);
     expect(r.html).toContain("no runner in this repo");
     // `.tr-pass` also appears in the template's stylesheet, so look for the chip element itself.
-    expect(r.html).not.toContain('class="tr-chip tr-pass"');
-    expect(r.html).toContain('class="tr-chip tr-info"');
+    expect(r.html).not.toContain('class="tr-chip tr-pass ');
+    expect(r.html).toContain('class="tr-chip tr-info ');
   });
 
   test("escapes HTML in test names and messages", () => {
@@ -291,8 +292,8 @@ describe("manifest checks", () => {
     const r = render(manifest({ title: "<b>T</b> & more" }));
     expect(r.exitCode).toBe(0);
     expect(r.html).toContain("<title>&lt;b&gt;T&lt;/b&gt; &amp; more</title>");
-    expect(r.html).toContain('<h1 class="text-3xl font-bold">&lt;b&gt;T&lt;/b&gt; &amp; more</h1>');
-    expect(r.html).not.toContain("<h1 class=\"text-3xl font-bold\"><b>T</b>");
+    expect(r.html).toContain('<h1 class="text-2xl font-semibold tracking-tight wrap-anywhere md:text-3xl">&lt;b&gt;T&lt;/b&gt; &amp; more</h1>');
+    expect(r.html).not.toContain("<h1 class=\"text-2xl font-semibold tracking-tight wrap-anywhere md:text-3xl\"><b>T</b>");
   });
 });
 

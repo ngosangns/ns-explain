@@ -258,6 +258,19 @@ Do these five checks. Say in chat which ones you could not do:
 5. **Proof.** For each important claim, name the test that fails without the
    change. Mark a result that you only read in the description as "reported".
 
+## Fit the page to the change
+
+- Small change (about 30 changed code lines or fewer, one behavior): write the
+  one-liner, one feature-tree branch, one paragraph of plain terms, and a graph
+  of two or three nodes. Write only the lens that has something to say.
+- Do not write a lens to fill the page. If nothing is built or discarded, leave
+  `lenses.creational` empty.
+- Change with no screen (a back-end service, a build file, a test): the leaves
+  of the feature tree are what an operator, a caller, or a test can observe.
+  Example: "the server answers 'try again' while the user service is down".
+- The same edit in many modules: explain it once. Then list the modules and
+  name each one that differs.
+
 ## Content rules (same as the chat reply)
 
 - Reuse the chat content; do not re-derive from the diff.

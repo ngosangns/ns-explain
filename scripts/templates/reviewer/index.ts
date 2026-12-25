@@ -692,16 +692,14 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const spec = "spec" in resolved ? resolved.spec : null;
   if (!spec && "error" in resolved) warnings.push(resolved.error);
   const show = (id: string) => spec?.sections.includes(id) ?? false;
-  // `change` keeps every lens heading, including an empty one. The other cases
-  // omit a lens heading when that lens has no text.
-  const keepEmptyLens = spec?.id === "change";
+  // A lens with no text has no heading: the page fits the change.
 
   const graphModel = (show("graph") ? manifest.graph : undefined) as GraphModel | undefined;
   if (show("graph")) warnings.push(...validateGraph(manifest.graph));
   if (spec) warnCase(manifest, spec, warnings);
 
   const lensOn = (key: "creational" | "structural" | "behavioral") =>
-    show(`lenses.${key}`) && (keepEmptyLens || lensText(manifest, key).length > 0);
+    show(`lenses.${key}`) && lensText(manifest, key).length > 0;
 
   // Every file a reference points at: .ref spans in the sections this case shows.
   const fragments = [

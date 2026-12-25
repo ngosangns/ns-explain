@@ -315,10 +315,18 @@ describe("templates", () => {
   });
 
   test("a manifest without template renders as the reviewer", () => {
-    const r = render(manifest({ lang: "en" }));
+    const r = render(manifest({ lang: "en", lenses: { structural: "<p>s</p>" } }));
     expect(r.exitCode).toBe(0);
     expect(r.html).toContain(">Features affected<");
     expect(r.html).toContain(">Structural<");
+  });
+
+  test("should omit a lens heading when a change has no text for that lens", () => {
+    const r = render(manifest({ lang: "en", lenses: { creational: "  ", structural: "<p>s</p>" } }));
+    expect(r.exitCode).toBe(0);
+    expect(r.html).toContain(">Structural<");
+    expect(r.html).not.toContain(">Creational<");
+    expect(r.html).not.toContain(">Behavioral<");
   });
 
   test("Vietnamese renders the lens headings in Vietnamese", () => {

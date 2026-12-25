@@ -63,7 +63,7 @@ Respect ubiquitous language — both the domain's and the industry's. Words the 
 ## Template: reviewer
 
 Explain the sections of the chosen case so a newcomer understands them.
-`change` includes the three lenses and the pseudocode flows. `review`, `fault`,
+`change` can include the three lenses and the pseudocode flows. `review`, `fault`,
 `map`, and `wording` include only the sections in the case table.
 
 ### What to read
@@ -90,6 +90,8 @@ Learn the repo layout enough to know each component's package path (module or im
 ### Chat reply
 
 Write only the sections the case lists. Skip the rest. Whenever you name a component from the code — a type, function, class, interface, variable, endpoint, table — also name its package path, its path inside that package, and the line it is defined on when you know it, e.g. `OrderFilter` (`github.com/acme/internal/orders`, `filter.go:42`). This applies wherever a component is named in a lens or a diagram node — not in the feature tree, "Nói cho dễ hiểu", or a wording edit, which stay free of identifiers.
+
+For a small change (about 30 changed code lines or fewer, one behavior), write one short paragraph in each section and skip a lens that has nothing to say.
 
 For `review`, the chat reply is the one sentence, the plain terms, the findings, what to do before merge, and what you did not read or check. The playbook has the rules.
 

@@ -62,8 +62,8 @@ function questionCard(env: Env, q: Env["plan"]["questions"][number]): string {
   if (q.answer) return `${open}${head}${text}<p class="nsx-answer surface surface--default rounded-xl px-3 py-2">${wrapText(env, q.answer)}</p></article>`;
   const def = q.default ? `<p class="nsx-muted text-sm text-muted">${escHtml(t.defaultIf)} ${wrapText(env, q.default)}</p>` : "";
   const input = q.options.length
-    ? `<div data-nsx-input role="radiogroup" aria-label="${escAttr(`${t.answerLabel} ${q.id}`)}" class="nsx-radios radio-group flex flex-col gap-1">${q.options
-        .map((o) => `<label class="nsx-choice list-box-item"><input type="radio" class="size-4 flex-none accent-accent" name="${escAttr(q.id)}" value="${escAttr(o)}"> <span>${escHtml(o)}</span></label>`)
+    ? `<div data-nsx-input role="radiogroup" aria-label="${escAttr(`${t.answerLabel} ${q.id}`)}" class="nsx-radios radio-group flex flex-col gap-2">${q.options
+        .map((o) => `<div class="nsx-choice radio"><label class="radio__content" data-slot="radio-content"><input type="radio" class="sr-only" name="${escAttr(q.id)}" value="${escAttr(o)}"><span class="radio__control" aria-hidden="true"><span class="radio__indicator"></span></span><span data-slot="label">${escHtml(o)}</span></label></div>`)
         .join("")}</div>`
     : `<textarea data-nsx-input rows="2" class="nsx-textarea textarea textarea--secondary textarea--full-width" aria-label="${escAttr(`${t.answerLabel} ${q.id}`)}"></textarea>`;
   return `${open}${head}${text}${def}${input}</article>`;

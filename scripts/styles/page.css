@@ -36,7 +36,7 @@
 
 /* Same touch targets as infra ui-shared/src/heroui/heroui.css. */
 @media (pointer: coarse) {
-  :where(.button, .input, .list-box-item) { min-height: 2.75rem; }
+  :where(.button, .input, .list-box-item, .radio__content) { min-height: 2.75rem; }
   :where(.button--icon-only, .close-button) { min-width: 2.75rem; min-height: 2.75rem; }
 }
 
@@ -154,6 +154,10 @@
   #sec-research:has(.nsx-kf[value="doc"]:checked) [data-kinds]:not([data-kinds~="doc"]) { display: none; }
   #sec-research:has(.nsx-kf[value="user"]:checked) [data-kinds]:not([data-kinds~="user"]) { display: none; }
   #sec-research:has(.nsx-kf[value="history"]:checked) [data-kinds]:not([data-kinds~="history"]) { display: none; }
+  /* HeroUI's radio draws its focus ring from the React part; the native input here is hidden. */
+  /* HeroUI's unchecked circle has no edge on a card (WCAG 1.4.11 needs 3:1). */
+  .radio__control { border: 1px solid var(--control-border); }
+  .radio:has(input:focus-visible) .radio__control { outline: 2px solid var(--focus); outline-offset: 2px; }
   .nsx-pill:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
   .nsx-pill:has(input:checked) { background: var(--accent); color: var(--accent-foreground); }
   .nsx-sec :target, :is(.nsx-card, .nsx-step, .nsx-phase):target { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -203,5 +207,7 @@
   .cy-canvas > div, .cy-canvas canvas { width: 100% !important; }
   .cy-canvas canvas { height: auto !important; }
   .nsx-c-has { box-shadow: none; }
+  /* The chosen radio is a background colour: print it. */
+  .radio__control, .radio__indicator::before { print-color-adjust: exact; }
   .ft-diff, pre { white-space: pre-wrap !important; overflow-wrap: anywhere; }
 }

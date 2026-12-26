@@ -40,25 +40,26 @@ function hljsApi(): HljsApi | null {
   return (window as Window & { hljs?: HljsApi }).hljs ?? null;
 }
 
-// Split highlighted HTML on source newlines without cutting a token tag.
-function highlightedLines(html: string, dropTrailing: boolean): string[] {
+// Split highlighted HTML on source newlines. A comment or string can run over several lines, so the spans
+// open at a newline are closed there and opened again on the next line: each row must be balanced on its own.
+export function highlightedLines(html: string, dropTrailing: boolean): string[] {
   const lines: string[] = [];
+  const open: string[] = [];
   let current = "";
-  for (let i = 0; i < html.length; i++) {
-    if (html[i] === "<") {
-      const end = html.indexOf(">", i);
-      if (end === -1) { current += html.slice(i); break; }
-      current += html.slice(i, end + 1);
-      i = end;
-      continue;
-    }
-    if (html[i] === "\n") { lines.push(current); current = ""; continue; }
-    current += html[i];
+  const endLine = (): void => { lines.push(current + "</span>".repeat(open.length)); current = open.join(""); };
+  // highlight.js escapes the source, so every `<` starts one of its span tags.
+  for (const [token] of html.matchAll(/<[^>]*>|\n|[^<\n]+/g)) {
+    if (token === "\n") { endLine(); continue; }
+    if (token.startsWith("</")) open.pop();
+    else if (token.startsWith("<")) open.push(token);
+    current += token;
   }
-  lines.push(current);
-  if (dropTrailing && lines[lines.length - 1] === "") lines.pop();
+  endLine();
+  if (dropTrailing && !hasText(lines[lines.length - 1]!)) lines.pop();
   return lines.length ? lines : [""];
 }
+
+const hasText = (line: string): boolean => line.replace(/<[^>]*>/g, "") !== "";
 
 function leadingCols(line: string, tabSize: number): number {
   let cols = 0;
@@ -185,7 +186,7 @@ export function mountPage(): void {
     fileCode.style.setProperty("--indent-unit", String(guide.unit));
     fileCode.innerHTML = lines.map((html, i) => {
       const n = i + 1;
-      const content = html === "" ? "&#8203;" : html;
+      const content = hasText(html) ? html : "&#8203;";
       const level = Math.floor((guide.cols[i] || 0) / guide.unit);
       const marks = level
         ? `<span class="indents" aria-hidden="true">${'<span class="indent"></span>'.repeat(level)}</span>`

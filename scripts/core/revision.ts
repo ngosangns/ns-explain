@@ -48,8 +48,8 @@ function children(prev: unknown, next: unknown): { key: string; seg: string; a: 
   }
   const a = prev as Rec;
   const b = next as Rec;
-  const keys = [...Object.keys(b), ...Object.keys(a).filter((k) => !(k in b))];
-  return keys.map((k) => ({ key: k, seg: `.${k}`, a: a[k], b: b[k], hasA: k in a, hasB: k in b }));
+  const keys = [...Object.keys(b), ...Object.keys(a).filter((k) => !Object.hasOwn(b, k))];
+  return keys.map((k) => ({ key: k, seg: `.${k}`, a: a[k], b: b[k], hasA: Object.hasOwn(a, k), hasB: Object.hasOwn(b, k) }));
 }
 
 function walk(prev: unknown, next: unknown, path: string, out: RevisionChange[]): void {

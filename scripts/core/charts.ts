@@ -135,12 +135,21 @@ export function niceTicks(min: number, max: number, target = 5): number[] {
     const base = 10 ** mag;
     for (const m of [1, 2, 2.5, 5]) {
       const step = m * base;
-      const lo = Math.floor(min / step + 1e-9) * step;
-      const hi = Math.ceil(max / step - 1e-9) * step;
+      if (!(step > 0) || !Number.isFinite(step)) continue;
+      const loRaw = min / step;
+      const hiRaw = max / step;
+      let lo = Math.floor(loRaw + 1e-9) * step;
+      if (lo > min) lo = Math.floor(loRaw) * step;
+      let hi = Math.ceil(hiRaw - 1e-9) * step;
+      if (hi < max) hi = Math.ceil(hiRaw) * step;
       const count = Math.round((hi - lo) / step) + 1;
       if (count <= 6) {
+        const decimals = Math.max(0, -Math.floor(Math.log10(step)) + 2);
+        const round = (v: number) => (decimals <= 20 ? Number(v.toFixed(decimals)) : Number(v.toPrecision(15)));
         const out: number[] = [];
-        for (let i = 0; i < count; i++) out.push(Number((lo + i * step).toFixed(10)));
+        for (let i = 0; i < count; i++) out.push(round(lo + i * step));
+        // A step smaller than the float spacing at this magnitude collapses ticks together; use a larger step.
+        if (out.length < 2 || new Set(out).size !== out.length) continue;
         return out;
       }
     }
@@ -579,7 +588,7 @@ export function ganttSvg(bars: GanttBar[], opts: { unit?: string; lang?: Lang } 
   const x0 = LW + 8;
   const x1 = W - 76;
   const plotW = x1 - x0;
-  const xS = (v: number) => x0 + (v / maxEnd) * plotW;
+  const xS = (v: number) => x0 + (Math.max(0, Math.min(v, maxEnd)) / maxEnd) * plotW;
 
   const MT = 6;
   const barRowH = 26;

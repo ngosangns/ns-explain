@@ -34,6 +34,8 @@ const LICENSES: [string, string][] = [
   ["dagre (MIT)", "dagre/LICENSE"],
   ["cytoscape.js-dagre (MIT)", "cytoscape-dagre/LICENSE"],
   ["highlight.js (BSD-3-Clause)", "@highlightjs/cdn-assets/LICENSE"],
+  ["Floating UI (MIT)", "@floating-ui/dom/LICENSE"],
+  ["copy-to-clipboard, with toggle-selection (MIT)", "copy-to-clipboard/LICENSE"],
 ];
 
 async function css(): Promise<string> {
@@ -49,6 +51,15 @@ async function css(): Promise<string> {
   const theme = (name: string) => readFile(pkg(`@highlightjs/cdn-assets/styles/${name}.min.css`), "utf8");
   // In the base layer, so the page's own layout and backgrounds win over the theme.
   return `${built}\n@layer base{${await theme("a11y-light")}\n[data-theme=dark]{${await theme("a11y-dark")}}}\n`;
+}
+
+/** The npm code the page script imports, as one module. */
+async function uiLibs(): Promise<string> {
+  const built = await Bun.build({
+    entrypoints: [join(root, "scripts/src/ui-libs.entry.ts")], format: "esm", target: "browser", minify: true,
+  });
+  if (!built.success) throw new Error(built.logs.join("\n"));
+  return built.outputs[0].text();
 }
 
 async function icons(): Promise<string> {
@@ -67,6 +78,7 @@ export async function buildAssets(): Promise<Map<string, Buffer>> {
   const put = (path: string, body: string | Buffer) => files.set(path, Buffer.from(body));
   put("scripts/vendor/page.css", await css());
   put("scripts/core/icons.ts", await icons());
+  put("scripts/vendor/ui-libs.js", await uiLibs());
   for (const [name, from] of LIBS) put(`scripts/vendor/${name}`, await readFile(pkg(from)));
 
   const fonts: { family: string; file: string; subset: string; weight: string; range: string }[] = [];

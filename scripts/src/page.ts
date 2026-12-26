@@ -1,5 +1,6 @@
 // Page behavior packed into the exported HTML: the .ref popover, the file
 // dialog (one scroller, line numbers, indent guides), and pseudocode highlighting.
+import { place } from "./place.ts";
 import type { GraphModel, GraphNode, RefData } from "./types.ts";
 
 interface HljsApi {
@@ -96,18 +97,6 @@ function indentCols(lines: string[]): { unit: number; cols: number[] } {
     return Math.floor(width / unit) * unit;
   });
   return { unit, cols };
-}
-
-function scrollerCanTake(el: HTMLElement, e: WheelEvent): boolean {
-  const dy = e.deltaY, dx = e.deltaX;
-  if (Math.abs(dy) >= Math.abs(dx)) {
-    if (dy > 0) return el.scrollTop + el.clientHeight < el.scrollHeight - 1;
-    if (dy < 0) return el.scrollTop > 0;
-    return false;
-  }
-  if (dx > 0) return el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-  if (dx < 0) return el.scrollLeft > 0;
-  return false;
 }
 
 const escText = (s: string) =>
@@ -222,10 +211,7 @@ export function mountPage(): void {
     pop.style.display = "block";
     // Offset from the pointer: a popover under the cursor blocks the canvas
     // and starts a show/hide flicker loop.
-    pop.style.left = Math.min(x + 14, innerWidth - pop.offsetWidth - 8) + "px";
-    pop.style.top = (y + 14 + pop.offsetHeight + 8 > innerHeight
-      ? y - pop.offsetHeight - 10
-      : y + 14) + "px";
+    void place(pop, { x, y }, { fixed: true, placement: "bottom-start", gap: 14, along: 14 });
   }
 
   // One popover for .ref spans and graph nodes/edges alike.
@@ -390,14 +376,6 @@ export function mountPage(): void {
   fileDialog.addEventListener("click", (e) => {
     if (e.target === fileDialog) fileDialog.close();
   });
-  // Wheel stays inside the dialog. The code scroller takes it while it can.
-  fileDialog.addEventListener("wheel", (e) => {
-    e.stopPropagation();
-    const scroller = fileDialog.querySelector("pre");
-    const overCode = scroller instanceof HTMLElement && scroller.contains(e.target as Node);
-    if (!scroller || !overCode || !scrollerCanTake(scroller, e)) e.preventDefault();
-  }, { capture: true, passive: false });
-
   document.addEventListener("ns:open-file", (e) => {
     const detail = (e as CustomEvent<RefData>).detail;
     openFile(detail.path, detail.line);

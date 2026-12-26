@@ -6,6 +6,8 @@
 // lists them (jump, edit, delete, clear) and copies them all, with where each one
 // sits, so they can be pasted straight into the agent that owns the manifest.
 import { ICONS } from "../core/icons.ts";
+import { copy } from "../vendor/ui-libs.js";
+import { place } from "./place.ts";
 import { createInputs } from "./comments-inputs.ts";
 import { buildReportText, hasDecision, nonEmptyAnswers } from "./comments-report.ts";
 import { createTargets, cut, squash } from "./comments-targets.ts";
@@ -171,28 +173,6 @@ export function mountComments(): void {
     }) ?? "";
   }
 
-  async function writeClipboard(text: string): Promise<boolean> {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Not a secure context, or permission denied: fall back to a hidden textarea.
-      const ta = el("textarea");
-      ta.value = text;
-      ta.style.cssText = "position:fixed;opacity:0;pointer-events:none";
-      document.body.appendChild(ta);
-      ta.select();
-      let ok = false;
-      try {
-        ok = document.execCommand("copy");
-      } catch {
-        ok = false;
-      }
-      ta.remove();
-      return ok;
-    }
-  }
-
   /** Viewport coordinates in, either fixed (top layer, dialogs) or page-absolute out. */
   function placeAt(node: HTMLElement, x: number, y: number, fixed: boolean): void {
     node.style.position = fixed ? "fixed" : "absolute";
@@ -323,15 +303,10 @@ export function mountComments(): void {
     mount(target.host);
     const rects = range.getClientRects();
     const last = rects.length ? rects[rects.length - 1] : range.getBoundingClientRect();
-    const above = last.top >= 40;
-    placeAt(
-      selBtn,
-      clamp(last.right - 12, 8, innerWidth - 40),
-      above ? last.top - 34 : last.bottom + 6,
-      target.fixed,
-    );
-    pendingSelection = { target, quote };
     selBtn.style.display = "flex";
+    void place(selBtn, { x: last.right - 12, y: last.top, height: last.height },
+      { fixed: target.fixed, placement: "top-start", gap: 2 });
+    pendingSelection = { target, quote };
   }
 
   document.addEventListener("selectionchange", () => {
@@ -443,14 +418,9 @@ export function mountComments(): void {
     mount(next.target.host);
     composer.style.display = "flex";
     renderComposer();
-    const w = composer.offsetWidth;
-    const h = composer.offsetHeight;
-    const x = clamp(from.left, 8, innerWidth - w - 8);
-    // Flip above the icon when the box would run off the bottom of the viewport.
-    const below = from.bottom + 6;
-    const y = below + h > innerHeight - 8 ? Math.max(8, from.top - h - 6) : below;
-    placeAt(composer, x, y, next.target.fixed);
-    if (!next.target.fixed) composer.scrollIntoView({ block: "nearest", inline: "nearest" });
+    void place(composer, from, { fixed: next.target.fixed, placement: "bottom-start", gap: 6 }).then(() => {
+      if (!next.target.fixed) composer.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
   }
 
   hoverBtn.addEventListener("click", () => {
@@ -647,7 +617,7 @@ export function mountComments(): void {
   copyBtn.addEventListener("click", async () => {
     const total = extras().total;
     if (total === 0) return;
-    const ok = await writeClipboard(buildReport());
+    const ok = await copy(buildReport());
     copyBtn.classList.toggle("button--danger", !ok);
     copyBtn.classList.toggle("button--primary", ok);
     copyBtn.textContent = ok ? `${t.copied} (${total})` : t.copyFailed;

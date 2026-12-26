@@ -125,6 +125,12 @@ describe("report and case properties", () => {
     );
   });
 
+  test("an empty report gives null; a decision alone is enough to report", () => {
+    expect(buildReportText({ title: "T", comments: [], answers: [], decision: { verdict: "", note: "" } })).toBeNull();
+    expect(buildReportText({ title: "T", comments: [], answers: [{ label: "", field: "x", value: "   " }], decision: { verdict: "", note: "  " } })).toBeNull();
+    expect(buildReportText({ title: "T", comments: [], answers: [], decision: { verdict: "", note: "why" } })).toContain("decision: note only");
+  });
+
   test("countLine uses singular for one and omits absent parts", () => {
     expect(countLine(1, 1, { verdict: "", note: "" })).toBe("1 comment, 1 answer");
     expect(countLine(2, 0, { verdict: "", note: "" })).toBe("2 comments");

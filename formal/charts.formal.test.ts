@@ -209,6 +209,12 @@ describe("gantt and risk matrix properties", () => {
     expect(ganttSvg([])).toContain("<svg");
   });
 
+  test("gantt clamps a bar whose start is far below a subnormal positive scale", () => {
+    const svg = ganttSvg([{ id: "x", label: "x", start: -2.0371064672021222e-18, end: 5e-324, state: "todo" }], { unit: "h", lang: "en" });
+    expect(svg).not.toContain("NaN");
+    expect(svg).not.toContain("Infinity");
+  });
+
   test("risk matrix clamps any coordinates into the five by five grid", () => {
     fc.assert(
       fc.property(

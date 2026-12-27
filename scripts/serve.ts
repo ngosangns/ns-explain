@@ -9,6 +9,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { execFile } from "node:child_process";
+import { gzipSync } from "node:zlib";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -67,12 +68,21 @@ const server = createServer(async (req, res) => {
   }
 
   try {
-    const body = await readFile(target);
-    res.writeHead(200, {
-      "content-type": MIME[extname(target)] ?? "application/octet-stream",
+    const raw = await readFile(target);
+    const type = MIME[extname(target)] ?? "application/octet-stream";
+    // A rendered page is ~1 MB of HTML; gzip it for browsers that accept it.
+    const compressible = /^(text\/|application\/(json|javascript|xml)|image\/svg)/.test(type);
+    const accepts = String(req.headers?.["accept-encoding"] ?? "");
+    const gzip = compressible && /\bgzip\b/.test(accepts);
+    const body = gzip ? gzipSync(raw) : raw;
+    const headers: Record<string, string> = {
+      "content-type": type,
       // Artifacts get edited and re-rendered; never let the browser show a stale copy.
       "cache-control": "no-store",
-    });
+    };
+    if (compressible) headers.vary = "Accept-Encoding";
+    if (gzip) headers["content-encoding"] = "gzip";
+    res.writeHead(200, headers);
     res.end(body);
   } catch {
     res.writeHead(404).end("not found");

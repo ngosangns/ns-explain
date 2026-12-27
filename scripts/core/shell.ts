@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { escAttr, escHtml, escJson } from "./html.ts";
-import { inlineSafe, library, pageStyles } from "./assets.ts";
+import { inlineSafe, library, packedLibrary, pageStyles } from "./assets.ts";
 import { ICONS } from "./icons.ts";
 import type { Concept } from "./concepts.ts";
 import { SHARED_COPY } from "./l10n.ts";
@@ -35,6 +35,24 @@ const DARK_THEMES = new Set([
 // The page asks no server for anything. A manifest with its own `extraHead` may load its own fonts, so it has no policy.
 const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; base-uri 'none'; form-action 'none'">
 `;
+
+// Same words as diagram.ts LABELS, drawn in the skeleton so the graph box has its
+// final height while the libraries are still loading (the canvas fills 26rem).
+const DIAGRAM_LEGEND: Record<"vi" | "en", string[]> = {
+  vi: ["Thêm", "Sửa", "Xóa", "Giữ nguyên"],
+  en: ["Added", "Modified", "Removed", "Unchanged"],
+};
+const LEGEND_KINDS = ["added", "modified", "removed", "same"];
+
+/** A static canvas + legend placeholder inside each diagram container; mount() swaps it out. */
+function withDiagramSkeleton(sections: string, lang: "vi" | "en"): string {
+  if (!sections.includes('class="graph-model"')) return sections;
+  const chips = LEGEND_KINDS.map((kind, i) =>
+    `<span class="chip chip--sm chip--default items-center gap-1.5"><i data-k="${kind}"></i>${DIAGRAM_LEGEND[lang][i]}</span>`,
+  ).join("");
+  const skeleton = `<div class="cy-skeleton" aria-hidden="true"><div class="cy-canvas"></div><div class="cy-legend flex flex-wrap gap-2 border-t border-border bg-surface px-3 py-2">${chips}</div></div>`;
+  return sections.replace(/(<div class="lens-diagram[^"]*">)(<script class="graph-model")/g, `$1${skeleton}$2`);
+}
 
 export interface NavItem { id: string; title: string }
 
@@ -88,6 +106,8 @@ export async function clientBundle(): Promise<string> {
     join(CORE_DIR, "..", "src/main.ts"),
     "--format=iife",
     "--target=browser",
+    "--minify-whitespace",
+    "--minify-syntax",
     `--outfile=${outfile}`,
   ], { encoding: "utf8" });
   if (built.status !== 0) {
@@ -111,7 +131,7 @@ export async function renderShell(input: ShellInput): Promise<string> {
   // Diagram and highlighting code goes in only when the page has something for it.
   const libs: string[] = [];
   if (input.sections.includes('class="graph-model"')) {
-    libs.push(await library("cytoscape.min.js"), await library("dagre.min.js"), await library("cytoscape-dagre.js"));
+    libs.push(await packedLibrary("cytoscape.min.js"), await packedLibrary("dagre.min.js"), await packedLibrary("cytoscape-dagre.js"));
   }
   if (Object.keys(input.store).length || input.sections.includes("language-")) libs.push(await library("highlight.min.js"));
   const styles = await pageStyles(input.title + input.oneLiner + input.sections + JSON.stringify([input.store, input.concepts]));
@@ -123,7 +143,7 @@ export async function renderShell(input: ShellInput): Promise<string> {
     THEME_SCRIPT: fixedTheme ? "" : SYSTEM_THEME_SCRIPT,
     EXTRA_HEAD: input.extraHead || "",
     CSS: input.css ? `\n<style>\n${input.css}\n</style>` : "",
-    SECTIONS: input.sections,
+    SECTIONS: withDiagramSkeleton(input.sections, input.lang),
     CSP: input.extraHead ? "" : CSP,
     STYLES: styles,
     SIDEBAR: sidebar,

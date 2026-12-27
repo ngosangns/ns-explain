@@ -1,6 +1,7 @@
 // What a page carries inside itself, so it reads offline and asks no server for anything. The files under
 // scripts/vendor are built by build-assets.ts.
 import { readFile } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -49,4 +50,11 @@ export function inlineSafe(js: string): string {
 
 export async function library(name: string): Promise<string> {
   return `<script>\n${inlineSafe(await readFile(join(VENDOR, name), "utf8"))}\n</script>`;
+}
+
+/** A gzipped, base64 library kept as text until the page needs it: smaller on disk and not parsed at boot. */
+export async function packedLibrary(name: string): Promise<string> {
+  const source = await readFile(join(VENDOR, name));
+  const packed = gzipSync(source, { level: 9 }).toString("base64");
+  return `<script type="application/octet-stream" data-nsx-lib="${name}" data-encoding="gzip">${packed}</script>`;
 }

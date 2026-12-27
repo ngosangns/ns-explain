@@ -232,6 +232,7 @@ function iconButton(cls: string, label: string, ...icons: string[]): HTMLButtonE
 
 function mount(container: HTMLElement, cyFactory: ReturnType<typeof cytoscapeLib>): void {
   if (!cyFactory) return;
+  container.querySelector(".cy-skeleton")?.remove();
   const modelEl = container.querySelector("script.graph-model");
   if (!modelEl?.textContent) return;
   const model = JSON.parse(modelEl.textContent) as GraphModel;
@@ -752,10 +753,71 @@ function mount(container: HTMLElement, cyFactory: ReturnType<typeof cytoscapeLib
   void relayout(false);
 }
 
-export function mountDiagrams(): void {
-  const cyFactory = cytoscapeLib();
-  if (!cyFactory) return;
+function mountAll(cyFactory: NonNullable<ReturnType<typeof cytoscapeLib>>): void {
   document.querySelectorAll(".lens-diagram").forEach((node) => {
     if (node instanceof HTMLElement) mount(node, cyFactory);
   });
+}
+
+function unpack(text: string): ArrayBuffer {
+  const binary = atob(text);
+  const buffer = new ArrayBuffer(binary.length);
+  const bytes = new Uint8Array(buffer);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return buffer;
+}
+
+async function loadLazyLibs(): Promise<ReturnType<typeof cytoscapeLib>> {
+  const tags = document.querySelectorAll<HTMLScriptElement>("script[data-nsx-lib]");
+  for (const tag of tags) {
+    let source = tag.textContent ?? "";
+    if (tag.dataset.encoding === "gzip") {
+      try {
+        const stream = new Blob([unpack(source.trim())]).stream().pipeThrough(new DecompressionStream("gzip"));
+        source = await new Response(stream).text();
+      } catch {
+        source = "";
+      }
+    }
+    if (!source) continue;
+    const script = document.createElement("script");
+    script.textContent = source;
+    document.head.appendChild(script);
+    script.remove();
+    tag.remove();
+  }
+  return cytoscapeLib();
+}
+
+// The diagram libraries (cytoscape, dagre) are most of a page's script bytes and their
+// mount is the largest boot task. A diagram usually sits below the first screen, so wait
+// until it nears the viewport before loading the libraries and drawing it. The canvas box
+// already has its fixed height, so nothing moves when it mounts.
+export function mountDiagrams(): void {
+  const cyFactory = cytoscapeLib();
+  if (cyFactory) {
+    mountAll(cyFactory);
+    return;
+  }
+  const containers = [...document.querySelectorAll<HTMLElement>(".lens-diagram")];
+  if (!containers.length) return;
+  if (!document.querySelector("script[data-nsx-lib]")) return;
+  let started = false;
+  const start = (): void => {
+    if (started) return;
+    started = true;
+    void loadLazyLibs().then((factory) => {
+      if (factory) mountAll(factory);
+    });
+  };
+  if (typeof IntersectionObserver === "function") {
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      start();
+    }, { rootMargin: "600px 0px" });
+    for (const container of containers) observer.observe(container);
+    return;
+  }
+  start();
 }

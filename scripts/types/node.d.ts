@@ -26,6 +26,10 @@ declare module "node:fs/promises" {
   export function rm(path: string, opts: { recursive: boolean; force: boolean }): Promise<void>;
 }
 
+declare module "node:zlib" {
+  export function gzipSync(data: Uint8Array, opts?: { level?: number }): Uint8Array & { toString(encoding: "base64"): string };
+}
+
 declare module "node:path" {
   export function resolve(...parts: string[]): string;
   export function dirname(path: string): string;
@@ -71,6 +75,7 @@ declare module "node:child_process" {
 declare module "node:http" {
   export interface IncomingMessage {
     url?: string;
+    headers?: Record<string, string | string[] | undefined>;
   }
   export interface ServerResponse {
     writeHead(status: number, headers?: Record<string, string>): ServerResponse;

@@ -803,19 +803,34 @@ export function mountDiagrams(): void {
   if (!containers.length) return;
   if (!document.querySelector("script[data-nsx-lib]")) return;
   let started = false;
+  let lastScroll = -1e9;
+  const onScroll = (): void => {
+    lastScroll = performance.now();
+  };
   const start = (): void => {
     if (started) return;
     started = true;
+    window.removeEventListener("scroll", onScroll);
     void loadLazyLibs().then((factory) => {
       if (factory) mountAll(factory);
     });
   };
+  const settle = (): void => {
+    const wait = Math.max(0, 140 - (performance.now() - lastScroll));
+    if (wait > 0) {
+      window.setTimeout(settle, wait);
+      return;
+    }
+    start();
+  };
   if (typeof IntersectionObserver === "function") {
+    window.addEventListener("scroll", onScroll, { passive: true });
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       observer.disconnect();
-      start();
-    }, { rootMargin: "600px 0px" });
+      // Wait for the scroll to settle so unpacking and layout never drop frames mid-scroll.
+      settle();
+    }, { rootMargin: "200px 0px" });
     for (const container of containers) observer.observe(container);
     return;
   }

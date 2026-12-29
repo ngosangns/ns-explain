@@ -15,6 +15,7 @@ import { checkHunk, checkPlace } from "../../core/locate.ts";
 import type { CodeVersion, Target } from "../../core/target.ts";
 import type { RenderContext, Template, TemplateResult } from "../../core/template.ts";
 import { L10N } from "./l10n.ts";
+import { END_TO_END_CSS } from "./flow-css.ts";
 import { chipClass, chipSpan, sectionCard } from "../../core/ui.ts";
 import type { Color } from "../../core/ui.ts";
 import type { Copy, PlanCopy, ReviewCopy, TestCopy } from "./l10n.ts";
@@ -45,9 +46,20 @@ interface FeatureHunk { path: string; line?: number; diff: string; explain: stri
 interface FeatureChange { kind?: string; text?: string; old?: string; new?: string; hunks: FeatureHunk[] }
 interface FeatureNode { label: string; children: FeatureNode[]; changes: FeatureChange[] }
 interface LegacyGroup { group?: string; items?: unknown[] }
+interface EndToEndTerm { term: string; explain: string }
+interface EndToEndStep {
+  plain: string;
+  detail?: string;
+  terms: EndToEndTerm[];
+  change: "same" | "added" | "modified" | "removed";
+  before: string;
+  branch: string;
+}
+interface EndToEndFlow { title: string; steps: EndToEndStep[]; untraced: string[] }
 
 const FT_CLASS: Record<string, string> = { added: "ft-added", modified: "ft-modified", removed: "ft-removed" };
 const FT_KINDS = new Set(["added", "modified", "removed"]);
+const END_CHANGES = new Set(["same", "added", "modified", "removed"]);
 
 function cleanHunk(raw: unknown, where: string, code: CodeVersion, warnings: string[]): FeatureHunk | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -567,6 +579,7 @@ interface Manifest {
   featureTree?: unknown[];
   case?: string;
   plainTerms?: string;
+  endToEndFlows?: unknown;
   lenses?: { creational?: string; structural?: string; behavioral?: string };
   edits?: { before?: string; after?: string; rule?: string }[];
   pseudocode?: { title?: string; code?: string }[];
@@ -724,6 +737,7 @@ function warnCase(manifest: Manifest, spec: CaseSpec, warnings: string[]) {
     }
   }
   const extra: string[] = [];
+  if (manifest.endToEndFlows != null && !show("endToEndFlows")) extra.push("endToEndFlows");
   if (Array.isArray(manifest.featureTree) && manifest.featureTree.length > 0 && !show("featureTree"))
     extra.push("featureTree");
   for (const key of ["creational", "structural", "behavioral"] as const) {
@@ -762,6 +776,174 @@ function renderEdits(
   return sectionCard("edits", heading, items.join("\n"), ' data-nsx-field="edits"');
 }
 
+function normalizeEndToEnd(raw: unknown, warnings: string[]): EndToEndFlow[] {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) {
+    warnings.push("endToEndFlows: expected a list of flows");
+    return [];
+  }
+  if (!raw.length) {
+    warnings.push("endToEndFlows: needs at least one flow");
+    return [];
+  }
+  const flows: EndToEndFlow[] = [];
+  raw.forEach((flowRaw, i) => {
+    const where = `endToEndFlows[${i}]`;
+    if (!isObject(flowRaw)) {
+      warnings.push(`${where}: flow is not an object`);
+      return;
+    }
+    const rec = flowRaw as Record<string, unknown>;
+    const title = String(rec.title ?? "").replace(/\s+/g, " ").trim();
+    if (!title) warnings.push(`${where}: missing title — name the journey in plain words`);
+    else checkFeaturesOnly(`${where}.title`, [title], warnings);
+    const stepsRaw = rec.steps;
+    if (!Array.isArray(stepsRaw) || !stepsRaw.length)
+      warnings.push(`${where}: needs a non-empty steps list — walk from the first user action to what they finally see`);
+    const steps: EndToEndStep[] = [];
+    (Array.isArray(stepsRaw) ? stepsRaw : []).forEach((stepRaw, j) => {
+      const at = `${where}.steps[${j}]`;
+      if (!isObject(stepRaw)) {
+        warnings.push(`${at}: step is not an object`);
+        return;
+      }
+      const sr = stepRaw as Record<string, unknown>;
+      const plain = String(sr.plain ?? "").replace(/\s+/g, " ").trim();
+      if (!plain)
+        warnings.push(`${at}: missing plain — write one plain sentence first: who does what, then what happens next`);
+      else checkFeaturesOnly(`${at}.plain`, [plain], warnings);
+      let detail = "";
+      if (sr.detail != null) {
+        if (typeof sr.detail !== "string") warnings.push(`${at}: detail must be an HTML fragment string`);
+        else detail = sr.detail.trim();
+      }
+      const terms: EndToEndTerm[] = [];
+      if (sr.terms != null && !Array.isArray(sr.terms))
+        warnings.push(`${at}: terms must be a list of {term, explain}`);
+      if (Array.isArray(sr.terms)) {
+        sr.terms.forEach((termRaw, k) => {
+          const tat = `${at}.terms[${k}]`;
+          if (!isObject(termRaw)) {
+            warnings.push(`${tat}: term is not an object`);
+            return;
+          }
+          const tr = termRaw as Record<string, unknown>;
+          const term = String(tr.term ?? "").trim();
+          const explain = String(tr.explain ?? "").replace(/\s+/g, " ").trim();
+          if (!term) warnings.push(`${tat}: missing term`);
+          if (!explain) warnings.push(`${tat}: missing explain — say what the term means in everyday words`);
+          if (term && explain) terms.push({ term, explain });
+        });
+      }
+      if (detail && terms.length === 0)
+        warnings.push(`${at}: detail needs terms — explain each technical term in place in everyday words`);
+      let change = sr.change == null || sr.change === "" ? "same" : String(sr.change).trim().toLowerCase();
+      if (!END_CHANGES.has(change)) {
+        warnings.push(`${at}: change must be same, added, modified, or removed (got "${String(sr.change)}")`);
+        change = "same";
+      }
+      const before = String(sr.before ?? "").replace(/\s+/g, " ").trim();
+      if (change !== "same" && !before)
+        warnings.push(`${at}: touched step needs before — say what was different before`);
+      if (before) checkFeaturesOnly(`${at}.before`, [before], warnings);
+      let branch = "main";
+      if (sr.branch != null) {
+        if (typeof sr.branch !== "string") warnings.push(`${at}: branch must be a word`);
+        else branch = sr.branch.trim() || "main";
+      }
+      steps.push({
+        plain,
+        detail: detail || undefined,
+        terms,
+        change: change as EndToEndStep["change"],
+        before,
+        branch,
+      });
+    });
+    const untraced: string[] = [];
+    const u = rec.untraced;
+    if (typeof u === "string") {
+      const note = u.replace(/\s+/g, " ").trim();
+      if (note) {
+        untraced.push(note);
+        checkFeaturesOnly(`${where}.untraced[0]`, [note], warnings);
+      }
+    } else if (Array.isArray(u)) {
+      u.forEach((item, k) => {
+        const note = String(item ?? "").replace(/\s+/g, " ").trim();
+        if (note) {
+          untraced.push(note);
+          checkFeaturesOnly(`${where}.untraced[${k}]`, [note], warnings);
+        } else warnings.push(`${where}.untraced[${k}]: empty note — say what was not traced`);
+      });
+    } else if (u != null) {
+      warnings.push(`${where}: untraced must be a sentence or a list of sentences`);
+    }
+    flows.push({ title, steps, untraced });
+  });
+  return flows;
+}
+
+function renderEndToEnd(flows: EndToEndFlow[], t: Copy, concepts: Concept[]): string {
+  const branchTones = new Set(["main", "error", "wait", "retry"]);
+  const text = (value: string) => wrapConcepts(escHtml(value), concepts);
+  const flowHtml = (flow: EndToEndFlow, fi: number) => {
+    const steps = flow.steps.map((step, si) => {
+      const changed = step.change !== "same";
+      const tags: string[] = [];
+      if (changed)
+        tags.push(
+          `<span class="nsx-j-tag nsx-j-tag--${step.change}">${escHtml(t.endToEnd.changed)} · ${escHtml(t.groups[step.change] ?? step.change)}</span>`,
+        );
+      if (step.branch !== "main") {
+        const branchLabel = (t.endToEnd.branches as Record<string, string>)[step.branch] ?? step.branch;
+        const branchTone = branchTones.has(step.branch) ? ` nsx-j-tag--${step.branch}` : "";
+        tags.push(`<span class="nsx-j-tag${branchTone}">${escHtml(branchLabel)}</span>`);
+      }
+      const meta = tags.length ? `<div class="nsx-j-meta">${tags.join("")}</div>` : "";
+      const before = step.before
+        ? `<p class="nsx-j-before"><span class="nsx-j-before-k">${escHtml(t.endToEnd.before)}</span> ${text(step.before)}</p>`
+        : "";
+      const detailParts: string[] = [];
+      if (step.detail)
+        detailParts.push(
+          `<div class="typography-prose nsx-prose nsx-j-detail-prose">${wrapConcepts(step.detail, concepts)}</div>`,
+        );
+      if (step.terms.length) {
+        const terms = step.terms
+          .map((term) => `<div class="nsx-j-term"><dt>${escHtml(term.term)}</dt><dd>${escHtml(term.explain)}</dd></div>`)
+          .join("");
+        detailParts.push(
+          `<p class="nsx-j-terms-head">${escHtml(t.endToEnd.terms)}</p><dl class="nsx-j-terms">${terms}</dl>`,
+        );
+      }
+      const detail = detailParts.length
+        ? `<details class="nsx-j-detail"><summary class="nsx-j-detail-summary">${escHtml(t.endToEnd.detail)}</summary><div class="nsx-j-detail-body">${detailParts.join("")}</div></details>`
+        : "";
+      return (
+        `<li class="nsx-j-step${changed ? ` nsx-j-step--${step.change}` : ""}" data-change="${escHtml(step.change)}" data-branch="${escHtml(step.branch)}" data-nsx-field="endToEndFlows[${fi}].steps[${si}]">` +
+        `<span class="nsx-j-num" aria-hidden="true">${si + 1}</span>` +
+        `<div class="nsx-j-body">${meta}<p class="nsx-j-plain">${text(step.plain)}</p>${before}${detail}</div>` +
+        `</li>`
+      );
+    }).join("");
+    const untraced = flow.untraced.length
+      ? `<div class="nsx-j-untraced" data-nsx-field="endToEndFlows[${fi}].untraced"><span class="nsx-j-untraced-k">${escHtml(t.endToEnd.untraced)}:</span>` +
+        (flow.untraced.length === 1
+          ? ` ${text(flow.untraced[0])}`
+          : `<ul>${flow.untraced.map((note) => `<li>${text(note)}</li>`).join("")}</ul>`) +
+        `</div>`
+      : "";
+    return (
+      `<article class="nsx-j-flow" data-nsx-field="endToEndFlows[${fi}]">` +
+      `<h3 class="nsx-j-title">${text(flow.title)}</h3>` +
+      `<ol class="nsx-j-steps">${steps}</ol>${untraced}</article>`
+    );
+  };
+  const inner = `<div class="nsx-journey">${flows.map(flowHtml).join("")}</div>`;
+  return sectionCard("endToEndFlows", escHtml(t.endToEnd.title), inner, ' data-nsx-field="endToEndFlows"');
+}
+
 async function render(ctx: RenderContext): Promise<TemplateResult> {
   const manifest = ctx.manifest as Manifest;
   const { lang, concepts, code, warnings } = ctx;
@@ -779,10 +961,19 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const lensOn = (key: "creational" | "structural" | "behavioral") =>
     show(`lenses.${key}`) && lensText(manifest, key).length > 0;
 
+  const endToEndFlows = show("endToEndFlows") ? normalizeEndToEnd(manifest.endToEndFlows, warnings) : [];
+  const endToEndDetails: { field: string; html: string }[] = [];
+  endToEndFlows.forEach((flow, i) =>
+    flow.steps.forEach((step, j) => {
+      if (step.detail) endToEndDetails.push({ field: `endToEndFlows[${i}].steps[${j}].detail`, html: step.detail });
+    }),
+  );
+
   // Every file a reference points at: .ref spans in the sections this case shows.
   const fragments = [
     manifest.oneLiner,
     show("plainTerms") ? manifest.plainTerms : "",
+    ...endToEndDetails.map((d) => d.html),
     lensOn("creational") ? manifest.lenses?.creational : "",
     lensOn("structural") ? manifest.lenses?.structural : "",
     lensOn("behavioral") ? manifest.lenses?.behavioral : "",
@@ -840,6 +1031,9 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     : "";
 
   const oneLiner = wrapConcepts(manifest.oneLiner ?? "", concepts);
+  const endToEndSection = show("endToEndFlows") && endToEndFlows.length
+    ? renderEndToEnd(endToEndFlows, t, concepts)
+    : "";
   const featureTree = show("featureTree") ? renderTree(manifest.featureTree, t, concepts, code, warnings) : "";
   const plain = show("plainTerms") ? wrapConcepts(manifest.plainTerms || "", concepts) : "";
   const creational = lensOn("creational") ? wrapConcepts(manifest.lenses?.creational || "", concepts) : "";
@@ -860,6 +1054,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     [`lenses-${key}`, title, lensOn(key) ? block(`lenses.${key}`, escHtml(title), prose(text)) : ""];
   const plainEntry: [string, string, string] =
     ["plainTerms", t.plain, show("plainTerms") ? block("plainTerms", t.plain, prose(plain)) : ""];
+  const endToEndEntry: [string, string, string] = ["endToEndFlows", t.endToEnd.title, endToEndSection];
   const codeEntries: [string, string, string][] = ([
     ["featureTree", t.features, show("featureTree") ? block("featureTree", t.features, featureTree) : ""],
     lensEntry("creational", t.lenses.creational, creational),
@@ -881,9 +1076,9 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   ${codeEntries.map(([, , html]) => html).join("\n  ")}
 </div>`
     : "";
-  for (const [id, title, html] of [plainEntry, ...codeEntries, ...tailEntries])
+  for (const [id, title, html] of [plainEntry, endToEndEntry, ...codeEntries, ...tailEntries])
     if (html) nav.push({ id: `sec-${id}`, title });
-  const sections = [plainEntry[2], codeGroup, ...tailEntries.map(([, , html]) => html)]
+  const sections = [plainEntry[2], endToEndEntry[2], codeGroup, ...tailEntries.map(([, , html]) => html)]
     .filter(Boolean)
     .join("\n  ");
 
@@ -911,6 +1106,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     labels.push(e.decides ? `${e.label ?? ""} — ${e.decides}` : (e.label ?? ""));
 
   const bareFields: [string, string | undefined][] = [["oneLiner", manifest.oneLiner]];
+  for (const detail of endToEndDetails) bareFields.push([detail.field, detail.html]);
   if (lensOn("creational")) bareFields.push(["lenses.creational", manifest.lenses?.creational]);
   if (lensOn("structural")) bareFields.push(["lenses.structural", manifest.lenses?.structural]);
   if (lensOn("behavioral")) bareFields.push(["lenses.behavioral", manifest.lenses?.behavioral]);
@@ -924,7 +1120,8 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     embedFromDisk: planSection ? [manifest.plan as string] : [],
     note: targetNote(code.target, t),
     ui: { plain: t.plain },
-    prose: [oneLiner, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],
+    css: endToEndSection ? END_TO_END_CSS : undefined,
+    prose: [oneLiner, endToEndSection, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],
     labels,
     refFragments: fragments,
     afterWrite: () => checkBareCode(bareFields, warnings),

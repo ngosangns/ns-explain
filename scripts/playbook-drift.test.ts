@@ -158,7 +158,10 @@ describe("playbook schema matches the renderer", () => {
       "differs from other changes in the same story",
       "Plain retelling",
       "Phần cho người đọc code",
-      "never contains the feature tree, the three lenses",
+      "never contains the end-to-end flow, the feature tree, the three",
+      "### End-to-end flow in the HTML",
+      "`endToEndFlows`",
+      "`terms`",
     ]) expect(skill).toContain(text);
     expect(skill).not.toContain("pseudocode flows in chat");
     const reviewerMd = read("templates/reviewer/playbook.md");
@@ -170,7 +173,9 @@ describe("playbook schema matches the renderer", () => {
     }
     expect(reviewerMd).not.toContain("one entry per flow block from the chat reply");
     expect(reviewerMd).toContain("HTML only; never paste it into chat");
+    expect(reviewerMd).toContain("`endToEndFlows`");
     expect(sharedMd).not.toContain("reuse the chat content");
+    expect(read("../README.md")).toContain("`endToEndFlows`");
   });
 });
 

@@ -17,10 +17,13 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    reply has the four plain items the skill lists (`oneLiner`, before/after,
    difference from other changes in the same story, plain retelling). Put
    `oneLiner` and `plainTerms` from that reply into the manifest. Write the
-   feature tree, the three lenses, the pseudocode flows, and the graph model
-   only for the HTML export, from the same reading of the diff; they are shown
-   under the heading "Phần cho người đọc code" ("For readers of code") and
-   never go in chat. Do not re-derive them from the diff.
+   end-to-end flow, the feature tree, the three lenses, the pseudocode flows,
+   and the graph model only for the HTML export, from the same reading of the
+   diff and its callers and callees. The end-to-end flow sits between
+   `plainTerms` and the code-reader heading; the feature tree, lenses,
+   pseudocode flows, and graph sit under the heading "Phần cho người đọc code"
+   ("For readers of code"). Never put them in chat. Do not re-derive them from
+   the diff.
 2. `node <this skill's dir>/scripts/ns-explain.ts render .ns-explain/<name>.json`
    — builds the TypeScript viewer, writes one `.ns-explain/<name>.html` with
    that bundle inlined, and embeds every referenced file's body into the file
@@ -30,8 +33,9 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    label that looks like a path), a line number or a diff line that does not
    match the code (see "Places must match the code"), a bare `<code>identifier</code>` that should
    be a `.ref`, and the checks of the template (the reviewer warns on
-   identifier, status-code, and hidden-measurement leaks into features-only
-   fields); `missing file` lines mean a
+   identifier, status-code, and hidden-measurement leaks into plain fields,
+   missing end-to-end step details such as `plain`, `before` on a touched step,
+   and `terms` beside technical detail); `missing file` lines mean a
    referenced file could not be read. A missing required field, an unknown
    `template`, an unknown reviewer `case`, or a template that is not available
    stops `render` with exit code 2 and writes no HTML.
@@ -62,7 +66,8 @@ glossary instead of repeating the rule in each chat:
 `ns-explain.ts glossary` prints the merged list and which files it came from;
 `playbook` prints the same list before this text. When the list is not empty,
 keep every term exactly as written in the `title`, `oneLiner`, feature tree,
-plain terms, lenses, pseudocode comments, graph labels and notes, and `concepts`.
+end-to-end flow, plain terms, lenses, pseudocode comments, graph labels and
+notes, and `concepts`.
 
 **If the user asks you to stop translating a word, add it to the glossary.**
 Use the repo file for a project term and the user file for a general one. Create
@@ -111,7 +116,8 @@ Note: <text>
 ```
 
 - `Field:` names the manifest path of the block (`oneLiner`, `featureTree`,
-  `lenses.creational`, `pseudocode[0]`, `questions[Q1]`, `phases[P1].steps[T1.2]`).
+  `endToEndFlows[0].steps[1]`, `lenses.creational`, `pseudocode[0]`,
+  `questions[Q1]`, `phases[P1].steps[T1.2]`).
   The line is there when the page knows the field. Change that field in the
   manifest. When there is no `Field:` line, find the field from the section name
   (the template playbook has a field mapping) and match the paragraph by its
@@ -140,12 +146,14 @@ Do not edit the rendered HTML; change the manifest and render again.
 
 ## Naming components in prose — the `.ref` contract
 
-In the code-reader fragment fields (reviewer: `lenses.*`; planner: the HTML
-fields), **every named component — variable, function, class, interface,
-constant, field, parameter — is a `.ref` span**, never a bare `<code>` (the
-renderer warns on `<code>identifier</code>`). The reviewer's chat reply, its
-`oneLiner`, its feature tree, and its plain terms stay plain: no `.ref` spans
-and no code component names there. The path stays out of the sentence:
+In the code-reader fragment fields (reviewer: `lenses.*` and
+`endToEndFlows[].steps[].detail`; planner: the HTML fields), **every named
+component — variable, function, class, interface, constant, field, parameter —
+is a `.ref` span**, never a bare `<code>` (the renderer warns on
+`<code>identifier</code>`). The reviewer's chat reply, its `oneLiner`, its
+feature tree, its end-to-end flow plain fields (`title`, `plain`, `before`,
+`untraced`), and its plain terms stay plain: no `.ref` spans and no code
+component names there. The path stays out of the sentence:
 
 ```html
 <span class="ref" tabindex="0"

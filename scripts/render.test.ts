@@ -807,6 +807,136 @@ describe("code-reader part", () => {
   });
 });
 
+describe("end-to-end flow", () => {
+  const files = { "orders/loader.ts": "export function loadOrders() {}\n" };
+  const flow = {
+    title: "Tải danh sách đơn",
+    steps: [
+      { plain: "Người dùng mở trang đơn hàng.", change: "same" },
+      {
+        plain: "Trang chờ máy chủ rồi thử lại.",
+        detail: "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/loader.ts\" data-line=\"1\" data-desc=\"Tải một trang đơn từ máy chủ.\">loadOrders</span> thử lại 3 lần, chờ 300 ms, khi gặp 503.</p>",
+        terms: [
+          { term: "503", explain: "Máy chủ báo đang quá tải." },
+          { term: "bộ đệm", explain: "Khoảng chờ ngắn giữa hai lần thử." },
+        ],
+        change: "modified",
+        before: "Trước đây trang báo lỗi ngay.",
+        branch: "retry",
+      },
+      { plain: "Nếu vẫn lỗi, trang báo không tải được đơn.", branch: "error" },
+      { plain: "Người dùng thấy danh sách đơn." },
+    ],
+    untraced: ["Chưa lần theo phần vẽ bảng ở giao diện."],
+  };
+
+  test("shows the whole journey with plain steps, expandable technical detail, terms, and branches", () => {
+    const r = render(manifest({
+      lang: "vi",
+      plainTerms: "<p>Người dùng thấy danh sách đơn.</p>",
+      featureTree: [{
+        label: "trang đơn hàng",
+        changes: [{ kind: "added", text: "tải đơn", hunks: [{ path: "orders/loader.ts", diff: "+ export function loadOrders() {}", explain: "Tải danh sách đơn." }] }],
+      }],
+      endToEndFlows: [flow],
+    }), files);
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings).toEqual([]);
+    expect(r.html).toContain('id="sec-endToEndFlows"');
+    expect(r.html).toContain(">Luồng từ đầu đến cuối<");
+    expect(r.html).toContain(">Tải danh sách đơn<");
+    expect(r.html).toContain("Người dùng mở trang đơn hàng.");
+    expect(r.html).toContain("Trang chờ máy chủ rồi thử lại.");
+    expect(r.html).toContain("Chi tiết kỹ thuật");
+    expect(r.html).toContain("<details class=\"nsx-j-detail\">");
+    expect(r.html).not.toContain("<details class=\"nsx-j-detail\" open");
+    expect(r.html).toContain("<dt>503</dt><dd>Máy chủ báo đang quá tải.</dd>");
+    expect(r.html).toContain("<dt>bộ đệm</dt><dd>Khoảng chờ ngắn giữa hai lần thử.</dd>");
+    expect(r.html).toContain("Thay đổi · Sửa");
+    expect(r.html).toContain('>Trước:</span> Trước đây trang báo lỗi ngay.');
+    expect(r.html).toContain("Thử lại");
+    expect(r.html).toContain("Lỗi");
+    expect(r.html).toContain("Chưa lần theo:");
+    expect(r.html).toContain("Chưa lần theo phần vẽ bảng ở giao diện.");
+    expect(r.html).toContain('data-path="orders/loader.ts"');
+    expect((jsonBlock(r.html, "file-store") as Record<string, string>)["orders/loader.ts"]).toBe(files["orders/loader.ts"]);
+    expect(r.html.indexOf(">Nói cho dễ hiểu<")).toBeLessThan(r.html.indexOf(">Luồng từ đầu đến cuối<"));
+    expect(r.html.indexOf(">Luồng từ đầu đến cuối<")).toBeLessThan(r.html.indexOf('data-nsx-group="code-readers"'));
+  });
+
+  test("plain fields warn on identifiers, status codes, and hidden values while technical detail may keep them", () => {
+    const r = render(manifest({
+      lang: "en",
+      endToEndFlows: [{
+        title: "OrderFilter load",
+        steps: [
+          { plain: "", change: "modified" },
+          {
+            plain: "Uses OrderFilter at 503.",
+            detail: "<p>Retries 3 times; 503.</p>",
+          },
+          {
+            plain: "The page waits.",
+            change: "removed",
+            before: "Before it did not wait.",
+            detail: "<p>Calls <span class=\"ref\" data-path=\"orders/loader.ts\" data-line=\"1\" data-desc=\"Loads orders.\">loadOrders</span>.</p>",
+            terms: [{ term: "retry", explain: "" }],
+          },
+        ],
+        untraced: ["Calls loadOrders next."],
+      }],
+    }), files);
+    expect(r.exitCode).toBe(0);
+    const warnings = r.warnings.join("\n");
+    expect(warnings).toContain('endToEndFlows[0].title: "OrderFilter" looks like a PascalCase identifier');
+    expect(warnings).toContain("endToEndFlows[0].steps[0]: missing plain");
+    expect(warnings).toContain("endToEndFlows[0].steps[0]: touched step needs before");
+    expect(warnings).toContain('endToEndFlows[0].steps[1].plain: "OrderFilter" looks like a PascalCase identifier');
+    expect(warnings).toContain('endToEndFlows[0].steps[1].plain: "503" looks like a status code');
+    expect(warnings).toContain("endToEndFlows[0].steps[1]: detail needs terms");
+    expect(warnings).toContain("endToEndFlows[0].steps[2].terms[0]: missing explain");
+    expect(warnings).toContain('endToEndFlows[0].untraced[0]: "loadOrders" looks like a camelCase identifier');
+
+    const clean = render(manifest({
+      lang: "en",
+      endToEndFlows: [{
+        title: "Load orders",
+        steps: [{
+          plain: "The page waits for the server.",
+          detail: "<p>Retries 3 times before 503.</p>",
+          terms: [{ term: "503", explain: "The server says it is busy." }, { term: "retry", explain: "Try again." }],
+        }],
+      }],
+    }));
+    expect(clean.warnings).toEqual([]);
+  });
+
+  test("renders one block per flow and keeps the section only in the change case", () => {
+    const two = render(manifest({
+      lang: "vi",
+      endToEndFlows: [
+        { title: "Tải danh sách đơn", steps: [{ plain: "Người dùng mở trang đơn hàng." }] },
+        { title: "Lọc đơn theo ngày", steps: [{ plain: "Người dùng chọn một ngày." }] },
+      ],
+    }));
+    expect(two.warnings).toEqual([]);
+    expect(two.html).toContain('data-nsx-field="endToEndFlows[0]"');
+    expect(two.html).toContain('data-nsx-field="endToEndFlows[1]"');
+    expect(two.html).toContain(">Tải danh sách đơn<");
+    expect(two.html).toContain(">Lọc đơn theo ngày<");
+
+    const fault = render(manifest({
+      case: "fault",
+      lang: "en",
+      plainTerms: "<p>Save fails.</p>",
+      lenses: { structural: "<p>The button calls the server.</p>", behavioral: "<p>The save fails.</p>" },
+      endToEndFlows: [{ title: "Save", steps: [{ plain: "The person saves." }] }],
+    }));
+    expect(fault.warnings.join("\n")).toContain("endToEndFlows is not in this case");
+    expect(fault.html).not.toContain('id="sec-endToEndFlows"');
+  });
+});
+
 describe("reviewer plan link", () => {
   const step = (id: string, title: string, files: string[], extra: Record<string, unknown> = {}) => ({
     id, title, detail: "", files, dependsOn: [], verify: "bun test", owner: "agent", state: "todo", ...extra,

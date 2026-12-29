@@ -67,6 +67,7 @@ reviewer manifest[15]{field,required}:
   edits        wording only: [{before, after, rule}] — old words, new words, and the rule for that pair
   featureTree  nested [{label, children, changes:[{kind, text|old, new, hunks:[{path, line, diff, explain}]}]}] — see playbook
   plainTerms   HTML paragraphs (features only, no identifiers)
+  endToEndFlows change only: [{title, steps:[{plain, detail?, terms?, change?, before?, branch?}], untraced?}] — whole journey with expandable technical detail; plain fields have no code names/status codes/unseen numbers
   lenses       {creational, structural, behavioral} — HTML fragments
   pseudocode   [{title, code}] — one per flow; code is plain text
   testResults  {command, scope: full|package|related, scopeNote, passed, total, skipped, failed:[{name, message}], earlier:[run], files:[{path, line, tests:[{kind: added|modified, name, behavior}]}]} | {notRun: "reason", files} — LAST section; only when the change added or edited tests; numbers from a run that really happened

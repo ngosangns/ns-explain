@@ -19,10 +19,12 @@ The chat reply of a `change` has exactly four items and no others:
 In all four items name no function, no file or path, no status code, no retry
 count, no buffer time, and no measurement the user cannot see. Write a number
 only when it appears on the screen, or when the user waits and the screen shows
-a message with that wait. Never put the feature tree, the three lenses, the
-pseudocode flows, or the diagram in chat. They are HTML only and render under
-the heading "Phần cho người đọc code" ("For readers of code"). A person who
-never opens the HTML must still learn what the user sees from the chat reply.
+a message with that wait. Never put the feature tree, the end-to-end flow, the
+three lenses, the pseudocode flows, or the diagram in chat. They are HTML only
+and render under the heading "Phần cho người đọc code" ("For readers of code")
+except the end-to-end flow, which sits between plain terms and that heading. A
+person who never opens the HTML must still learn what the user sees from the
+chat reply.
 
 For `fault` and `map`, the chat reply is one sentence naming the subject plus
 two or three short plain sentences of what the user sees; the structural and
@@ -33,7 +35,8 @@ that case below.
 
 When a pasted comment has no `Field:` line, find the manifest field from the
 section: `Tóm tắt`/`Summary` is `oneLiner`, the feature section is `featureTree`,
-plain terms is `plainTerms`, the review section is `review`, the three lens sections are `lenses.*`, `Sửa câu chữ`/
+plain terms is `plainTerms`, `Luồng từ đầu đến cuối`/`End-to-end flow` is
+`endToEndFlows`, the review section is `review`, the three lens sections are `lenses.*`, `Sửa câu chữ`/
 `Edits` is `edits`, `Sơ đồ`/`Diagram` is `graph`, flows are `pseudocode`,
 `File đã đổi nhưng không giải thích`/`Changed files not explained here` is `skipped`, and
 `Kết quả test`/`Test results` is `testResults`. The page marks these blocks
@@ -111,6 +114,37 @@ with `data-nsx-field`, so a comment normally carries the `Field:` line already.
     }
   ],
   "plainTerms": "<p>Ai đó mở trang đơn hàng…</p><p>Họ thấy…</p>",
+  "endToEndFlows": [
+    {
+      "title": "Xem một trang đơn hàng",
+      "steps": [
+        {
+          "plain": "Người dùng mở trang đơn hàng.",
+          "detail": "<p>Trang gọi <span class=\"ref\" tabindex=\"0\" data-path=\"internal/orders/filter.go\" data-line=\"42\" data-desc=\"Quyết định đơn hàng nào khớp bộ lọc.\">OrderFilter</span> để lấy một trang đơn.</p>",
+          "terms": [
+            { "term": "một trang đơn", "explain": "Một nhóm đơn hiện cùng lúc trên màn hình." }
+          ],
+          "change": "same"
+        },
+        {
+          "plain": "Nếu máy chủ bận, trang chờ một lúc rồi thử lại.",
+          "detail": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"internal/orders/filter.go\" data-line=\"42\" data-desc=\"Quyết định đơn hàng nào khớp bộ lọc.\">OrderFilter</span> gọi lại tối đa 3 lần, chờ 300 ms trong bộ đệm, khi máy chủ trả về 503.</p>",
+          "terms": [
+            { "term": "503", "explain": "Mã máy chủ báo đang quá tải, chưa xử lý được yêu cầu." },
+            { "term": "bộ đệm", "explain": "Khoảng chờ ngắn giữa hai lần thử." }
+          ],
+          "change": "modified",
+          "before": "Trước đây trang báo lỗi ngay khi máy chủ bận.",
+          "branch": "retry"
+        },
+        {
+          "plain": "Người dùng thấy danh sách đơn hiện ra.",
+          "change": "same"
+        }
+      ],
+      "untraced": ["Chưa lần theo phần vẽ từng dòng đơn trên giao diện."]
+    }
+  ],
   "lenses": {
     "creational": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"internal/orders/filter.go\" data-line=\"42\" data-desc=\"Quyết định đơn hàng nào khớp bộ lọc.\">OrderFilter</span> được tạo…</p>",
     "structural": "<p>…</p>",
@@ -182,7 +216,7 @@ Fields:
 
   | case | sections |
   | --- | --- |
-  | `change` | `featureTree`, `plainTerms`, `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
+  | `change` | `plainTerms`, `endToEndFlows`, `featureTree`, `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
   | `review` | `plainTerms`, `review`, `testResults` |
   | `fault` | `plainTerms`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
   | `map` | `plainTerms`, `lenses.structural`, `graph`, `flows` |
@@ -192,9 +226,10 @@ Fields:
   `lenses.structural` is empty. `wording` warns when `edits` is missing, and
   when `lenses.creational` is filled. A filled field that the case does not
   list is a warning. The page omits that field. Every section in this table is
-  an HTML section. The page puts `featureTree`, the lenses, `graph`, and `flows`
-  under the heading "Phần cho người đọc code" ("For readers of code"); chat
-  never repeats them.
+  an HTML section. The page puts `endToEndFlows` between `plainTerms` and the
+  code-reader heading; `featureTree`, the lenses, `graph`, and `flows` go under
+  the heading "Phần cho người đọc code" ("For readers of code"). Chat never
+  repeats them.
 - `title`, `oneLiner` — required. `oneLiner` is item 1 of the chat reply:
   who does what, then what the user sees. Keep it plain: no function or file
   names, no status codes, no unseen numbers. `graph` — required for `change`,
@@ -234,8 +269,51 @@ Fields:
   function or file names, no status codes, and no measurement the user cannot
   see; the same number rule applies. Technical naming (components with `.ref`
   spans), status codes, retry counts, buffer times, and internal measurements
-  belong to the lenses and the graph. `render` warns on identifier,
-  status-code, and hidden-measurement leaks in both fields.
+  belong to `endToEndFlows` technical detail, the lenses, and the graph.
+  `render` warns on identifier, status-code, and hidden-measurement leaks in
+  both fields.
+- `endToEndFlows` — `change` only. HTML only; never paste it into chat. The
+  section sits between `plainTerms` and the code-reader heading. Write one
+  entry per flow the change touches. Walk the whole journey from the user's
+  first action to what they finally see, not only the changed part: keep the
+  unchanged steps too, mark which steps the change touched, and say what was
+  different before. Read callers and callees for every step; facts come from
+  the code under the `.ref` contract. If you did not trace a caller, callee, or
+  branch, say so in `untraced` instead of guessing. Each flow is
+  `{title, steps, untraced?}`:
+  - `title` — plain name of the journey.
+  - `steps` — ordered list; include the important branches (error, waiting,
+    retry), not only the happy path. Each step is
+    `{plain, detail?, terms?, change?, before?, branch?}`:
+    - `plain` — required. One plain sentence first: who does what, then what
+      happens next. It follows the plain-text rule: no function or file names,
+      no status codes, and no measurement the user cannot see. Write a number
+      only when it appears on the screen, or when the user waits and the screen
+      shows a message with that wait. `render` warns on leaks here and in
+      `title`, `before`, and `untraced`.
+    - `detail` — optional HTML fragment with the technical detail right for
+      this step: which part of the program runs, the function or data it passes
+      to the next part, and what can go wrong. Every named component is a
+      `.ref` span. Status codes, retry counts, buffer times, and internal
+      measurements live here, never in `plain`. The page shows it inside an
+      expandable "Chi tiết kỹ thuật" / "Technical detail" box, visually
+      secondary to the plain sentence.
+    - `terms` — required when `detail` is present: `[{term, explain}]`. Explain
+      each technical term in place in everyday words inside the technical
+      detail box. `render` warns when `detail` has no terms, or a term lacks
+      `term` or `explain`.
+    - `change` — `same` (default), `added`, `modified`, or `removed`. A step
+      that is not `same` gets a "Thay đổi" / "Changed" marker and a coloured
+      card. `before` — plain sentence of what was different before; required
+      when `change` is not `same` (`render` warns when missing). The plain rule
+      applies to `before`.
+    - `branch` — `main` (default), `error`, `wait`, or `retry`. Error, waiting,
+      and retry branches get a visible tag; use them for the important paths,
+      not only the happy path.
+  - `untraced` — optional sentence or list of sentences: what you did not trace
+    (for example a caller, callee, or branch you could not follow). The page
+    shows it under the flow; say it instead of guessing. The plain rule
+    applies to these notes.
 - `pseudocode` — HTML only; never paste it into chat. One entry per flow the
   change touches; `code` is plain text rendered into a `<pre>`, comments in the
   document language, real condition values and names verbatim. It ships under
@@ -341,9 +419,10 @@ in `plainTerms`.
 ## Fit the page to the change
 
 - Small change (about 30 changed code lines or fewer, one behavior): write the
-  four chat items in short sentences, then in the HTML write one feature-tree
-  branch, a short plain-terms paragraph, and a graph of two or three nodes.
-  Write only the lens that has something to say.
+  four chat items in short sentences, then in the HTML write one end-to-end
+  flow with a few steps and its important branch, one feature-tree branch, a
+  short plain-terms paragraph, and a graph of two or three nodes. Write only
+  the lens that has something to say.
 - Do not write a lens to fill the page. If nothing is built or discarded, leave
   `lenses.creational` empty.
 - Change with no screen (a back-end service, a build file, a test): the leaves
@@ -355,18 +434,24 @@ in `plainTerms`.
 ## Content rules
 
 - The chat reply and the HTML come from one reading of the diff. `oneLiner` and
-  `plainTerms` carry the plain chat content; the feature tree, the lenses, the
-  pseudocode flows, and the graph are written for the HTML only. Do not read the
-  diff a second time to re-derive them.
-- One concept per section. The chat reply, feature tree, and plain terms name
-  no function names, no files, no paths, no status codes, and no measurement the
-  user cannot see. Write a number only when it is on the screen, or when the
-  user waits and the screen shows a message with that wait. Technical naming
-  (components with `.ref` spans), status codes, retry counts, buffer times, and
-  internal measurements live only in the lenses and the graph.
+  `plainTerms` carry the plain chat content; the end-to-end flow, feature tree,
+  lenses, pseudocode flows, and graph are written for the HTML only, from the
+  same reading of the diff and its callers and callees. Do not read the diff a
+  second time to re-derive them.
+- One concept per section. The chat reply, end-to-end flow plain fields
+  (`title`, `plain`, `before`, `untraced`), feature tree, and plain terms name
+  no function names, no files, no paths, no status codes, and no measurement
+  the user cannot see. Write a number only when it is on the screen, or when
+  the user waits and the screen shows a message with that wait. Technical
+  naming (components with `.ref` spans), status codes, retry counts, buffer
+  times, and internal measurements live only in the end-to-end flow technical
+  detail and terms, the lenses, and the graph.
 - A change's `hunks` carry the path, the diff, and a plain `explain` of what
   that diff does. Path and diff are the code shown in the popover under the
   code-reader heading. `explain` is feature prose, so it names no files, no
   identifiers, no status codes, and no hidden measurement.
 - Every flow the change touches ships as a `pseudocode` entry in the HTML; this
   flow list never appears in chat. The behavioral outcomes live in `graph.flows`.
+- The end-to-end flow section uses facts from reading callers and callees. Mark
+  every touched step, state what changed from before, and record anything you
+  did not trace in `untraced`; do not guess.

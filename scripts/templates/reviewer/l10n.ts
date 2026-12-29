@@ -18,6 +18,15 @@ export interface ReviewCopy {
   severities: Record<string, string>; statuses: Record<string, string>; holds: Record<string, string>;
   scenario: string; evidence: string; fix: string; proof: string; findingDesc: string; claimDesc: string;
 }
+export interface EndToEndCopy {
+  title: string;
+  changed: string;
+  before: string;
+  detail: string;
+  terms: string;
+  untraced: string;
+  branches: Record<"main" | "error" | "wait" | "retry", string>;
+}
 export interface Copy {
   /** Header line. The arguments are HTML. */
   target: (to: string | null, from: string, ref: string) => string;
@@ -26,6 +35,7 @@ export interface Copy {
   review: ReviewCopy;
   features: string;
   plain: string;
+  endToEnd: EndToEndCopy;
   codeReaders: string;
   lenses: Record<"creational" | "structural" | "behavioral", string>;
   edits: string;
@@ -56,6 +66,12 @@ export const L10N: Record<Lang, Copy> = {
       findingDesc: "Chỗ có lỗi này.", claimDesc: "Chỗ dùng để kiểm tra lời hứa này.",
     },
     features: "Tính năng bị ảnh hưởng", plain: "Nói cho dễ hiểu",
+    endToEnd: {
+      title: "Luồng từ đầu đến cuối",
+      changed: "Thay đổi", before: "Trước:", detail: "Chi tiết kỹ thuật",
+      terms: "Từ ngữ kỹ thuật", untraced: "Chưa lần theo",
+      branches: { main: "Luồng chính", error: "Lỗi", wait: "Đang chờ", retry: "Thử lại" },
+    },
     codeReaders: "Phần cho người đọc code",
     lenses: { creational: "Khởi tạo", structural: "Cấu trúc", behavioral: "Hành vi" },
     edits: "Sửa câu chữ",
@@ -100,6 +116,12 @@ export const L10N: Record<Lang, Copy> = {
       findingDesc: "Where this fault is.", claimDesc: "The place that checks this claim.",
     },
     features: "Features affected", plain: "In plain terms",
+    endToEnd: {
+      title: "End-to-end flow",
+      changed: "Changed", before: "Before:", detail: "Technical detail",
+      terms: "Technical terms", untraced: "Not traced",
+      branches: { main: "Main path", error: "Error", wait: "Waiting", retry: "Retry" },
+    },
     codeReaders: "For readers of code",
     lenses: { creational: "Creational", structural: "Structural", behavioral: "Behavioral" },
     edits: "Edits",

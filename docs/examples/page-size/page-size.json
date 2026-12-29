@@ -33,6 +33,40 @@
     }
   ],
   "plainTerms": "<p>Someone opens the orders page. Before, they saw ten orders and had to press next again and again.</p><p>Now they see fifty orders at once. The next button appears only when more orders are waiting.</p>",
+  "endToEndFlows": [
+    {
+      "title": "View a page of orders",
+      "steps": [
+        {
+          "plain": "Someone opens the orders page.",
+          "detail": "<p>The page asks <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Answers the list-orders request for one page.\">handleListOrders</span> for a page of rows.</p>",
+          "terms": [
+            { "term": "handleListOrders", "explain": "The part of the orders service that answers a request for one page." }
+          ],
+          "change": "same"
+        },
+        {
+          "plain": "The page asks for a page of orders and gets back one page.",
+          "detail": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Answers the list-orders request for one page.\">handleListOrders</span> calls <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cuts one page out of the full list of orders.\">pageOfOrders</span> for the rows and reads <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"How many orders one page holds.\">PAGE_SIZE</span>.</p>",
+          "terms": [
+            { "term": "PAGE_SIZE", "explain": "How many rows one page holds: 10 before, 50 now." }
+          ],
+          "change": "modified",
+          "before": "Before, the page asked for ten rows and showed ten.",
+          "branch": "main"
+        },
+        {
+          "plain": "Someone sees a longer list: fifty orders instead of ten.",
+          "detail": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Tells the page whether a next button is needed.\">hasMore</span> is true while another page is waiting, so the next button stays visible.</p>",
+          "terms": [
+            { "term": "hasMore", "explain": "A yes or no value that tells the page whether a next button is needed." }
+          ],
+          "change": "same"
+        }
+      ],
+      "untraced": ["The page rendering that draws each order row was not traced."]
+    }
+  ],
   "lenses": {
     "creational": "<p>Nothing new is constructed. <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"How many orders one page holds.\">PAGE_SIZE</span> is a constant read by both functions; only its value changed.</p>",
     "structural": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Answers the list-orders request for one page.\">handleListOrders</span> asks <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cuts one page out of the full list of orders.\">pageOfOrders</span> for the rows. Both read <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"How many orders one page holds.\">PAGE_SIZE</span>, so the page size lives in one place.</p>",

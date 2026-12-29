@@ -7,14 +7,16 @@ then export one HTML file. This repository is both the user-level skill and the
 The skill (`SKILL.md`) tells an agent how to read a commit, branch, or diff and
 answer in chat with four plain items: who does what and what the user sees,
 before and after, how it differs from other changes in the same story, and a
-short retelling in everyday words. The feature tree, the three lenses
-(creational, structural, behavioral), the pseudocode flows, and the diagram
-live only in the HTML export, under the heading "Phần cho người đọc code"
-("For readers of code"). Or it researches a request and writes a plan. After
-the chat reply, the agent writes a JSON manifest and this CLI renders it into a
-fixed HTML page, then serves that page and opens it in the browser. The agent
-never writes the HTML itself. The manifest field `template` picks the page
-type: `reviewer` (default) or `planner`.
+short retelling in everyday words. The HTML export adds an end-to-end flow
+from the user's first action to what they finally see: plain sentences first,
+with expandable technical detail and technical terms explained beside each
+step. After that, the feature tree, the three lenses (creational, structural,
+behavioral), the pseudocode flows, and the diagram live under the heading
+"Phần cho người đọc code" ("For readers of code"). Or it researches a request
+and writes a plan. After the chat reply, the agent writes a JSON manifest and
+this CLI renders it into a fixed HTML page, then serves that page and opens it
+in the browser. The agent never writes the HTML itself. The manifest field
+`template` picks the page type: `reviewer` (default) or `planner`.
 
 ## Install the skill
 
@@ -90,11 +92,13 @@ Pin terms that the agent must not translate, such as product or editor names:
 - Problems are printed to stderr as `warning:` lines (dangling graph ids,
   missing node or edge `path`/`line`, `.ref` spans without `data-desc`, bare
   `<code>` identifiers, identifier, status-code, and hidden-measurement leaks
-  into features-only fields, hand-written `.term` spans, concepts that never
-  appear in the prose, pinned glossary terms with different letter case, a line
-  number or a name that does not match the code, a hunk line that is not in the
-  change, a changed file that the page does not name). The file is still
-  written; fix the warnings and render again.
+  into features-only fields, end-to-end flow checks (missing plain steps,
+  missing `before` on a touched step, or technical detail without `terms`),
+  hand-written `.term` spans, concepts that never appear in the prose, pinned
+  glossary terms with different letter case, a line number or a name that does
+  not match the code, a hunk line that is not in the change, a changed file
+  that the page does not name). The file is still written; fix the warnings
+  and render again.
 - A missing `title`, `oneLiner`, or `graph` exits with code 2. The `wording`
   case needs no `graph`. A `target` that git cannot find also exits with code 2.
 
@@ -122,7 +126,8 @@ marked `*` are required.
 | `oneLiner`* | First chat sentence: who does what, then what the user sees. Plain, no function or file names, status codes, or unseen numbers. |
 | `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, hunks: [{path, line, diff, explain}]}`. Features only: no identifiers, file names, status codes, or unseen measurements. |
 | `plainTerms` | HTML paragraphs in plain language, the chat retelling. Features only, with the same number rule. |
-| `lenses` | `{creational, structural, behavioral}` HTML fragments. Components are named with `<span class="ref" data-path data-line data-desc>`, and technical names, status codes, retry counts, buffer times, and internal measurements live here and in the diagram. |
+| `endToEndFlows` | `change` only. `[{title, steps, untraced?}]`: one entry per flow, from the user's first action to what they finally see. Each step is `{plain, detail?, terms?, change?, before?, branch?}`. Plain sentences come first; `detail` is HTML with `.ref` spans, and `terms` explains each technical term in place. `change` marks touched steps (`same`, `added`, `modified`, `removed`) and `before` says what was different before; `branch` marks `main`, `error`, `wait`, or `retry`. Plain fields stay free of code names, status codes, and unseen numbers; technical detail is expandable in the page. `untraced` records what was not traced. |
+| `lenses` | `{creational, structural, behavioral}` HTML fragments. Components are named with `<span class="ref" data-path data-line data-desc>`, and technical names, status codes, retry counts, buffer times, and internal measurements live in the end-to-end flow's technical detail, these lenses, and the diagram. |
 | `pseudocode` | `[{title, code}]`, one per flow, HTML only. |
 | `concepts` | `[{term, explain}]`. `render` wraps each term in the prose with a click popover. |
 | `graph`* | The diagram, see below. |
@@ -156,10 +161,13 @@ playbook. Run `node scripts/ns-explain.ts templates` to list them.
 ### Reviewer
 
 Explains a code change. The chat reply has the four plain items the skill lists.
-The HTML page opens with plain terms, then renders the feature tree, the three
-lenses, the interactive diagram, and the pseudocode flows under the heading
-"Phần cho người đọc code" ("For readers of code"). The manifest field `case`
-picks the sections. Omit `case` and the page is `change`; `fault` drops
+The HTML page opens with plain terms, then one end-to-end flow per flow from
+the user's first action to what they finally see: plain steps with touched
+steps and branches marked, expandable technical detail beside each step, and
+technical terms explained in place. Below that, the feature tree, the three
+lenses, the interactive diagram, and the pseudocode flows render under the
+heading "Phần cho người đọc code" ("For readers of code"). The manifest field
+`case` picks the sections. Omit `case` and the page is `change`; `fault` drops
 the feature tree and the creational lens, `map` explains existing code and does
 not need a diff, `wording` shows plain terms and before-and-after edits, and
 `review` shows findings and what to do before merge. A manifest without

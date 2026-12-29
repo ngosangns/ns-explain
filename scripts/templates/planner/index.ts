@@ -3,11 +3,13 @@
 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { REF_RE, checkBareCode, checkRefs } from "../../core/refs.ts";
+import { REF_RE, checkBareCode, checkRefs, refsIn } from "../../core/refs.ts";
 import { escHtml } from "../../core/html.ts";
 import { wrapConcepts } from "../../core/concepts.ts";
 import { diffManifests } from "../../core/revision.ts";
 import type { RevisionChange } from "../../core/revision.ts";
+import { checkPlace, holdsQuote } from "../../core/locate.ts";
+import type { CodeVersion } from "../../core/target.ts";
 import type { RenderContext, Template, TemplateResult } from "../../core/template.ts";
 import { CHART_CSS } from "../../core/charts.ts";
 import { L10N } from "./l10n.ts";
@@ -30,6 +32,23 @@ function checkIdTypos(fragments: [string, string][], env: Env): void {
     for (const m of html.matchAll(REF_ID_RE)) {
       if (!known.has(m[1])) env.warnings.push(`${where}: "[${m[1]}]" is not a source or finding id`);
     }
+  }
+}
+
+/**
+ * The code must still say what the plan quotes. A `.ref` in a plan can name something that does
+ * not exist yet, so only its line number is checked.
+ */
+function checkCode(authored: [string, string][], env: Env, code: CodeVersion): void {
+  for (const [where, html] of authored)
+    for (const ref of refsIn(html)) checkPlace(code, `${where}: ref "${ref.label}"`, ref.path, ref.line, undefined, env.warnings);
+  for (const s of env.plan.sources) {
+    if ((s.kind !== "code" && s.kind !== "doc") || !s.path) continue;
+    const where = `sources[${s.id}]`;
+    checkPlace(code, where, s.path, s.line, undefined, env.warnings);
+    const text = s.quote ? code.read(s.path) : null;
+    if (text != null && s.quote && !holdsQuote(text, s.quote))
+      env.warnings.push(`${where}: the quote is not in ${s.path} — copy it from the file`);
   }
 }
 
@@ -62,6 +81,8 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   for (const s of allSteps(plan)) if (s.detail) authored.push([`steps[${s.id}].detail`, s.detail]);
   env.fragments.push(...authored.map(([, html]) => html));
   checkIdTypos(authored, env);
+  // The steps change the code, so the check stops when the plan leaves the draft state.
+  if (plan.status === "draft") checkCode(authored, env, ctx.code);
 
   for (const [, html] of authored) for (const m of html.matchAll(DATA_PATH_RE)) env.embed.add(m[1]);
   for (const s of plan.sources) if ((s.kind === "code" || s.kind === "doc") && s.path) env.embed.add(s.path);

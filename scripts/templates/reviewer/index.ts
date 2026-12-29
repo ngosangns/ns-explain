@@ -7,9 +7,11 @@ import type { GraphModel } from "../../src/types.ts";
 import { escHtml, escJson, stripTags } from "../../core/html.ts";
 import { inertTerms, wrapConcepts } from "../../core/concepts.ts";
 import type { Concept } from "../../core/concepts.ts";
-import { REF_RE, checkBareCode, refSpan } from "../../core/refs.ts";
+import { REF_RE, checkBareCode, refSpan, refsIn } from "../../core/refs.ts";
 import { validateGraph } from "../../core/graph.ts";
 import { secretDiffReason } from "../../core/secrets.ts";
+import { checkHunk, checkPlace } from "../../core/locate.ts";
+import type { CodeVersion, Target } from "../../core/target.ts";
 import type { RenderContext, Template, TemplateResult } from "../../core/template.ts";
 import { L10N } from "./l10n.ts";
 import { chipClass, chipSpan, sectionCard } from "../../core/ui.ts";
@@ -33,7 +35,7 @@ interface TestResults extends TestRun {
 }
 interface Located { path?: string; line?: number }
 interface Claim extends Located { claim?: string; holds?: string; proof?: string }
-interface Finding extends Located { title?: string; severity?: string; status?: string; scenario?: string; fix?: string }
+interface Finding extends Located { title?: string; severity?: string; status?: string; scenario?: string; evidence?: string; fix?: string }
 interface Review {
   read?: { full?: string[]; partly?: string[]; notRead?: string[] };
   claims?: Claim[]; findings?: Finding[]; beforeMerge?: string[];
@@ -46,7 +48,7 @@ interface LegacyGroup { group?: string; items?: unknown[] }
 const FT_CLASS: Record<string, string> = { added: "ft-added", modified: "ft-modified", removed: "ft-removed" };
 const FT_KINDS = new Set(["added", "modified", "removed"]);
 
-function cleanHunk(raw: unknown, where: string, warnings: string[]): FeatureHunk | null {
+function cleanHunk(raw: unknown, where: string, code: CodeVersion, warnings: string[]): FeatureHunk | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     warnings.push(`featureTree: ${where} hunk is not an object`);
     return null;
@@ -70,12 +72,14 @@ function cleanHunk(raw: unknown, where: string, warnings: string[]): FeatureHunk
     warnings.push(
       `featureTree: ${where} hunk has no plain explanation — say what this diff does in a sentence a reader understands`,
     );
-  const secret = secretDiffReason(path, diff);
+  const secret = secretDiffReason(path, diff, code);
   if (secret) warnings.push(`featureTree: ${where} diff of ${path} left out — ${secret}`);
+  else checkHunk(code, `featureTree: ${where}`, path, diff, warnings);
+  checkPlace(code, `featureTree: ${where}`, path, line, undefined, warnings);
   return { path, line, diff: secret ? "…" : diff, explain };
 }
 
-function cleanHunks(raw: unknown, where: string, warnings: string[]): FeatureHunk[] {
+function cleanHunks(raw: unknown, where: string, code: CodeVersion, warnings: string[]): FeatureHunk[] {
   if (!Array.isArray(raw) || raw.length === 0) {
     warnings.push(
       `featureTree: ${where} change has no source hunks — put the diff lines that implement it in hunks`,
@@ -83,7 +87,7 @@ function cleanHunks(raw: unknown, where: string, warnings: string[]): FeatureHun
     return [];
   }
   const hunks = raw
-    .map((hunk, i) => cleanHunk(hunk, `${where} hunks[${i}]`, warnings))
+    .map((hunk, i) => cleanHunk(hunk, `${where} hunks[${i}]`, code, warnings))
     .filter((hunk): hunk is FeatureHunk => hunk != null);
   if (!hunks.length)
     warnings.push(
@@ -92,7 +96,7 @@ function cleanHunks(raw: unknown, where: string, warnings: string[]): FeatureHun
   return hunks;
 }
 
-function cleanChange(raw: unknown, where: string, warnings: string[]): FeatureChange | null {
+function cleanChange(raw: unknown, where: string, code: CodeVersion, warnings: string[]): FeatureChange | null {
   if (!raw || typeof raw !== "object") {
     warnings.push(`featureTree: ${where} change is not an object`);
     return null;
@@ -115,10 +119,10 @@ function cleanChange(raw: unknown, where: string, warnings: string[]): FeatureCh
     warnings.push(`featureTree: ${where} change needs text`);
     return null;
   }
-  return { kind, text, old, new: neu, hunks: cleanHunks(rec.hunks, where, warnings) };
+  return { kind, text, old, new: neu, hunks: cleanHunks(rec.hunks, where, code, warnings) };
 }
 
-function normalizeNode(raw: unknown, warnings: string[], path: string): FeatureNode | null {
+function normalizeNode(raw: unknown, code: CodeVersion, warnings: string[], path: string): FeatureNode | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     warnings.push(`featureTree: ${path} is not a {label, children, changes} node`);
     return null;
@@ -130,28 +134,28 @@ function normalizeNode(raw: unknown, warnings: string[], path: string): FeatureN
     return null;
   }
   const children = (Array.isArray(rec.children) ? rec.children : [])
-    .map((child, i) => normalizeNode(child, warnings, `${path}.children[${i}]`))
+    .map((child, i) => normalizeNode(child, code, warnings, `${path}.children[${i}]`))
     .filter((child): child is FeatureNode => child != null);
   const changes = (Array.isArray(rec.changes) ? rec.changes : [])
-    .map((change, i) => cleanChange(change, `${path} "${label}"`, warnings))
+    .map((change, i) => cleanChange(change, `${path} "${label}"`, code, warnings))
     .filter((change): change is FeatureChange => change != null);
   return { label, children, changes };
 }
 
-function legacyNode(group: LegacyGroup, t: Copy, warnings: string[]): FeatureNode | null {
+function legacyNode(group: LegacyGroup, t: Copy, code: CodeVersion, warnings: string[]): FeatureNode | null {
   const kind = String(group.group ?? "").trim();
   const label = t.groups[kind] ?? kind;
   if (!label) return null;
   const children = (group.items ?? []).map((item, i): FeatureNode | null => {
     const path = `featureTree ${label}[${i}]`;
     if (typeof item === "string") {
-      const change = cleanChange({ kind, text: item }, path, warnings);
+      const change = cleanChange({ kind, text: item }, path, code, warnings);
       return { label: item, children: [], changes: change ? [change] : [] };
     }
     if (item && typeof item === "object") {
       const rec = item as FeatureChange;
       if (rec.old != null || rec.new != null) {
-        const change = cleanChange({ kind: "modified", old: rec.old, new: rec.new }, path, warnings);
+        const change = cleanChange({ kind: "modified", old: rec.old, new: rec.new }, path, code, warnings);
         const face = String(rec.new ?? rec.old ?? "").trim();
         return { label: face || label, children: [], changes: change ? [change] : [] };
       }
@@ -170,7 +174,7 @@ function isLegacyTree(raw: unknown[]): boolean {
   });
 }
 
-function normalizeTree(raw: unknown, t: Copy, warnings: string[]): { nodes: FeatureNode[]; legacy: boolean } {
+function normalizeTree(raw: unknown, t: Copy, code: CodeVersion, warnings: string[]): { nodes: FeatureNode[]; legacy: boolean } {
   if (raw == null) return { nodes: [], legacy: false };
   if (!Array.isArray(raw)) {
     warnings.push("featureTree: expected a list of nested features");
@@ -178,12 +182,12 @@ function normalizeTree(raw: unknown, t: Copy, warnings: string[]): { nodes: Feat
   }
   if (isLegacyTree(raw)) {
     const nodes = raw
-      .map((group) => legacyNode(group as LegacyGroup, t, warnings))
+      .map((group) => legacyNode(group as LegacyGroup, t, code, warnings))
       .filter((node): node is FeatureNode => node != null && node.children.length > 0);
     return { nodes, legacy: true };
   }
   const nodes = raw
-    .map((node, i) => normalizeNode(node, warnings, `featureTree[${i}]`))
+    .map((node, i) => normalizeNode(node, code, warnings, `featureTree[${i}]`))
     .filter((node): node is FeatureNode => node != null);
   return { nodes, legacy: false };
 }
@@ -214,8 +218,8 @@ function nestedKinds(node: FeatureNode): string[] {
   ]);
 }
 
-function renderTree(raw: unknown, t: Copy, concepts: Concept[], warnings: string[]): string {
-  const { nodes, legacy } = normalizeTree(raw, t, warnings);
+function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersion, warnings: string[]): string {
+  const { nodes, legacy } = normalizeTree(raw, t, code, warnings);
   if (!nodes.length) return "";
   if (legacy)
     warnings.push(
@@ -495,6 +499,8 @@ function renderReview(raw: unknown, t: ReviewCopy, concepts: Concept[], warnings
       if (!filled(f?.[field])) warnings.push(`${where}: missing ${field}`);
     if (!oneOf(t.statuses, f?.status))
       warnings.push(`${where}: status must be proven or suspected (got "${f?.status ?? ""}")`);
+    if (!filled(f?.evidence))
+      warnings.push(`${where}: missing evidence — say what you checked and what you saw, and for a suspected fault what is still not known`);
     const severity = oneOf(t.severities, f?.severity)
       ? chip(severityTone[f.severity], t.severities[f.severity])
       : "";
@@ -502,7 +508,7 @@ function renderReview(raw: unknown, t: ReviewCopy, concepts: Concept[], warnings
       ? chip(f.status === "proven" ? "fail" : "warn", t.statuses[f.status])
       : "";
     return `<article class="surface surface--secondary flex flex-col gap-1 rounded-2xl p-3 text-sm" data-nsx-field="${where}"><p>${severity}${status}<span class="tr-sub font-semibold">${text(f?.title)}</span> ${at(f ?? {}, t.findingDesc)}</p>` +
-      `${part(t.scenario, f?.scenario)}${part(t.fix, f?.fix)}</article>`;
+      `${part(t.scenario, f?.scenario)}${part(t.evidence, f?.evidence)}${part(t.fix, f?.fix)}</article>`;
   });
   parts.push(head(t.findings), findings.length ? findings.join("") : `<p>${t.noFindings}</p>`);
 
@@ -534,6 +540,8 @@ function renderReview(raw: unknown, t: ReviewCopy, concepts: Concept[], warnings
 }
 
 interface Manifest {
+  /** Changed files that the page leaves out on purpose. */
+  skipped?: { path?: string; why?: string }[];
   review?: unknown;
   title?: string;
   oneLiner?: string;
@@ -561,15 +569,6 @@ function dedent(code: string): string {
   return lines.map((l) => l.slice(min)).join("\n").trim();
 }
 
-async function readable(path: string): Promise<boolean> {
-  try {
-    await readFile(resolve(path), "utf8");
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 // Paths of hunks anywhere in the raw feature tree (new and legacy shapes).
 function hunkPaths(raw: unknown, into: Set<string>) {
   if (Array.isArray(raw)) {
@@ -583,6 +582,61 @@ function hunkPaths(raw: unknown, into: Set<string>) {
       }
     for (const v of Object.values(o)) if (v && typeof v === "object") hunkPaths(v, into);
   }
+}
+
+// Warn when a definition, a call, a finding, or a claim points at a wrong line.
+function checkPlaces(code: CodeVersion, fragments: unknown[], graph: GraphModel | undefined, review: unknown, warnings: string[]) {
+  const seen = new Set<string>();
+  const check = (where: string, path: unknown, line: unknown, label?: string) => {
+    const key = JSON.stringify([where, path, line]);
+    if (seen.has(key)) return; // The same component is often named many times.
+    seen.add(key);
+    checkPlace(code, where, path, line, label, warnings);
+  };
+  for (const frag of fragments)
+    for (const ref of refsIn(frag)) check(`ref "${ref.label}"`, ref.path, ref.line, ref.label);
+  // A package has no definition line, and an edge points at a call.
+  for (const n of graph?.nodes ?? [])
+    check(`node "${n.id}"`, n.path, n.line, n.kind === "package" ? undefined : n.label);
+  for (const e of graph?.edges ?? []) check(`edge "${e.id ?? "?"}"`, e.path, e.line);
+  if (!isObject(review)) return;
+  items((review as Review).findings).forEach((f, i) => check(`review.findings[${i}]`, f?.path, f?.line));
+  items((review as Review).claims).forEach((c, i) => check(`review.claims[${i}]`, c?.path, c?.line));
+}
+
+const plainPath = (path: string) => path.replace(/\\/g, "/").replace(/^\.\//, "");
+
+/** Warn once with the changed files that nothing on the page names. A named folder covers its files. */
+function checkCoverage(target: Target, named: Iterable<string>, warnings: string[]) {
+  const known = [...named].map((path) => plainPath(path).replace(/\/+$/, "")).filter(Boolean);
+  const covered = (path: string) => known.some((k) => k === "." || path === k || path.startsWith(`${k}/`));
+  const left = target.files.filter((f) => !covered(f.path) && !(f.from && covered(f.from))).map((f) => f.path);
+  if (!left.length) return;
+  const shown = left.slice(0, MAX_LISTED).join(", ") + (left.length > MAX_LISTED ? `, and ${left.length - MAX_LISTED} more` : "");
+  warnings.push(`target: ${left.length} of ${target.files.length} changed files are not named on the page: ${shown}`);
+}
+const MAX_LISTED = 10;
+
+function renderSkipped(raw: Manifest["skipped"], heading: string, warnings: string[]): string {
+  if (raw == null) return "";
+  if (!Array.isArray(raw)) {
+    warnings.push("skipped: expected a list of {path, why}");
+    return "";
+  }
+  const rows = raw.map((item, i) => {
+    if (!filled(item?.path)) warnings.push(`skipped[${i}]: missing path`);
+    if (!filled(item?.why)) warnings.push(`skipped[${i}]: missing why`);
+    return `<li data-nsx-field="skipped[${i}]"><code class="font-mono wrap-anywhere">${escHtml(item?.path ?? "")}</code> — ${escHtml(item?.why ?? "")}</li>`;
+  });
+  return rows.length
+    ? sectionCard("skipped", heading, `<ul class="flex list-disc flex-col gap-1 ps-5 text-sm">${rows.join("")}</ul>`, ' data-nsx-field="skipped"')
+    : "";
+}
+
+function targetNote(target: Target | null, t: Copy): string {
+  if (!target) return "";
+  const id = (commit: string) => `<code class="font-mono">${escHtml(commit.slice(0, 10))}</code>`;
+  return t.target(target.head && id(target.head), id(target.base), escHtml(target.ref ?? ""));
 }
 
 // The plan this change implements: which of its steps touch a file of the change.
@@ -660,6 +714,7 @@ function warnCase(manifest: Manifest, spec: CaseSpec, warnings: string[]) {
   if (Array.isArray(manifest.pseudocode) && manifest.pseudocode.length > 0 && !show("flows"))
     extra.push("pseudocode");
   if (typeof manifest.plan === "string" && manifest.plan.trim() && !show("plan")) extra.push("plan");
+  if (manifest.skipped != null && !show("skipped")) extra.push("skipped");
   if (manifest.testResults != null && !show("testResults")) extra.push("testResults");
   if (manifest.review != null && !show("review")) extra.push("review");
   if (Array.isArray(manifest.edits) && manifest.edits.length > 0 && !show("edits")) extra.push("edits");
@@ -690,7 +745,7 @@ function renderEdits(
 
 async function render(ctx: RenderContext): Promise<TemplateResult> {
   const manifest = ctx.manifest as Manifest;
-  const { lang, concepts, warnings } = ctx;
+  const { lang, concepts, code, warnings } = ctx;
   const t = L10N[lang];
   const resolved = resolveCase(manifest.case);
   const spec = "spec" in resolved ? resolved.spec : null;
@@ -725,20 +780,31 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     for (const f of testFiles(manifest.testResults))
       if (f?.path) paths.add(String(f.path));
     for (const f of testFiles(manifest.testResults))
-      if (f?.path && !(await readable(String(f.path))))
+      if (f?.path && code.read(String(f.path)) == null)
         warnings.push(`testResults: spec "${f.path}" cannot be read from the current directory — run render from the repo root`);
+    for (const f of testFiles(manifest.testResults)) {
+      checkPlace(code, "testResults", f?.path, f?.line, undefined, warnings);
+      for (const test of items(f?.tests)) checkPlace(code, `testResults: "${test?.name ?? "?"}"`, f?.path, test?.line, undefined, warnings);
+    }
     checkTestResults(manifest.testResults, warnings);
   }
+  checkPlaces(code, fragments, graphModel, show("review") ? manifest.review : undefined, warnings);
   // Plan-independent change paths: every file the change names, in any field.
   const changed = new Set<string>();
   if (show("featureTree")) hunkPaths(manifest.featureTree, changed);
   for (const p of paths) changed.add(p);
   if (Array.isArray(manifest.files)) for (const f of manifest.files) changed.add(String(f));
-  for (const p of [...changed]) changed.add(p.replace(/\\/g, "/").replace(/^\.\//, ""));
+  for (const p of [...changed]) changed.add(plainPath(p));
+  if (code.target && (show("featureTree") || show("review"))) {
+    const read = isObject(manifest.review) ? (manifest.review as Review).read : undefined;
+    const listed = show("review")
+      ? [...items(read?.full), ...items(read?.partly), ...items(read?.notRead)]
+      : items(manifest.skipped).map((s) => s?.path);
+    checkCoverage(code.target, [...changed, ...listed.filter(filled)], warnings);
+  }
   const planSection = !show("plan") || manifest.plan === undefined
     ? null
     : await renderPlan(manifest.plan, changed, t.plan, warnings);
-  if (planSection) paths.add(manifest.plan as string);
 
   const graph = { lang, ...(graphModel ?? { nodes: [], edges: [], flows: [] }) };
   const pseudocode = show("flows")
@@ -755,13 +821,14 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     : "";
 
   const oneLiner = wrapConcepts(manifest.oneLiner ?? "", concepts);
-  const featureTree = show("featureTree") ? renderTree(manifest.featureTree, t, concepts, warnings) : "";
+  const featureTree = show("featureTree") ? renderTree(manifest.featureTree, t, concepts, code, warnings) : "";
   const plain = show("plainTerms") ? wrapConcepts(manifest.plainTerms || "", concepts) : "";
   const creational = lensOn("creational") ? wrapConcepts(manifest.lenses?.creational || "", concepts) : "";
   const structural = lensOn("structural") ? wrapConcepts(manifest.lenses?.structural || "", concepts) : "";
   const behavioral = lensOn("behavioral") ? wrapConcepts(manifest.lenses?.behavioral || "", concepts) : "";
   const testsSection = show("testResults") ? renderTestResults(manifest.testResults, t.tests) : "";
   const editsSection = show("edits") ? renderEdits(manifest.edits, t.edits, warnings) : "";
+  const skippedSection = show("skipped") ? renderSkipped(manifest.skipped, t.skipped, warnings) : "";
   const reviewSection = show("review") ? renderReview(manifest.review, t.review, concepts, warnings) : "";
 
   const nav: { id: string; title: string }[] = [];
@@ -782,6 +849,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     ["edits", t.edits, editsSection],
     ["graph", t.diagram, show("graph") ? block("graph", t.diagram, `<div class="lens-diagram rounded-2xl"><script class="graph-model" type="application/json">${escJson(graph)}</script></div>`) : ""],
     ["flows", t.flows, flowsSection],
+    ["skipped", t.skipped, skippedSection],
     ["plan", t.plan.title, planSection ?? ""],
     ["testResults", t.tests.title, testsSection],
   ];
@@ -820,6 +888,9 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     sections,
     nav,
     embed: [...paths],
+    // The plan is a working file of this skill, not a part of the explained version.
+    embedFromDisk: planSection ? [manifest.plan as string] : [],
+    note: targetNote(code.target, t),
     ui: { plain: t.plain },
     prose: [oneLiner, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],
     labels,

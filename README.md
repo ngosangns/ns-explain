@@ -78,18 +78,21 @@ Pin terms that the agent must not translate, such as product or editor names:
   `<name>` is the manifest's `name`, or the manifest filename without its
   extension, lowercased and reduced to `a-z0-9` and `-`.
 - Every file referenced by a `data-path` in the prose fragments, a graph node or
-  edge `path`, or the `files` list is read relative to the working directory
-  and embedded in the page, so "View file" works offline from the file. Files
+  edge `path`, or the `files` list is embedded in the page. Paths are relative
+  to the working directory. With a `target`, the text comes from that commit, not
+  from the files on disk, so "View file" works offline from the file. Files
   that cannot be read are reported as `missing file` on stderr.
 - stdout is one JSON line: `{"html": "...", "filesEmbedded": N, "serve": "..."}`.
 - Problems are printed to stderr as `warning:` lines (dangling graph ids,
   missing node or edge `path`/`line`, `.ref` spans without `data-desc`, bare
   `<code>` identifiers, identifiers in features-only fields, hand-written
   `.term` spans, concepts that never appear in the prose, pinned glossary terms
-  with different letter case). The file is still written; fix the warnings and
+  with different letter case, a line number or a name that does not match the
+  code, a hunk line that is not in the change, a changed file that the page does
+  not name). The file is still written; fix the warnings and
   render again.
 - A missing `title`, `oneLiner`, or `graph` exits with code 2. The `wording`
-  case needs no `graph`.
+  case needs no `graph`. A `target` that git cannot find also exits with code 2.
 
 ### serve
 
@@ -110,6 +113,7 @@ marked `*` are required.
 | --- | --- |
 | `name` | Output file name. Defaults to the manifest filename stem. |
 | `lang` | `"vi"` (default) or `"en"`. Sets section labels and the diagram legend. |
+| `target` | `{head, base, ref?}`: the commit ids of the explained version. Without `head`, the change ends in the working tree. Without `target`, the page reads the files on disk. |
 | `title`* | Document title. |
 | `oneLiner`* | One-sentence summary. HTML fragment; may contain `.ref` spans. |
 | `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, hunks: [{path, line, diff, explain}]}`. Features only, no identifiers. |
@@ -121,6 +125,7 @@ marked `*` are required.
 | `theme` | `"system"` (default, follows the OS) `"light"`, or `"dark"`. |
 | `extraHead` | Raw HTML appended to `<head>`, for project fonts or tokens. |
 | `files` | Extra repo-relative paths to embed besides the auto-detected ones. |
+| `skipped` | `[{path, why}]`: changed files that the page does not explain. |
 | `testResults` | Optional, adds a last "Test results" section. Shape: `{command, environment?, scope: "full" \| "package" \| "related", scopeNote, passed, total, skipped?, failed: [{name, message}], earlier?: [{label, passed, total, failed, cause?}], files: [{path, line?, desc?, tests: [{kind: "added" \| "modified", name, line?, behavior}]}]}`. Use `{notRun: "reason", files}` when nothing was run. Counts must come from a run that really happened. `render` warns on `passed > total`, failures with all-pass counts, a test with no `behavior`, and an unreadable spec path. |
 
 The diagram is a single graph; types are in `scripts/src/types.ts`:
@@ -306,7 +311,7 @@ scripts/ns-explain.ts            CLI dispatch: playbook, templates, render, serv
 scripts/serve.ts                 local HTTP server used by `serve`
 scripts/rules.ts                 rules of one repository (.ns-explain/rules.md)
 scripts/playbook-shared.md       shared rules, printed first by `playbook <template>`
-scripts/core/                    shared code: html, concepts, refs, graph, charts, revision, l10n, shell
+scripts/core/                    shared code: html, concepts, refs, target, locate, graph, charts, revision, l10n, shell
 scripts/core/shell.html          fixed HTML shell filled in by `render`
 scripts/templates/reviewer/      reviewer render, case table, copy, playbook.md
 scripts/templates/planner/       planner model, source check, render, copy, playbook.md

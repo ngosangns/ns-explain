@@ -558,7 +558,8 @@ describe("reviewer case review", () => {
     claims: [{ claim: "Only the owner can export.", holds: "no", proof: "No owner check.", path: "a.ts", line: 1 }],
     findings: [{
       title: "Anyone can download", severity: "high", status: "proven", path: "src/routes.ts", line: 1,
-      scenario: "A visitor opens /download/42.", fix: "Check the owner.",
+      scenario: "A visitor opens /download/42.",
+      evidence: "Followed the route: no owner check.", fix: "Check the owner.",
     }],
     beforeMerge: ["Merge the owner check first."],
   };
@@ -571,7 +572,7 @@ describe("reviewer case review", () => {
     expect(r.exitCode).toBe(0);
     expect(r.warnings).toEqual([]);
     for (const shown of [
-      "Anyone can download", "A visitor opens /download/42.", "Check the owner.", "Only the owner can export.",
+      "Anyone can download", "A visitor opens /download/42.", "Check the owner.", "Followed the route: no owner check.", "Only the owner can export.",
       "Does not hold", "Proven", "Merge the owner check first.", "Not read", 'data-nsx-field="review.findings[0]"',
       'data-path="src/routes.ts"',
     ]) expect(r.html).toContain(shown);
@@ -586,6 +587,7 @@ describe("reviewer case review", () => {
     const warnings = r.warnings.join("\n");
     expect(warnings).toContain("review.findings[0]: missing scenario");
     expect(warnings).toContain("review.findings[0]: missing path");
+    expect(warnings).toContain("review.findings[0]: missing evidence");
     expect(warnings).toContain('status must be proven or suspected (got "maybe")');
   });
 
@@ -666,6 +668,26 @@ describe("secrets stay out of the page", () => {
     expect(r.html).not.toContain("only-a-test-value");
   });
 
+  test("should not embed the login files of common tools", () => {
+    const logins = [".netrc", "_netrc", ".pypirc", ".dockercfg"];
+    const r = render(manifest({ lang: "en", files: logins }), Object.fromEntries(logins.map((f) => [f, "only-a-test-value"])));
+    for (const f of logins) expect(r.warnings).toContain(`${f}: not embedded — it is a login file`);
+    expect(r.html).not.toContain("only-a-test-value");
+  });
+
+  test("should embed an .npmrc only when it holds no login", () => {
+    const files = ["a/.npmrc", "b/.npmrc", "c/.npmrc"];
+    const r = render(manifest({ lang: "en", files }), {
+      "a/.npmrc": "//registry.example/:_authToken=only-a-test-value",
+      "b/.npmrc": "engine-strict=true",
+      "c/.npmrc": "//registry.example/:_authToken=${NPM_TOKEN}",
+    });
+    expect(r.warnings).toEqual(["a/.npmrc: not embedded — it holds a login"]);
+    expect(r.html).toContain("engine-strict=true");
+    expect(r.html).toContain("${NPM_TOKEN}");
+    expect(r.html).not.toContain("only-a-test-value");
+  });
+
   test("should leave out a hunk diff that shows a private key", () => {
     const r = render(manifest({ lang: "en", featureTree: tree("gone.pem", `+${fakeKey}`) }));
     expect(r.exitCode).toBe(0);
@@ -740,7 +762,7 @@ describe("reviewer plan link", () => {
       step("T1.2", "Edit B", ["src/b.ts"]),
       step("T1.3", "Test C", ["src/a.ts"], { state: "doing" }),
     ] }]);
-    const r = render(change({ plan: ".ns-explain/plan.json", testResults: { ...passingRun, files: [] } }), { ".ns-explain/plan.json": plan, "src/a.ts": "x" });
+    const r = render(change({ plan: ".ns-explain/plan.json", testResults: { ...passingRun, files: [] } }), { ".ns-explain/plan.json": plan, "src/a.ts": "const A = 1" });
     expect(r.exitCode).toBe(0);
     expect(r.warnings).toEqual([]);
     const s = sectionOf(r.html);
@@ -755,7 +777,7 @@ describe("reviewer plan link", () => {
   });
 
   test("an unreadable plan path warns and renders no section", () => {
-    const r = render(change({ plan: ".ns-explain/nope.json" }), { "src/a.ts": "x" });
+    const r = render(change({ plan: ".ns-explain/nope.json" }), { "src/a.ts": "const A = 1" });
     expect(r.exitCode).toBe(0);
     expect(r.warnings).toContain("plan: cannot read .ns-explain/nope.json");
     expect(sectionOf(r.html)).toBe("");
@@ -766,14 +788,14 @@ describe("reviewer plan link", () => {
       step("T1.1", "A", ["src/a.ts"], { dependsOn: ["T1.2"] }),
       step("T1.2", "B", ["src/a.ts"], { dependsOn: ["T1.1"] }),
     ] }]);
-    const r = render(change({ plan: ".ns-explain/plan.json" }), { ".ns-explain/plan.json": plan, "src/a.ts": "x" });
+    const r = render(change({ plan: ".ns-explain/plan.json" }), { ".ns-explain/plan.json": plan, "src/a.ts": "const A = 1" });
     expect(r.exitCode).toBe(0);
     expect(r.warnings.some((w) => w.startsWith("plan: cannot be used"))).toBe(true);
     expect(sectionOf(r.html)).toBe("");
   });
 
   test("a manifest without plan renders no plan section", () => {
-    const r = render(change(), { "src/a.ts": "x" });
+    const r = render(change(), { "src/a.ts": "const A = 1" });
     expect(r.exitCode).toBe(0);
     expect(sectionOf(r.html)).toBe("");
     expect(r.html).not.toContain("Related plan");

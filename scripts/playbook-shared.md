@@ -22,7 +22,8 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    store. Read its stderr and re-render until it is clean: `warning:` lines
    cover broken graph references (duplicate ids, dangling edge/flow targets),
    `.ref` contract violations (missing `data-desc`, non-numeric `data-line`, a
-   label that looks like a path), a bare `<code>identifier</code>` that should
+   label that looks like a path), a line number or a diff line that does not
+   match the code (see "Places must match the code"), a bare `<code>identifier</code>` that should
    be a `.ref`, and the checks of the template (the reviewer warns on
    identifier leaks into features-only fields); `missing file` lines mean a
    referenced file could not be read. A missing required field, an unknown
@@ -164,6 +165,23 @@ path stays out of the sentence:
 - The renderer reads every file a `data-path` or graph `path` points at and
   embeds it — write the span, never the file body.
 
+## Places must match the code
+
+`render` compares the manifest with the code and warns. It still writes the page.
+
+- A line number must exist in the file.
+- The name in a `.ref` or on a diagram node must stand within three lines of its
+  line. The warning gives the nearest line that holds the name. In a plan, only
+  the line number is checked, because a plan can name code that does not exist yet.
+- Each `+` and `-` line of a hunk must be in the change. Copy the lines from the
+  diff. To shorten a line, write `…` in place of the part you leave out.
+- The `quote` of a `code` or `doc` source must be in the file while the plan is a
+  draft.
+
+For each warning, open the file and correct the manifest. Do not remove the line
+number only to silence the warning. If the manifest is right, keep it and tell
+the user.
+
 ## Before you embed a file
 
 `render` copies the whole body of every referenced file into the HTML page.
@@ -176,8 +194,10 @@ Do these checks before you write a path or a `diff` in the manifest:
 - Print the diff of such a file only by name, for example with
   `git diff --name-only`.
 
-`render` leaves out an environment file and a file or a diff that shows a private
-key, and it warns. It does not find a password or a token. Keep to the rules above.
+`render` leaves out an environment file, a login file (`.netrc`, `.pypirc`,
+`.dockercfg`), an `.npmrc` that holds a login, and a file or a diff that shows a
+private key, and it warns. It does not find a password or a token in other files.
+Keep to the rules above.
 
 ## Concepts the user asked about — `concepts`
 

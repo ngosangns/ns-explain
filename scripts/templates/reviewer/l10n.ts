@@ -16,9 +16,12 @@ export interface ReviewCopy {
   title: string; findings: string; noFindings: string; claims: string; beforeMerge: string;
   read: string; readKinds: Record<"full" | "partly" | "notRead", string>;
   severities: Record<string, string>; statuses: Record<string, string>; holds: Record<string, string>;
-  scenario: string; fix: string; proof: string; findingDesc: string; claimDesc: string;
+  scenario: string; evidence: string; fix: string; proof: string; findingDesc: string; claimDesc: string;
 }
 export interface Copy {
+  /** Header line. The arguments are HTML. */
+  target: (to: string | null, from: string, ref: string) => string;
+  skipped: string;
   plan: PlanCopy;
   review: ReviewCopy;
   features: string;
@@ -33,6 +36,8 @@ export interface Copy {
 
 export const L10N: Record<Lang, Copy> = {
   vi: {
+    target: (to, from, ref) => `${to ? `Giải thích code ở commit ${to}` : "Giải thích code đang sửa, chưa commit"}${ref ? ` (${ref})` : ""}, so với ${from}.`,
+    skipped: "File đã đổi nhưng không giải thích",
     plan: {
       title: "Kế hoạch liên quan", fileDesc: "Kế hoạch mà change này thực hiện.",
       touched: (n, m) => `${n} / ${m} bước của kế hoạch chạm tới change này`,
@@ -46,7 +51,7 @@ export const L10N: Record<Lang, Copy> = {
       severities: { high: "Nặng", medium: "Vừa", low: "Nhẹ" },
       statuses: { proven: "Đã chứng minh", suspected: "Nghi ngờ" },
       holds: { yes: "Đúng", no: "Sai", unproven: "Chưa chứng minh" },
-      scenario: "Tình huống", fix: "Cách sửa", proof: "Bằng chứng",
+      scenario: "Tình huống", evidence: "Đã kiểm tra", fix: "Cách sửa", proof: "Bằng chứng",
       findingDesc: "Chỗ có lỗi này.", claimDesc: "Chỗ dùng để kiểm tra lời hứa này.",
     },
     features: "Tính năng bị ảnh hưởng", plain: "Nói cho dễ hiểu",
@@ -65,6 +70,8 @@ export const L10N: Record<Lang, Copy> = {
     groups: { added: "Thêm", modified: "Sửa", removed: "Xóa" },
   },
   en: {
+    target: (to, from, ref) => `${to ? `Explains the code at commit ${to}` : "Explains uncommitted code"}${ref ? ` (${ref})` : ""}, compared with ${from}.`,
+    skipped: "Changed files not explained here",
     plan: {
       title: "Related plan", fileDesc: "The plan this change carries out.",
       touched: (n, m) => `${n} / ${m} plan steps touch this change`,
@@ -87,7 +94,7 @@ export const L10N: Record<Lang, Copy> = {
       severities: { high: "High", medium: "Medium", low: "Low" },
       statuses: { proven: "Proven", suspected: "Suspected" },
       holds: { yes: "Holds", no: "Does not hold", unproven: "Unproven" },
-      scenario: "Scenario", fix: "Fix", proof: "Proof",
+      scenario: "Scenario", evidence: "Checked", fix: "Fix", proof: "Proof",
       findingDesc: "Where this fault is.", claimDesc: "The place that checks this claim.",
     },
     features: "Features affected", plain: "In plain terms",

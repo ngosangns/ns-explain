@@ -58,7 +58,7 @@ declare module "node:child_process" {
   export function spawnSync(
     command: string,
     args: string[],
-    opts: { encoding: "utf8" },
+    opts: { encoding: "utf8"; maxBuffer?: number },
   ): SpawnSyncResult;
   export interface Child {
     kill(signal: string): void;

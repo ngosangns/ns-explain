@@ -9,7 +9,8 @@ concepts, graph DSL) apply to every field here.
 When a pasted comment has no `Field:` line, find the manifest field from the
 section: `Tóm tắt`/`Summary` is `oneLiner`, the feature section is `featureTree`,
 plain terms is `plainTerms`, the review section is `review`, the three lens sections are `lenses.*`, `Sửa câu chữ`/
-`Edits` is `edits`, `Sơ đồ`/`Diagram` is `graph`, flows are `pseudocode`, and
+`Edits` is `edits`, `Sơ đồ`/`Diagram` is `graph`, flows are `pseudocode`,
+`File đã đổi nhưng không giải thích`/`Changed files not explained here` is `skipped`, and
 `Kết quả test`/`Test results` is `testResults`. The page marks these blocks
 with `data-nsx-field`, so a comment normally carries the `Field:` line already.
 
@@ -19,6 +20,7 @@ with `data-nsx-field`, so a comment normally carries the `Field:` line already.
 {
   "name": "order-page-size",
   "lang": "vi",
+  "target": { "base": "1f0c2d3e4b", "head": "9a8b7c6d5e", "ref": "feature/page-size" },
   "title": "Phân trang đơn hàng tăng lên 50",
   "oneLiner": "Change này tăng giới hạn phân trang mỗi trang từ 10 lên 50.",
   "featureTree": [
@@ -117,6 +119,7 @@ with `data-nsx-field`, so a comment normally carries the `Field:` line already.
     }]
   },
   "graph": { "labels": {}, "nodes": [], "edges": [], "flows": [] },
+  "skipped": [{ "path": "go.sum", "why": "File khóa, công cụ tự sinh." }],
   "theme": "system",
   "extraHead": "",
   "files": []
@@ -130,13 +133,31 @@ Fields:
 - `lang` — `"vi"` (default) or `"en"`; drives section labels, the lens
   headings (Khởi tạo/Cấu trúc/Hành vi vs Creational/Structural/Behavioral),
   the concept popover label, the diagram legend, and the comment copy.
+- `target` — the version of the code that the page explains. **Write it for every
+  commit, branch, and pull request.** For uncommitted changes, write only `base`
+  with the id of the current commit. For `map`, write `head` when the user names a
+  version. `render` accepts a manifest without it and then reads the files on disk.
+  - `head` — the commit id to explain. All files on the page come from it.
+  - `base` — the commit id where the change starts. `render` uses the point where
+    the two lines of history split. Without `base`, the page explains the one
+    commit `head`.
+  - `ref` — optional. The branch or the pull request that `head` came from.
+    `render` warns when that branch has moved on.
+    Leave it out for one commit: later commits do not change that page.
+  Write commit ids, not branch names: a branch moves, and the next render would
+  explain other code. A target that git cannot find stops `render` with exit code 2.
+- `skipped` — `change` only. `[{path, why}]`: changed files that the page does not
+  explain, such as a lock file. The page shows the list. With a `target`, `render`
+  warns about each changed file that the page does not name. Explain the file, or
+  list it here with the true reason. A folder covers its files. In the case
+  `review`, use `review.read`.
 - `case` — `change` (default when omitted), `review`, `fault`, `map`, or `wording`.
   An unknown `case` makes `render` exit 2 and write no HTML. The page shows
   only the sections of that row.
 
   | case | sections |
   | --- | --- |
-  | `change` | `featureTree`, `plainTerms`, `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `plan`, `testResults` |
+  | `change` | `featureTree`, `plainTerms`, `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
   | `review` | `plainTerms`, `review`, `testResults` |
   | `fault` | `plainTerms`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
   | `map` | `plainTerms`, `lenses.structural`, `graph`, `flows` |
@@ -229,6 +250,7 @@ Use this case when the user asks for a review, not only for an explanation.
     { "title": "Anyone with a link can download an order", "severity": "high", "status": "proven",
       "path": "src/orders/routes.ts", "line": 31,
       "scenario": "A signed-out visitor opens /download/42 and gets the file.",
+      "evidence": "Followed the route to the file reader. No step reads the session.",
       "fix": "Call the same owner check as the order page." }
   ],
   "beforeMerge": ["Merge the change that adds the owner check first."]
@@ -242,7 +264,12 @@ Use this case when the user asks for a review, not only for an explanation.
   current code from the input to the wrong result. Otherwise it is `suspected`.
   `scenario` names a real input and the wrong result. An empty list is a valid
   answer.
-- `beforeMerge` — merge order, deploy order, settings, and data work.
+  `evidence` says what you ran or followed, and what you saw. For `suspected`, also
+  say what is still not known and what would settle it. Remove a finding only when
+  you have evidence against it. When you are not sure, keep it as `suspected`.
+- `beforeMerge` — merge order, deploy order, settings, and data work. Start each
+  line with its kind: a fault to fix, a check to do (with the result to expect), or
+  a choice for the owner.
 
 Do these five checks. Say in chat which ones you could not do:
 
@@ -257,6 +284,19 @@ Do these five checks. Say in chat which ones you could not do:
    double must behave like the real part in the point that the test proves.
 5. **Proof.** For each important claim, name the test that fails without the
    change. Mark a result that you only read in the description as "reported".
+
+## Who is affected
+
+For `change`, write this at the end of `lenses.behavioral`. For `review`, write it
+in `plainTerms`.
+
+- Name the callers and the users that are not in the diff but see a difference.
+  Say what they got before and what they get now.
+- Do this also when the change is intended. Example: a command loses an option, so
+  a script that still passes that option now fails.
+- If you find no caller, say where you searched. A search that finds nothing does
+  not prove that nobody uses the code.
+- If nobody outside the diff sees a difference, leave this out.
 
 ## Fit the page to the change
 

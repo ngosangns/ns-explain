@@ -169,7 +169,7 @@ describe("playbook examples render", () => {
     const dir = join(work, "minimal");
     mkdirSync(join(dir, "src"), { recursive: true });
     mkdirSync(join(dir, ".ns-explain"), { recursive: true });
-    writeFileSync(join(dir, "src", "config.ts"), "export const retries = 1;\nexport const maxRetries = 2;\n");
+    writeFileSync(join(dir, "src", "config.ts"), `${"\n".repeat(11)}export interface Config { retries: number }\n`);
     writeFileSync(join(dir, ".ns-explain", "p.json"), JSON.stringify(manifest));
     const r = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/p.json"], {
       cwd: dir,

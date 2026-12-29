@@ -81,6 +81,8 @@ export interface ShellInput {
   title: string;
   /** Concept-wrapped HTML for the header summary. */
   oneLiner: string;
+  /** HTML under the summary: which version of the code the page explains. */
+  note?: string;
   /** Every <section> after the header. */
   sections: string;
   /** Repo-relative path -> file body. */
@@ -134,11 +136,12 @@ export async function renderShell(input: ShellInput): Promise<string> {
     libs.push(await packedLibrary("cytoscape.min.js"), await packedLibrary("dagre.min.js"), await packedLibrary("cytoscape-dagre.js"));
   }
   if (Object.keys(input.store).length || input.sections.includes("language-")) libs.push(await library("highlight.min.js"));
-  const styles = await pageStyles(input.title + input.oneLiner + input.sections + JSON.stringify([input.store, input.concepts]));
+  const styles = await pageStyles(input.title + input.oneLiner + (input.note ?? "") + input.sections + JSON.stringify([input.store, input.concepts]));
   const map: Record<string, string> = {
     LANG: input.lang,
     TITLE: escHtml(input.title),
     ONELINER: input.oneLiner,
+    NOTE: input.note ? `\n          <p class="text-sm wrap-anywhere text-muted" data-nsx-field="target">${input.note}</p>` : "",
     THEME_ATTR: fixedTheme ? ` data-theme="${dark ? "dark" : "light"}"${dark ? ' class="dark"' : ""}` : "",
     THEME_SCRIPT: fixedTheme ? "" : SYSTEM_THEME_SCRIPT,
     EXTRA_HEAD: input.extraHead || "",

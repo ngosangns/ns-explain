@@ -24,6 +24,8 @@ import { repoRulesBlock } from "./rules.ts";
 import { conceptIsPresent, normalizeConcepts } from "./core/concepts.ts";
 import { checkRefs } from "./core/refs.ts";
 import { secretReason } from "./core/secrets.ts";
+import { TargetError, openVersion, workingTree } from "./core/target.ts";
+import type { CodeVersion } from "./core/target.ts";
 import { renderShell } from "./core/shell.ts";
 import { getTemplate, importIfPresent, listTemplates, templateIds } from "./core/template.ts";
 import { resolveCase } from "./templates/reviewer/cases.ts";
@@ -55,18 +57,20 @@ common manifest fields:
   concepts     [{term, explain}] — plain popovers on words the user asked about
   files        extra repo-relative paths to embed beyond auto-detected refs
 
-reviewer manifest[13]{field,required}:
+reviewer manifest[15]{field,required}:
+  target       {head, base, ref} — commit ids of the explained version. Write it for a commit, a branch, or a pull request. Without it the page reads the working tree
   case         "change" (default) | "review" | "fault" | "map" | "wording" — which sections the page shows
   title*       document title
   oneLiner*    one-sentence summary (HTML fragment, may hold .ref spans)
   graph*       lens-diagram JSON DSL (labels, nodes, edges, flows). Required for change, fault, and map. review and wording omit it.
-  review       review only: {read:{full, partly, notRead}, claims:[{claim, holds, proof, path, line}], findings:[{title, severity, status, path, line, scenario, fix}], beforeMerge:[text]} — see playbook
+  review       review only: {read:{full, partly, notRead}, claims:[{claim, holds, proof, path, line}], findings:[{title, severity, status, path, line, scenario, evidence, fix}], beforeMerge:[text]} — see playbook
   edits        wording only: [{before, after, rule}] — old words, new words, and the rule for that pair
   featureTree  nested [{label, children, changes:[{kind, text|old, new, hunks:[{path, line, diff, explain}]}]}] — see playbook
   plainTerms   HTML paragraphs (features only, no identifiers)
   lenses       {creational, structural, behavioral} — HTML fragments
   pseudocode   [{title, code}] — one per flow; code is plain text
   testResults  {command, scope: full|package|related, scopeNote, passed, total, skipped, failed:[{name, message}], earlier:[run], files:[{path, line, tests:[{kind: added|modified, name, behavior}]}]} | {notRun: "reason", files} — LAST section; only when the change added or edited tests; numbers from a run that really happened
+  skipped      change only: [{path, why}] — changed files that the page does not explain
   plan         repo-relative path to the planner manifest this change implements
   (plus the common fields above)
 
@@ -165,6 +169,18 @@ async function render(manifestPath: string, flags: string[]) {
   warnings.push(...glossary.warnings);
   checkGlossary(manifest, glossary, warnings);
 
+  // The wrong version of the code makes a wrong page, so a target that git cannot find stops the render.
+  let code: CodeVersion = workingTree;
+  if (template.id === "reviewer") {
+    try {
+      code = openVersion(manifest.target, warnings);
+    } catch (e) {
+      if (!(e instanceof TargetError)) throw e;
+      console.error(`manifest: ${e.message}`);
+      process.exit(2);
+    }
+  }
+
   const outDir = resolve(".ns-explain");
   const revision = await importIfPresent<Revision>("core/revision.ts");
   const previous = revision ? await revision.loadPrevious(outDir, name) : undefined;
@@ -175,6 +191,7 @@ async function render(manifestPath: string, flags: string[]) {
     name,
     lang,
     concepts,
+    code,
     warnings,
     options: { checkSources: flags.includes("--check-sources"), previous },
   });
@@ -184,13 +201,13 @@ async function render(manifestPath: string, flags: string[]) {
     Array.isArray(manifest.files) ? manifest.files.map(String) : [],
   );
   for (const p of result.embed) paths.add(p);
+  const fromDisk = new Set(result.embedFromDisk ?? []);
+  for (const p of fromDisk) paths.add(p);
   const store: Record<string, string> = {};
   const missing: string[] = [];
   for (const p of [...paths].sort()) {
-    let body: string;
-    try {
-      body = await readFile(resolve(p), "utf8");
-    } catch {
+    const body = (fromDisk.has(p) ? workingTree : code).read(p);
+    if (body == null) {
       missing.push(p);
       continue;
     }
@@ -204,6 +221,7 @@ async function render(manifestPath: string, flags: string[]) {
     name,
     title: String(manifest.title ?? ""),
     oneLiner: result.oneLiner,
+    note: result.note,
     sections: result.sections,
     nav: result.nav,
     store,

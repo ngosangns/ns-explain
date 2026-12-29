@@ -24,6 +24,7 @@ export const CASES: Record<CaseId, CaseSpec> = {
       "lenses.behavioral",
       "graph",
       "flows",
+      "skipped",
       "plan",
       "testResults",
     ],

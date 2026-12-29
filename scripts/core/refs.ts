@@ -9,6 +9,15 @@ export const REF_RE =
   /<span\b((?=(?:[^>"']|"[^"]*"|'[^']*')*\bclass\s*=\s*(?:"(?:[^"]*\s)?ref(?:\s[^"]*)?"|'(?:[^']*\s)?ref(?:\s[^']*)?'))(?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/span>/g;
 export const ATTR_RE = /([\w-]+)=(?:"([^"]*)"|'([^']*)')/g;
 
+/** The label and the place of every `.ref` span in a fragment. */
+export function refsIn(fragment: unknown): { label: string; path: string; line?: string }[] {
+  return [...String(fragment ?? "").matchAll(REF_RE)].map((m) => {
+    const attrs = Object.fromEntries([...m[1].matchAll(ATTR_RE)].map((a) => [a[1], a[2] ?? a[3] ?? ""]));
+    const label = m[2].replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").trim();
+    return { label, path: attrs["data-path"] ?? "", line: attrs["data-line"] };
+  });
+}
+
 export function checkRefs(fragments: unknown[], warnings: string[]) {
   for (const frag of fragments) {
     for (const m of String(frag).matchAll(REF_RE)) {

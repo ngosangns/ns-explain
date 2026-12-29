@@ -27,6 +27,14 @@ export interface EndToEndCopy {
   untraced: string;
   branches: Record<"main" | "error" | "wait" | "retry", string>;
 }
+export interface BackgroundCopy {
+  title: string;
+  product: string;
+  users: string;
+  area: string;
+  problem: string;
+  terms: string;
+}
 export interface RemoteCopy {
   title: string;
   noRemote: string;
@@ -78,6 +86,8 @@ export interface CoverageCopy {
 export interface Copy {
   /** Header line. The arguments are HTML. */
   target: (to: string | null, from: string, ref: string) => string;
+  codeHint: string;
+  background: BackgroundCopy;
   remote: RemoteCopy;
   skipped: string;
   plan: PlanCopy;
@@ -99,12 +109,21 @@ export interface Copy {
 
 export const L10N: Record<Lang, Copy> = {
   vi: {
-    target: (to, from, ref) => `${to ? `Giải thích code ở commit ${to}` : "Giải thích code đang sửa, chưa commit"}${ref ? ` (${ref})` : ""}, so với ${from}.`,
+    target: (to, from, ref) => `${to ? `Giải thích mã ở bản lưu ${to}` : "Giải thích mã đang sửa, chưa lưu"}${ref ? ` (nhánh ${ref})` : ""}, so với bản lưu ${from}.`,
+    codeHint: "Mã thật của chương trình. Lời giải thích phía trên nói đoạn này làm gì bằng lời thường.",
+    background: {
+      title: "Bối cảnh",
+      product: "Sản phẩm này là gì",
+      users: "Ai dùng nó",
+      area: "Phần thay đổi này nói về gì",
+      problem: "Trước đây có gì chưa ổn",
+      terms: "Vài từ cần biết",
+    },
     remote: {
       title: "Remote",
-      noRemote: "Chưa cấu hình remote cho kho mã này.",
-      unknownRemote: (name) => `Remote ${name} không phải GitHub hay GitLab — không có link.`,
-      unknownHost: (host, project) => `Remote ${host}/${project} không rõ là GitHub hay GitLab — không có link.`,
+      noRemote: "Bản mã này chưa nối với bản trên mạng.",
+      unknownRemote: (name) => `Bản trên mạng ${name} không rõ là GitHub hay GitLab — không có link.`,
+      unknownHost: (host, project) => `Bản trên mạng ở ${host}/${project} không rõ là GitHub hay GitLab — không có link.`,
       request: (kind, n) => (kind === "mr" ? `MR !${n}` : `PR #${n}`),
       branch: (name) => `Nhánh ${name}`,
       branchLocal: (name) => `Nhánh ${name} — chỉ có ở máy này, chưa có trên remote`,
@@ -157,7 +176,7 @@ export const L10N: Record<Lang, Copy> = {
     },
     coverage: {
       title: "File thay đổi và độ phủ",
-      summary: (main, hunks, excluded) => `${main} tệp nguồn chính được phủ (${hunks} hunk); ${excluded} tệp đã loại trừ khỏi kiểm tra phủ.`,
+      summary: (main, hunks, excluded) => `${main} tệp nguồn chính được phủ (${hunks} đoạn thay đổi); ${excluded} tệp đã loại trừ khỏi kiểm tra phủ.`,
       mainTitle: "Nguồn chính đã phủ", excludedTitle: "Đã loại trừ khỏi kiểm tra phủ",
       note: "Test và cấu hình được tính là nguồn chính; chỉ các loại được nêu ở trên mới được bỏ qua.",
       statuses: { added: "Mới", modified: "Sửa", deleted: "Xóa", renamed: "Đổi tên" },
@@ -184,6 +203,15 @@ export const L10N: Record<Lang, Copy> = {
   },
   en: {
     target: (to, from, ref) => `${to ? `Explains the code at commit ${to}` : "Explains uncommitted code"}${ref ? ` (${ref})` : ""}, compared with ${from}.`,
+    codeHint: "Real code. The explanation above says in plain words what this does.",
+    background: {
+      title: "Background",
+      product: "What the product is",
+      users: "Who uses it",
+      area: "The part this change is about",
+      problem: "What was wrong or missing",
+      terms: "A few terms to know",
+    },
     remote: {
       title: "Remote",
       noRemote: "No remote is configured for this repository.",

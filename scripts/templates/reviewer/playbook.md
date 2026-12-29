@@ -35,7 +35,7 @@ that case below.
 
 When a pasted comment has no `Field:` line, find the manifest field from the
 section: `Tóm tắt`/`Summary` is `oneLiner`, the feature section is `featureTree`,
-plain terms is `plainTerms`, `Hành vi trước và sau`/`Behaviour before and after` is
+background is `background`, plain terms is `plainTerms`, `Hành vi trước và sau`/`Behaviour before and after` is
 `behavior`, `Luồng từ đầu đến cuối`/`End-to-end flow` is
 `endToEndFlows`, `Các thành phần`/`Components` is `components`, the review
 section is `review`, the three lens sections are `lenses.*`, `Sửa câu chữ`/
@@ -55,6 +55,16 @@ carries the `Field:` line already.
   "target": { "base": "1f0c2d3e4b", "head": "9a8b7c6d5e", "ref": "feature/page-size" },
   "title": "Phân trang đơn hàng tăng lên 50",
   "oneLiner": "Người mở trang đơn hàng giờ thấy 50 đơn mỗi trang thay vì 10.",
+  "background": {
+    "product": "Trang đơn hàng là công cụ nội bộ để xem và xử lý đơn hàng của cửa hàng.",
+    "users": "Nhân viên xử lý đơn hàng dùng trang này hằng ngày.",
+    "area": "Phần thay đổi là cách trang chia danh sách đơn thành từng trang và nút tải file.",
+    "problem": "Trước đây mỗi trang chỉ hiện 10 đơn nên phải chuyển trang nhiều lần.",
+    "terms": [
+      { "term": "trang đơn hàng", "explain": "Màn hình liệt kê các đơn hàng." },
+      { "term": "CSV", "explain": "Một loại file bảng đơn giản, mở được bằng bảng tính." }
+    ]
+  },
   "featureTree": [
     {
       "label": "trang đơn hàng",
@@ -293,18 +303,18 @@ Fields:
 
   | case | sections |
   | --- | --- |
-  | `change` | `plainTerms`, `behavior`, `endToEndFlows`, `components`, `featureTree`, `coverage` (generated), `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
-  | `review` | `plainTerms`, `review`, `testResults` |
-  | `fault` | `plainTerms`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
-  | `map` | `plainTerms`, `lenses.structural`, `graph`, `flows` |
-  | `wording` | `plainTerms`, `edits` |
+  | `change` | `background`, `plainTerms`, `behavior`, `endToEndFlows`, `components`, `featureTree`, `coverage` (generated), `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
+  | `review` | `background`, `plainTerms`, `review`, `testResults` |
+  | `fault` | `background`, `plainTerms`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
+  | `map` | `background`, `plainTerms`, `lenses.structural`, `graph`, `flows` |
+  | `wording` | `background`, `plainTerms`, `edits` |
 
   `fault` warns when `lenses.behavioral` is empty. `map` warns when
   `lenses.structural` is empty. `wording` warns when `edits` is missing, and
   when `lenses.creational` is filled. A filled field that the case does not
   list is a warning. The page omits that field. Every section in this table is
-  an HTML section. The page puts `behavior`, then `endToEndFlows`, then
-  `components` between `plainTerms` and the code-reader heading; `featureTree`,
+  an HTML section. The page puts `background` first, then `plainTerms`, then
+  `behavior`, `endToEndFlows`, and `components` before the code-reader heading; `featureTree`,
   the coverage list, the lenses, `graph`, and `flows` go under the heading
   "Phần cho người đọc code" ("For readers of code"). Chat never repeats them.
 - `title`, `oneLiner` — required. `oneLiner` is item 1 of the chat reply:
@@ -343,7 +353,9 @@ Fields:
   same lines. `render` warns when a change has no hunks, and when a hunk
   has no `explain`. Path and diff are code; they are not feature prose, so
   they do not count as identifier leaks. `explain` is feature prose, so it
-  does.
+  does. The popover keeps the real path and diff, and `explain` gives what they
+  mean in plain words; any project term or abbreviation in `explain` must be
+  explained at first use or in `background.terms`.
   **Coverage is enforced for every `change` page with a `target`.** Every real
   changed hunk of a main source file must be quoted in full in one hunk with a
   plain explanation. A partial quote is uncovered. Added, deleted, and renamed
@@ -359,6 +371,22 @@ Fields:
   khác" cannot satisfy coverage. When any real hunk is uncovered, `render`
   prints `coverage: <path>:<line range> is not covered by any feature change`
   and exits with code 2 before writing HTML.
+- `background` — required for every reviewer explanation with a `target`
+  (missing exits code 2), and shown at the very top of the page before plain
+  terms. It gives a newcomer a short footing: `{product, users, area, problem,
+  terms}`. `product` says in everyday words what the product is; `users` says
+  who uses it; `area` says which part this change is about; `problem` says what
+  was wrong or missing before; `terms` is `[{term, explain}]` (at least one)
+  with each term in everyday words. Take the facts from the project README,
+  docs, and code — never guess. Never use a project term, code name, abbreviation
+  (such as `CSV`, `API`, `PR`), or component nickname before it is explained in
+  place: first use in a plain sentence needs the everyday explanation, or the
+  term must be listed in `background.terms`. `render` warns on missing fields,
+  too few terms, identifier leaks, and an unexplained uppercase abbreviation
+  (`reader: "CSV" in oneLiner is not explained ...`). The same rule applies to
+  technical layers and hunk explanations: real names stay in `.ref` spans,
+  graph nodes, and hunks, and each real name carries plain words — `.ref`
+  `data-desc`, node `desc`, `terms`, and the hunk `explain`.
 - `behavior` — `change` only. Required for the whole change, and required as
   `behavior` on every `featureTree` change and as the before/after pair of every
   touched `endToEndFlows` step. With a `target`, a missing top-level `behavior`
@@ -586,6 +614,27 @@ in `plainTerms`.
   Example: "the server answers 'try again' while the user service is down".
 - The same edit in many modules: explain it once. Then list the modules and
   name each one that differs.
+
+## Newcomer check (required for every explanation)
+
+Do not skip this check and do not replace it with "write simply". After
+`render`, start a fresh reader subagent with **only the exported HTML file** —
+no repository, no manifest, no chat history, and no other file. Ask it to
+answer in its own words:
+
+1. What is this product, and who uses it?
+2. What was wrong or missing before?
+3. What changed?
+4. What does the user see now?
+5. List every project or code word, abbreviation, or name you could not
+   understand.
+
+Pass only when the reader answers all four questions correctly from the HTML
+alone and lists no unexplained term. If it cannot, guesses, or lists a term,
+fix the manifest — `background` fields/terms, `plainTerms`, `behavior`,
+technical detail `terms`/`.ref` descriptions, or hunk `explain` — and render
+again; repeat until the fresh reader passes. The four-item chat reply stays
+unchanged; this check adds no chat item.
 
 ## Content rules
 

@@ -102,12 +102,15 @@ Pin terms that the agent must not translate, such as product or editor names:
   glossary terms with different letter case, a line number or a name that does
   not match the code, a hunk line that is not in the change, a changed file
   that the page does not name, missing feature behaviour, touched flow steps
-  without `trigger`, and behaviour evidence whose base/current quote or line
-  does not match). The file is still written; fix the warnings and render again.
+  without `trigger`, behaviour evidence whose base/current quote or line does
+  not match, missing background fields/terms, and unexplained uppercase
+  abbreviations in prose (`reader: ...`)). The file is still written; fix the
+  warnings and render again.
 - A missing `title`, `oneLiner`, or `graph` exits with code 2. The `wording`
-  case needs no `graph`. A `target` that git cannot find also exits with code 2,
-  and a missing whole-change `behavior` on a `change` page with a `target` also
-  exits with code 2.
+  case needs no `graph`. A `target` that git cannot find also exits with code 2;
+  a missing whole-change `behavior` on a `change` page with a `target`, and a
+  missing `background` on any reviewer explanation with a `target`, also exit
+  with code 2.
 
 ### serve
 
@@ -128,6 +131,7 @@ marked `*` are required.
 | `target` | `{head, base, ref?, pr?, mr?}`: the commit ids of the explained version. Without `head`, the change ends in the working tree. Without `target`, the page reads the files on disk. `ref` is the source branch; `pr`/`mr` is the request number. At the top of the page the target note links the PR/MR, branch + compare view, and base/head commits on the repository's own GitHub/GitLab remote (self-hosted included), stripping credentials; unpushed commits/local-only branches show a note instead of a dead link, uncommitted changes link the base commit, unknown hosts show text without a link. |
 | `title`* | Document title. |
 | `oneLiner`* | First chat sentence: who does what, then what the user sees. Plain, no function or file names, status codes, or unseen numbers. |
+| `background` | Required for every reviewer explanation with a `target` (missing exits code 2), shown first on the page. `{product, users, area, problem, terms}`: what the product is, who uses it, the part this change is about, what was wrong or missing before, and at least one `{term, explain}` in everyday words. Take facts from the project README, docs, and code; never guess. Never use a project/code term, abbreviation, or component nickname before explaining it in place; `render` warns on unexplained uppercase abbreviations (`reader: "CSV" ...`). Real names stay in technical layers/hunks, each with plain words in `.ref` `data-desc`, node `desc`, `terms`, or hunk `explain`. |
 | `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, behavior, hunks: [{path, line, diff, explain}]}`. Features only: no identifiers, file names, status codes, or unseen measurements. `behavior` is required on every change (triggered before/after, side-by-side in the popover; added changes default before to none, removed changes default after to none). With a `target` and `case: "change"`, every real changed hunk of a main source file must be quoted in full in one hunk with a plain `explain`; partial quotes, catch-all items such as "Other changes", and unquoted added/deleted/renamed files fail with exit code 2 and list `coverage: <path>:<range>`. Only generated files, lockfiles, vendored code, build output, snapshots, and binary files are excluded; the page lists them with reasons. Tests and configuration count as main source. |
 | `plainTerms` | HTML paragraphs in plain language, the chat retelling. Features only, with the same number rule. |
 | `behavior` | `change` only; required with a `target` (missing exits 2). Whole-change before/after behaviour: `{cases: [{trigger, kind?, beforeState?, afterState?, before?, after?, evidence?, untraced?}], untraced?}` (single case or list also accepted). The page shows each case card with its shared trigger above side-by-side **Before** / **After** columns, plus evidence. `kind` is `main`, `error`, `edge`, `wait`, or `retry`; include error and edge cases. `beforeState`/`afterState` are `present`, `none` (new/removed feature), or `unknown` (say why instead of guessing). Take `before` from base code or a real run. `evidence` items are `{stage: "before" \| "after", path?, line?, quote?, note?}`; `quote`/`line` are checked against the base version for `before` and the explained version for `after`; a `before` path needs `target`. Plain fields stay plain; evidence may keep code paths, quotes, and values. Each `featureTree` change also needs its `behavior` (shown in the feature popover), and each touched `endToEndFlows` step needs `trigger` plus its before/after pair. |
@@ -167,7 +171,7 @@ playbook. Run `node scripts/ns-explain.ts templates` to list them.
 ### Reviewer
 
 Explains a code change. The chat reply has the four plain items the skill lists.
-The top note links the explained commit(s), branch/compare view, and PR/MR on the repository's own remote when it is GitHub or GitLab (including self-hosted), from the manifest `target` fields; credentials are stripped and remote links appear only for what exists on the remote. The HTML page opens with plain terms, then the required behaviour before/after
+The top note links the explained commit(s), branch/compare view, and PR/MR on the repository's own remote when it is GitHub or GitLab (including self-hosted), from the manifest `target` fields; credentials are stripped and remote links appear only for what exists on the remote. The HTML page opens with `background` (what the product is, who uses it, the part in this change, what was wrong before, and everyday terms), then plain terms, then the required behaviour before/after
 section: each case shows its shared trigger above side-by-side **Before** /
 **After** columns, including error and edge cases, with base/current evidence
 where available (taken from the base code or a real run; a new feature says
@@ -187,9 +191,12 @@ and the pseudocode flows render under the heading "Phần cho người đọc co
 creational lens, `map` explains existing code and does not need a diff,
 `wording` shows plain terms and before-and-after edits, and `review` shows
 findings and what to do before merge. A manifest without `template` is a
-reviewer manifest.
-The optional `plan` field holds the path of a planner manifest that the change
-implements. The `change` case shows that link.
+reviewer manifest. Before serving an explanation, run the fresh-reader check
+from the playbook: a subagent given only the HTML must say what the product is,
+what was wrong or missing, what changed, and what the user sees now, with no
+unexplained term; fix the manifest until it can. The optional `plan` field holds
+the path of a planner manifest that the change implements. The `change` case
+shows that link.
 
 ### Planner
 

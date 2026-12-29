@@ -3,6 +3,30 @@
   "lang": "en",
   "title": "Orders page shows 50 rows instead of 10",
   "oneLiner": "Orders page shows 50 rows per page instead of 10.",
+  "background": {
+    "product": "Trang đơn hàng là công cụ nội bộ để xem và xử lý đơn hàng của cửa hàng.",
+    "users": "Nhân viên xử lý đơn hàng dùng trang này hằng ngày.",
+    "area": "Phần thay đổi là cách trang chia danh sách đơn thành từng trang và nút tải file CSV.",
+    "problem": "Trước đây mỗi trang chỉ hiện 10 đơn nên phải chuyển trang nhiều lần, và trang còn nút tải file CSV.",
+    "terms": [
+      {
+        "term": "trang đơn hàng",
+        "explain": "Màn hình liệt kê các đơn hàng."
+      },
+      {
+        "term": "CSV",
+        "explain": "Một loại file bảng đơn giản, mở được bằng bảng tính."
+      },
+      {
+        "term": "hunk",
+        "explain": "Một đoạn mã thay đổi."
+      },
+      {
+        "term": "commit",
+        "explain": "Một bản lưu mã tại một thời điểm."
+      }
+    ]
+  },
   "featureTree": [
     {
       "label": "orders page",

@@ -158,7 +158,7 @@ describe("playbook schema matches the renderer", () => {
       "differs from other changes in the same story",
       "Plain retelling",
       "Phần cho người đọc code",
-      "never contains the end-to-end flow, the feature tree, the three",
+      "never contains the background, end-to-end flow, feature tree",
       "### End-to-end flow in the HTML",
       "`endToEndFlows`",
       "`terms`",
@@ -175,6 +175,10 @@ describe("playbook schema matches the renderer", () => {
       "At the top of the HTML page",
       "target.pr",
       "unknown host shows the text without a link",
+      "### Background for a reader who knows nothing",
+      "Never use a project term",
+      "Newcomer check",
+      "fresh reader subagent with only the exported HTML",
     ]) expect(skill).toContain(text);
     expect(skill).not.toContain("pseudocode flows in chat");
     const reviewerMd = read("templates/reviewer/playbook.md");
@@ -196,7 +200,10 @@ describe("playbook schema matches the renderer", () => {
     expect(reviewerMd).toContain("evidence");
     expect(reviewerMd).toContain("`pr` / `mr`");
     expect(reviewerMd).toContain("Credentials are stripped");
+    expect(reviewerMd).toContain("`background`");
+    expect(reviewerMd).toContain("Newcomer check");
     expect(sharedMd).not.toContain("reuse the chat content");
+    expect(sharedMd).toContain("Newcomer check");
     expect(sharedMd).toContain("Behaviour evidence");
     expect(sharedMd).toContain("ns-explain poll");
     expect(sharedMd).toContain("components[].detail");
@@ -212,6 +219,8 @@ describe("playbook schema matches the renderer", () => {
     expect(readme).toContain("beforeState");
     expect(readme).toContain("`{head, base, ref?, pr?, mr?}`");
     expect(readme).toContain("GitHub/GitLab remote");
+    expect(readme).toContain("| `background` |");
+    expect(readme).toContain("fresh-reader check");
     expect(readme).toContain("coverage: <path>:<range>");
     for (const text of [
       "https://github.com/kunchenguid/lavish-axi",

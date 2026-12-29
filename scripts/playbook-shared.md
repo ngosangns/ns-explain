@@ -17,9 +17,11 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    reply has the four plain items the skill lists (`oneLiner`, before/after,
    difference from other changes in the same story, plain retelling). Put
    `oneLiner` and `plainTerms` from that reply into the manifest. Write the
-   before/after behaviour (`behavior`), end-to-end flow, the feature tree, the
-   three lenses, the pseudocode flows, and the graph model only for the HTML
-   export, from the same reading of the diff and its callers and callees.
+   newcomer background (`background`), before/after behaviour (`behavior`),
+   end-to-end flow, the feature tree, the three lenses, the pseudocode flows,
+   and the graph model only for the HTML export, from the same reading of the
+   diff and its callers and callees. Background facts come from the project
+   README, docs, and code, not guesses.
    Behaviour before/after sits between `plainTerms` and the end-to-end flow; the
    end-to-end flow and components then sit before the code-reader heading; the
    feature tree, lenses, pseudocode flows, and graph sit under the heading
@@ -37,8 +39,11 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    identifier, status-code, and hidden-measurement leaks into plain fields,
    missing end-to-end step details such as `plain`, `trigger`/`before` on a
    touched step, and `terms` beside technical detail, plus behaviour
-   before/after cases, base/current evidence mismatches, and missing feature
-   behaviour); `missing file` lines mean a referenced file could not be read. A missing required field, an unknown
+   before/after cases, base/current evidence mismatches, missing feature
+   behaviour, missing background fields/terms, identifier leaks in background,
+   and unexplained uppercase abbreviations (`reader:`)); `missing file` lines
+   mean a referenced file could not be read. For a reviewer explanation, run
+   the Newcomer check in the reviewer playbook before serving. A missing required field, an unknown
    `template`, an unknown reviewer `case`, or a template that is not available
    stops `render` with exit code 2 and writes no HTML.
    Render needs `bun` on PATH to build the viewer. `render` also keeps the
@@ -195,13 +200,17 @@ In the code-reader fragment fields (reviewer: `lenses.*`,
 fields), **every named component — variable, function, class, interface,
 constant, field, parameter — is a `.ref` span**, never a bare `<code>` (the
 renderer warns on `<code>identifier</code>`). The reviewer's chat reply, its
-`oneLiner`, its feature tree, its behaviour plain fields (`trigger`, `before`,
+`oneLiner`, its feature tree, its background fields (`product`, `users`,
+`area`, `problem`, `terms`), its behaviour plain fields (`trigger`, `before`,
 `after`, `untraced`), its end-to-end flow plain fields (`title`, `plain`,
 `trigger`, `before`, `after`, `untraced`), its component plain fields (`name`,
 `what`, `receives`, `handsOn`, `before`, `untraced`), and its plain terms stay
-plain: no `.ref` spans and no code component names there. Behaviour `evidence`
-is structured separately and may keep code paths, lines, quotes, and notes. The path stays out of the
-sentence:
+plain: no `.ref` spans and no code component names there. Real names stay in
+technical layers and hunk popovers, each with plain words: `.ref` `data-desc`,
+node `desc`, technical `terms`, and hunk `explain`; any abbreviation or project
+term at first use is explained in place or listed in `background.terms`.
+Behaviour `evidence` is structured separately and may keep code paths, lines,
+quotes, and notes. The path stays out of the sentence:
 
 ```html
 <span class="ref" tabindex="0"

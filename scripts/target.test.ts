@@ -47,6 +47,8 @@ function repo() {
     const body = { title: "T", oneLiner: "One.", lang: "en", graph: { nodes: [], edges: [], flows: [] }, ...manifest };
     if (body.target && (body.case == null || body.case === "change") && !("behavior" in manifest))
       body.behavior = { cases: [{ trigger: "When the page opens.", before: "The old result shows.", after: "The new result shows." }] };
+    if (body.target && !("background" in manifest))
+      body.background = { product: "The orders page is an internal tool.", users: "Staff who handle orders use it.", area: "The page size and the list of orders.", problem: "The list did not show the right number of rows.", terms: [{ term: "orders page", explain: "The screen that lists orders." }] };
     writeFileSync(join(from, ".ns-explain", "r.json"), JSON.stringify(body));
     const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: from, stdout: "pipe", stderr: "pipe" });
     const err = run.stderr.toString();

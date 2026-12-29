@@ -20,6 +20,7 @@ import { L10N } from "./l10n.ts";
 import { END_TO_END_CSS } from "./flow-css.ts";
 import { COMPONENT_CSS } from "./components-css.ts";
 import { BEHAVIOR_CSS } from "./behavior-css.ts";
+import { BACKGROUND_CSS } from "./background-css.ts";
 import { chipClass, chipSpan, sectionCard } from "../../core/ui.ts";
 import type { Color } from "../../core/ui.ts";
 import type { Copy, PlanCopy, ReviewCopy, TestCopy } from "./l10n.ts";
@@ -59,6 +60,13 @@ interface BehaviorCase {
   untraced: string[];
 }
 interface BehaviorSet { cases: BehaviorCase[]; untraced: string[] }
+interface BackgroundModel {
+  product: string;
+  users: string;
+  area: string;
+  problem: string;
+  terms: EndToEndTerm[];
+}
 interface FeatureHunk { path: string; line?: number; diff: string; explain: string }
 interface FeatureChange {
   kind?: string; text?: string; old?: string; new?: string; hunks: FeatureHunk[];
@@ -128,6 +136,94 @@ function parseNotes(raw: unknown, where: string, warnings: string[]): string[] {
     warnings.push(`${where}: expected a sentence or a list of sentences`);
   }
   return out;
+}
+
+function normalizeBackground(raw: unknown, warnings: string[]): BackgroundModel | null {
+  if (raw == null) return null;
+  if (!isObject(raw)) {
+    warnings.push("background: expected an object with product, users, area, problem, and terms");
+    return null;
+  }
+  const rec = raw as Record<string, unknown>;
+  const field = (key: "product" | "users" | "area" | "problem", hint: string): string => {
+    const value = flatText(rec[key]);
+    if (!value) warnings.push(`background: missing ${key} — ${hint}`);
+    else checkFeaturesOnly(`background.${key}`, [value], warnings);
+    return value;
+  };
+  const product = field("product", "say in everyday words what the product is");
+  const users = field("users", "say in everyday words who uses it");
+  const area = field("area", "say in everyday words which part this change is about");
+  const problem = field("problem", "say in everyday words what was wrong or missing before");
+  const terms: EndToEndTerm[] = [];
+  if (rec.terms != null && !Array.isArray(rec.terms))
+    warnings.push("background: terms must be a list of {term, explain}");
+  if (Array.isArray(rec.terms)) {
+    rec.terms.forEach((termRaw, i) => {
+      const at = `background.terms[${i}]`;
+      if (!isObject(termRaw)) {
+        warnings.push(`${at}: term is not an object`);
+        return;
+      }
+      const tr = termRaw as Record<string, unknown>;
+      const term = flatText(tr.term);
+      const explain = flatText(tr.explain);
+      if (!term) warnings.push(`${at}: missing term`);
+      if (!explain) warnings.push(`${at}: missing explain — say what the term means in everyday words`);
+      else checkFeaturesOnly(`${at}.explain`, [explain], warnings);
+      if (term && explain) terms.push({ term, explain });
+    });
+  }
+  if (!terms.length) warnings.push("background: terms needs at least one {term, explain} in everyday words");
+  return { product, users, area, problem, terms };
+}
+
+function renderBackground(bg: BackgroundModel, t: Copy, concepts: Concept[]): string {
+  const text = (value: string) => wrapConcepts(escHtml(value), concepts);
+  const fields = (
+    [
+      ["product", t.background.product, bg.product],
+      ["users", t.background.users, bg.users],
+      ["area", t.background.area, bg.area],
+      ["problem", t.background.problem, bg.problem],
+    ] as [string, string, string][]
+  ).map(([field, label, value]) =>
+    `<div class="nsx-bg-field" data-nsx-field="background.${field}"><dt>${escHtml(label)}</dt><dd>${text(value)}</dd></div>`,
+  ).join("");
+  const terms = bg.terms.map((term, i) =>
+    `<div class="nsx-bg-term" data-nsx-field="background.terms[${i}]"><dt>${escHtml(term.term)}</dt><dd>${text(term.explain)}</dd></div>`,
+  ).join("");
+  return sectionCard(
+    "background",
+    escHtml(t.background.title),
+    `<div class="nsx-bg"><dl class="nsx-bg-grid">${fields}</dl>` +
+      `<div class="nsx-bg-terms"><p class="nsx-bg-terms-head">${escHtml(t.background.terms)}</p><dl class="nsx-bg-term-list">${terms}</dl></div></div>`,
+    ' data-nsx-field="background"',
+  );
+}
+
+function checkUnexplainedTerms(
+  fields: { where: string; text: string }[],
+  definitions: EndToEndTerm[],
+  warnings: string[],
+): void {
+  const known = new Set<string>();
+  for (const def of definitions) {
+    const term = def.term.trim().toLowerCase();
+    if (term) known.add(term);
+    for (const token of def.term.match(/\b[A-Z][A-Z0-9]{1,}\b/g) ?? []) known.add(token.toLowerCase());
+  }
+  const seen = new Set<string>();
+  for (const field of fields) {
+    for (const token of field.text.match(/\b[A-Z][A-Z0-9]{1,}\b/g) ?? []) {
+      const key = token.toLowerCase();
+      if (known.has(key) || seen.has(key)) continue;
+      warnings.push(
+        `reader: "${token}" in ${field.where} is not explained — add it to background.terms or explain it in plain words at first use`,
+      );
+      seen.add(key);
+    }
+  }
 }
 
 function normalizeEvidence(raw: unknown, where: string, code: CodeVersion, warnings: string[]): BehaviorEvidence[] {
@@ -596,7 +692,7 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
     const where = hunk.where ? `<p class="ft-where text-xs text-muted">${textOf(hunk.where)}</p>` : "";
     const explain = hunk.explain ? `<p class="ft-explain text-sm wrap-break-word">${textOf(hunk.explain)}</p>` : "";
     const at = hunk.line != null ? `${hunk.path}:${hunk.line}` : hunk.path;
-    return `<li class="ft-hunk flex min-w-0 flex-col gap-1">${where}${explain}<p class="ft-path font-mono text-xs text-muted wrap-anywhere">${escHtml(at)}</p><pre tabindex="0" class="ft-diff surface surface--secondary rounded-xl p-3 font-mono text-xs leading-5">${diffHtml(hunk.diff)}</pre></li>`;
+    return `<li class="ft-hunk flex min-w-0 flex-col gap-1">${where}${explain}<p class="ft-path font-mono text-xs text-muted wrap-anywhere">${escHtml(at)}</p><pre tabindex="0" class="ft-diff surface surface--secondary rounded-xl p-3 font-mono text-xs leading-5">${diffHtml(hunk.diff)}</pre><p class="ft-codehint text-xs text-muted">${escHtml(t.codeHint)}</p></li>`;
   };
   const renderNode = (node: FeatureNode): string => {
     const hunks = relativeHunks(node);
@@ -905,6 +1001,7 @@ interface Manifest {
   featureTree?: unknown[];
   case?: string;
   plainTerms?: string;
+  background?: unknown;
   behavior?: unknown;
   endToEndFlows?: unknown;
   components?: unknown;
@@ -1099,6 +1196,7 @@ function warnCase(manifest: Manifest, spec: CaseSpec, warnings: string[]) {
     }
   }
   const extra: string[] = [];
+  if (manifest.background != null && !show("background")) extra.push("background");
   if (manifest.behavior != null && !show("behavior")) extra.push("behavior");
   if (manifest.endToEndFlows != null && !show("endToEndFlows")) extra.push("endToEndFlows");
   if (manifest.components != null && !show("components")) extra.push("components");
@@ -1671,6 +1769,13 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     );
     process.exit(2);
   }
+  if (spec && code.target && show("background") && manifest.background == null) {
+    console.error(
+      "background: missing — required for an explanation with a target; add product, users, area, problem, and plain terms for a reader who knows nothing about the project",
+    );
+    process.exit(2);
+  }
+  const background = show("background") ? normalizeBackground(manifest.background, warnings) : null;
   const behaviorSet = show("behavior")
     ? normalizeBehaviorSet(manifest.behavior, "behavior", code, warnings)
     : { cases: [], untraced: [] };
@@ -1706,6 +1811,42 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
       stepComponents.set(key, list);
     });
   });
+  if (background) {
+    const plainText = (html: string) => stripTags(html.replace(/<span\b[^>]*class=["'][^"']*\bref\b[^"']*["'][^>]*>[\s\S]*?<\/span>/g, ""));
+    const plainFields: { where: string; text: string }[] = [
+      { where: "background", text: [background.product, background.users, background.area, background.problem].join(" ") },
+      ...background.terms.map((term) => ({ where: "background.terms explain", text: term.explain })),
+      { where: "oneLiner", text: plainText(manifest.oneLiner ?? "") },
+      { where: "plainTerms", text: plainText(manifest.plainTerms ?? "") },
+      ...behaviorSet.cases.flatMap((c, i) => [
+        { where: `behavior.cases[${i}].trigger`, text: c.trigger },
+        { where: `behavior.cases[${i}].before`, text: c.before },
+        { where: `behavior.cases[${i}].after`, text: c.after },
+        ...c.untraced.map((note, k) => ({ where: `behavior.cases[${i}].untraced[${k}]`, text: note })),
+      ]),
+      ...treeTexts(manifest.featureTree).filter((text): text is string => typeof text === "string")
+        .map((text) => ({ where: "featureTree", text })),
+      ...endToEndFlows.flatMap((flow, i) => [
+        { where: `endToEndFlows[${i}].title`, text: flow.title },
+        ...flow.steps.flatMap((step, j) => [
+          { where: `endToEndFlows[${i}].steps[${j}].plain`, text: step.plain },
+          { where: `endToEndFlows[${i}].steps[${j}].trigger`, text: step.trigger },
+          { where: `endToEndFlows[${i}].steps[${j}].before`, text: step.before },
+          { where: `endToEndFlows[${i}].steps[${j}].after`, text: step.after },
+        ]),
+        ...flow.untraced.map((note, k) => ({ where: `endToEndFlows[${i}].untraced[${k}]`, text: note })),
+      ]),
+      ...components.flatMap((c, i) => [
+        { where: `components[${i}].name`, text: c.name },
+        { where: `components[${i}].what`, text: c.what },
+        { where: `components[${i}].receives`, text: c.receives },
+        { where: `components[${i}].handsOn`, text: c.handsOn },
+        { where: `components[${i}].before`, text: c.before },
+        ...c.untraced.map((note, k) => ({ where: `components[${i}].untraced[${k}]`, text: note })),
+      ]),
+    ];
+    checkUnexplainedTerms(plainFields, background.terms, warnings);
+  }
 
   // Every file a reference points at: .ref spans in the sections this case shows.
   const fragments = [
@@ -1771,6 +1912,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     : "";
 
   const oneLiner = wrapConcepts(manifest.oneLiner ?? "", concepts);
+  const backgroundSection = show("background") && background ? renderBackground(background, t, concepts) : "";
   const behaviorSection = show("behavior") ? renderBehaviorSection(behaviorSet, t, concepts) : "";
   const endToEndSection = show("endToEndFlows") && endToEndFlows.length
     ? renderEndToEnd(endToEndFlows, t, concepts, stepComponents)
@@ -1797,6 +1939,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const prose = (html: string) => `<div class="typography-prose nsx-prose">${html}</div>`;
   const lensEntry = (key: "creational" | "structural" | "behavioral", title: string, text: string): [string, string, string] =>
     [`lenses-${key}`, title, lensOn(key) ? block(`lenses.${key}`, escHtml(title), prose(text)) : ""];
+  const backgroundEntry: [string, string, string] = ["background", t.background.title, backgroundSection];
   const plainEntry: [string, string, string] =
     ["plainTerms", t.plain, show("plainTerms") ? block("plainTerms", t.plain, prose(plain)) : ""];
   const behaviorEntry: [string, string, string] = ["behavior", t.behavior.title, behaviorSection];
@@ -1824,10 +1967,10 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   ${codeEntries.map(([, , html]) => html).join("\n  ")}
 </div>`
     : "";
-  for (const [id, title, html] of [plainEntry, behaviorEntry, endToEndEntry, componentsEntry, ...codeEntries, ...tailEntries])
+  for (const [id, title, html] of [backgroundEntry, plainEntry, behaviorEntry, endToEndEntry, componentsEntry, ...codeEntries, ...tailEntries])
     if (html) nav.push({ id: `sec-${id}`, title });
   const sections = [
-    plainEntry[2], behaviorEntry[2], endToEndEntry[2], componentsEntry[2], codeGroup,
+    backgroundEntry[2], plainEntry[2], behaviorEntry[2], endToEndEntry[2], componentsEntry[2], codeGroup,
     ...tailEntries.map(([, , html]) => html),
   ]
     .filter(Boolean)
@@ -1873,10 +2016,11 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     note: targetNote(code.target, t),
     ui: { plain: t.plain },
     css: [
+      backgroundSection ? BACKGROUND_CSS : "",
       endToEndSection || componentsSection ? END_TO_END_CSS + COMPONENT_CSS : "",
       behaviorSection || featureTree || endToEndSection ? BEHAVIOR_CSS : "",
     ].filter(Boolean).join("") || undefined,
-    prose: [oneLiner, behaviorSection, endToEndSection, componentsSection, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],
+    prose: [oneLiner, backgroundSection, behaviorSection, endToEndSection, componentsSection, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],
     labels,
     refFragments: fragments,
     afterWrite: () => checkBareCode(bareFields, warnings),

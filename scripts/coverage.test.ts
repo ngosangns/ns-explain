@@ -46,14 +46,14 @@ function repo() {
     mkdirSync(join(dir, ".ns-explain"), { recursive: true });
     const out = join(dir, ".ns-explain", "r.html");
     rmSync(out, { force: true });
-    writeFileSync(
-      join(dir, ".ns-explain", "r.json"),
-      JSON.stringify({
-        title: "T", oneLiner: "One.", lang: "en",
-        graph: { nodes: [], edges: [], flows: [] },
-        ...manifest,
-      }),
-    );
+    const body = {
+      title: "T", oneLiner: "One.", lang: "en",
+      graph: { nodes: [], edges: [], flows: [] },
+      ...manifest,
+    };
+    if (body.target && (body.case == null || body.case === "change") && !("behavior" in manifest))
+      body.behavior = { cases: [{ trigger: "When the page opens.", before: "The old result shows.", after: "The new result shows." }] };
+    writeFileSync(join(dir, ".ns-explain", "r.json"), JSON.stringify(body));
     const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
     const err = run.stderr.toString();
     const warnings = err.split("\n").filter((l) => l.startsWith("warning: ")).map((l) => l.slice(9));
@@ -69,6 +69,7 @@ const featureTree = (hunks: { path: string; diff: string; explain?: string }[], 
     label: "rows",
     changes: [{
       kind: "modified", old: "ten", new: "fifty",
+      behavior: { cases: [{ trigger: "When the rows are cut.", before: "The old rule applies.", after: "The new rule applies." }] },
       hunks: hunks.map((h) => ({ ...h, explain: h.explain ?? "More rows." })),
     }],
   }],

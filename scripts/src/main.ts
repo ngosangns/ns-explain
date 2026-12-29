@@ -8,6 +8,15 @@ function boot(): void {
   mountComments();
   document.addEventListener("click", (event) => {
     const target = event.target;
+    const evidence = target instanceof Element ? target.closest<HTMLElement>("[data-nsx-open-path]") : null;
+    if (evidence) {
+      const path = evidence.dataset.nsxOpenPath ?? "";
+      const line = Number(evidence.dataset.nsxOpenLine);
+      if (path) {
+        document.dispatchEvent(new CustomEvent("ns:open-file", { detail: { path, line: Number.isFinite(line) && line > 0 ? line : undefined } }));
+      }
+      return;
+    }
     const link = target instanceof Element ? target.closest<HTMLElement>("[data-graph-node]") : null;
     const id = link?.dataset.graphNode;
     if (!link || !id) return;

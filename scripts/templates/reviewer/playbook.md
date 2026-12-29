@@ -35,7 +35,8 @@ that case below.
 
 When a pasted comment has no `Field:` line, find the manifest field from the
 section: `Tóm tắt`/`Summary` is `oneLiner`, the feature section is `featureTree`,
-plain terms is `plainTerms`, `Luồng từ đầu đến cuối`/`End-to-end flow` is
+plain terms is `plainTerms`, `Hành vi trước và sau`/`Behaviour before and after` is
+`behavior`, `Luồng từ đầu đến cuối`/`End-to-end flow` is
 `endToEndFlows`, `Các thành phần`/`Components` is `components`, the review
 section is `review`, the three lens sections are `lenses.*`, `Sửa câu chữ`/
 `Edits` is `edits`, `Sơ đồ`/`Diagram` is `graph`, flows are `pseudocode`,
@@ -67,6 +68,13 @@ carries the `Field:` line already.
                 "kind": "modified",
                 "old": "giới hạn 10",
                 "new": "giới hạn 50 mỗi trang",
+                "behavior": {
+                  "cases": [{
+                    "trigger": "Ai đó mở trang đơn hàng.",
+                    "before": "Trang hiện 10 đơn mỗi trang.",
+                    "after": "Trang hiện 50 đơn mỗi trang."
+                  }]
+                },
                 "hunks": [{
                   "path": "internal/orders/filter.go",
                   "line": 42,
@@ -85,6 +93,13 @@ carries the `Field:` line already.
               "changes": [{
                 "kind": "added",
                 "text": "lọc đơn hàng theo ngày",
+                "behavior": {
+                  "cases": [{
+                    "trigger": "Ai đó chọn ngày lọc.",
+                    "beforeState": "none",
+                    "after": "Trang chỉ giữ đơn từ ngày đã chọn."
+                  }]
+                },
                 "hunks": [{
                   "path": "internal/orders/filter.go",
                   "line": 58,
@@ -103,6 +118,13 @@ carries the `Field:` line already.
               "changes": [{
                 "kind": "removed",
                 "text": "nút xuất CSV cũ",
+                "behavior": {
+                  "cases": [{
+                    "trigger": "Ai đó tìm nút xuất file.",
+                    "before": "Trang có nút xuất CSV.",
+                    "afterState": "none"
+                  }]
+                },
                 "hunks": [{
                   "path": "internal/orders/export.go",
                   "line": 12,
@@ -117,6 +139,25 @@ carries the `Field:` line already.
     }
   ],
   "plainTerms": "<p>Ai đó mở trang đơn hàng…</p><p>Họ thấy…</p>",
+  "behavior": {
+    "cases": [
+      {
+        "trigger": "Ai đó mở trang đơn hàng.",
+        "before": "Trang hiện 10 đơn mỗi trang.",
+        "after": "Trang hiện 50 đơn mỗi trang.",
+        "evidence": [
+          { "stage": "before", "note": "Mã gốc đặt giới hạn 10 đơn mỗi trang." },
+          { "stage": "after", "path": "internal/orders/filter.go", "line": 42, "quote": "const pageSize = 50" }
+        ]
+      },
+      {
+        "trigger": "Đơn hàng cuối còn ít hơn một trang.",
+        "kind": "edge",
+        "before": "Trang cuối hiện tối đa 10 đơn.",
+        "after": "Trang cuối hiện tối đa 50 đơn."
+      }
+    ]
+  },
   "endToEndFlows": [
     {
       "title": "Xem một trang đơn hàng",
@@ -137,6 +178,7 @@ carries the `Field:` line already.
             { "term": "bộ đệm", "explain": "Khoảng chờ ngắn giữa hai lần thử." }
           ],
           "change": "modified",
+          "trigger": "Khi máy chủ bận, trang chờ rồi thử lại.",
           "before": "Trước đây trang báo lỗi ngay khi máy chủ bận.",
           "branch": "retry"
         },
@@ -241,7 +283,7 @@ Fields:
 
   | case | sections |
   | --- | --- |
-  | `change` | `plainTerms`, `endToEndFlows`, `components`, `featureTree`, `coverage` (generated), `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
+  | `change` | `plainTerms`, `behavior`, `endToEndFlows`, `components`, `featureTree`, `coverage` (generated), `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
   | `review` | `plainTerms`, `review`, `testResults` |
   | `fault` | `plainTerms`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
   | `map` | `plainTerms`, `lenses.structural`, `graph`, `flows` |
@@ -251,10 +293,10 @@ Fields:
   `lenses.structural` is empty. `wording` warns when `edits` is missing, and
   when `lenses.creational` is filled. A filled field that the case does not
   list is a warning. The page omits that field. Every section in this table is
-  an HTML section. The page puts `endToEndFlows` and then `components` between
-  `plainTerms` and the code-reader heading; `featureTree`, the coverage list,
-  the lenses, `graph`, and `flows` go under the heading "Phần cho người đọc
-  code" ("For readers of code"). Chat never repeats them.
+  an HTML section. The page puts `behavior`, then `endToEndFlows`, then
+  `components` between `plainTerms` and the code-reader heading; `featureTree`,
+  the coverage list, the lenses, `graph`, and `flows` go under the heading
+  "Phần cho người đọc code" ("For readers of code"). Chat never repeats them.
 - `title`, `oneLiner` — required. `oneLiner` is item 1 of the chat reply:
   who does what, then what the user sees. Keep it plain: no function or file
   names, no status codes, no unseen numbers. `graph` — required for `change`,
@@ -266,8 +308,12 @@ Fields:
   is the smallest thing a person can point at. The visible change becomes
   `changes` on that node, not an extra child. Each node is
   `{label, children, changes}`. `changes` entries are
-  `{kind:"added", text, hunks}`, `{kind:"modified", old, new, hunks}`, or
-  `{kind:"removed", text, hunks}`. Features only — what the user sees and does.
+  `{kind:"added", text, behavior, hunks}`, `{kind:"modified", old, new,
+  behavior, hunks}`, or `{kind:"removed", text, behavior, hunks}`. Features
+  only — what the user sees and does. Every change needs `behavior` with the
+  triggered behaviour before and after (or `beforeState`/`afterState` none for
+  a new/removed feature); the page shows that pair side by side inside the
+  feature popover, and `render` warns when a change has no behaviour.
   **No identifiers or hidden values of any kind**: a config flag becomes its
   user-visible effect (`theo cờ cấu hình dịch vụ preview: tắt thì chụp ngay trên máy`),
   never `previewService`; a file is "ảnh preview", never `preview-utils.ts`;
@@ -303,6 +349,32 @@ Fields:
   khác" cannot satisfy coverage. When any real hunk is uncovered, `render`
   prints `coverage: <path>:<line range> is not covered by any feature change`
   and exits with code 2 before writing HTML.
+- `behavior` — `change` only. Required for the whole change, and required as
+  `behavior` on every `featureTree` change and as the before/after pair of every
+  touched `endToEndFlows` step. With a `target`, a missing top-level `behavior`
+  stops `render` with exit code 2. The HTML shows one side-by-side card per case:
+  the same `trigger` above two columns, `before` on the left and `after` on the
+  right, plus evidence where you have it. Shape:
+  `{cases:[{trigger, kind?, beforeState?, afterState?, before?, after?,
+  evidence?, untraced?}], untraced?}` (a single case object or list of cases is
+  also accepted). `trigger` is the shared condition in plain words. `kind` is
+  `main` (default), `error`, `edge`, `wait`, or `retry`; include error and edge
+  cases where they apply. `beforeState` and `afterState` are `present`
+  (default when the text is present), `none` (new feature: there was no
+  behaviour before; removed feature: it is gone now), or `unknown` (the old
+  behaviour could not be established from the base code — say why). `before`
+  and `after` are plain sentences under the same rule as the chat reply; when
+  a state is `none` or `unknown` the page writes the localized default if the
+  sentence is left out. Take `before` from the base code or a real run, never
+  from guessing. `evidence` is a list of
+  `{stage:"before"|"after", path?, line?, quote?, note?}`: `path`/`line` open
+  the embedded file, `quote` is checked against the base version for `before`
+  and the explained version for `after`, and a `before` path needs `target`
+  (otherwise `render` warns; use a note without path when there is no base
+  file). Evidence may keep code names and values; the plain fields stay plain.
+  `render` warns on missing triggers/text, invalid states, and evidence quotes
+  or lines that do not match the source. The section sits after `plainTerms`
+  and before `endToEndFlows`.
 - `plainTerms`, `lenses.*` — **HTML fragments**. `plainTerms` is item 4 of the
   chat reply: two or three short sentences that retell the story in everyday
   words. It stays features-only like the feature tree — no `.ref` spans, no
@@ -311,7 +383,8 @@ Fields:
   spans), status codes, retry counts, buffer times, and internal measurements
   belong to `endToEndFlows` technical detail, `components` technical detail,
   the lenses, and the graph. `render` warns on identifier, status-code, and
-  hidden-measurement leaks in both fields and in component plain fields.
+  hidden-measurement leaks in both fields and in behavior/component plain
+  fields.
 - `endToEndFlows` — `change` only. HTML only; never paste it into chat. The
   section sits between `plainTerms` and the code-reader heading. Write one
   entry per flow the change touches. Walk the whole journey from the user's
@@ -324,13 +397,15 @@ Fields:
   - `title` — plain name of the journey.
   - `steps` — ordered list; include the important branches (error, waiting,
     retry), not only the happy path. Each step is
-    `{plain, detail?, terms?, change?, before?, branch?}`:
+    `{plain, detail?, terms?, change?, trigger?, beforeState?, before?,
+    after?, afterState?, evidence?, branch?, untraced?}`:
     - `plain` — required. One plain sentence first: who does what, then what
-      happens next. It follows the plain-text rule: no function or file names,
-      no status codes, and no measurement the user cannot see. Write a number
-      only when it appears on the screen, or when the user waits and the screen
-      shows a message with that wait. `render` warns on leaks here and in
-      `title`, `before`, and `untraced`.
+      happens next; for a touched step it is also the `after` behaviour sentence
+      in the side-by-side pair. It follows the plain-text rule: no function or
+      file names, no status codes, and no measurement the user cannot see. Write
+      a number only when it appears on the screen, or when the user waits and
+      the screen shows a message with that wait. `render` warns on leaks here
+      and in `trigger`, `before`, `after`, and `untraced`.
     - `detail` — optional HTML fragment with the technical detail right for
       this step: which part of the program runs, the function or data it passes
       to the next part, and what can go wrong. Every named component is a
@@ -343,10 +418,17 @@ Fields:
       detail box. `render` warns when `detail` has no terms, or a term lacks
       `term` or `explain`.
     - `change` — `same` (default), `added`, `modified`, or `removed`. A step
-      that is not `same` gets a "Thay đổi" / "Changed" marker and a coloured
-      card. `before` — plain sentence of what was different before; required
-      when `change` is not `same` (`render` warns when missing). The plain rule
-      applies to `before`.
+      that is not `same` gets a "Thay đổi" / "Changed" marker, a coloured card,
+      and a side-by-side before/after pair. `trigger` is the plain condition
+      that leads to the step in both versions; required on a touched step
+      (`render` warns when missing). `before` is the plain sentence of what
+      happened before under that trigger; `beforeState`/`afterState` are
+      `present`, `none`, or `unknown`; for `added` steps the before state
+      defaults to `none` (there was no behaviour before), for `removed` steps
+      the after state defaults to `none` (it is gone now), and `unknown` says
+      the old behaviour could not be established. `after` defaults to `plain`
+      when the after state is present. `evidence` follows the same
+      `{stage, path?, line?, quote?, note?}` shape as whole-change behaviour.
     - `branch` — `main` (default), `error`, `wait`, or `retry`. Error, waiting,
       and retry branches get a visible tag; use them for the important paths,
       not only the happy path.
@@ -511,6 +593,12 @@ in `plainTerms`.
   times, and internal measurements live only in the end-to-end flow technical
   detail and terms, the component technical detail and terms, the lenses, and
   the graph.
+- Every change explanation carries before/after behaviour: whole-change
+  `behavior`, each feature change's `behavior`, and a before/after pair for
+  each touched flow step. The before side comes from the base code or a real
+  run; a new feature says there was no behaviour before and an unknown old
+  behaviour says so instead of guessing. Evidence quotes and lines are checked
+  against the base/current source.
 - A change's `hunks` carry the path, the diff, and a plain `explain` of what
   that diff does. Path and diff are the code shown in the popover under the
   code-reader heading. `explain` is feature prose, so it names no files, no

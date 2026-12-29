@@ -11,7 +11,7 @@ import type { Concept } from "../../core/concepts.ts";
 import { REF_RE, checkBareCode, refSpan, refsIn } from "../../core/refs.ts";
 import { validateGraph } from "../../core/graph.ts";
 import { secretDiffReason } from "../../core/secrets.ts";
-import { checkHunk, checkPlace } from "../../core/locate.ts";
+import { checkHunk, checkPlace, holdsQuote, placeProblem } from "../../core/locate.ts";
 import { checkFeatureCoverage } from "../../core/coverage.ts";
 import type { CoverageResult } from "../../core/coverage.ts";
 import type { CodeVersion, Target } from "../../core/target.ts";
@@ -19,6 +19,7 @@ import type { RenderContext, Template, TemplateResult } from "../../core/templat
 import { L10N } from "./l10n.ts";
 import { END_TO_END_CSS } from "./flow-css.ts";
 import { COMPONENT_CSS } from "./components-css.ts";
+import { BEHAVIOR_CSS } from "./behavior-css.ts";
 import { chipClass, chipSpan, sectionCard } from "../../core/ui.ts";
 import type { Color } from "../../core/ui.ts";
 import type { Copy, PlanCopy, ReviewCopy, TestCopy } from "./l10n.ts";
@@ -45,8 +46,24 @@ interface Review {
   read?: { full?: string[]; partly?: string[]; notRead?: string[] };
   claims?: Claim[]; findings?: Finding[]; beforeMerge?: string[];
 }
+type BehaviorState = "present" | "none" | "unknown";
+interface BehaviorEvidence { stage: "before" | "after"; path?: string; line?: number; quote?: string; note?: string }
+interface BehaviorCase {
+  trigger: string;
+  kind: string;
+  beforeState: BehaviorState;
+  afterState: BehaviorState;
+  before: string;
+  after: string;
+  evidence: BehaviorEvidence[];
+  untraced: string[];
+}
+interface BehaviorSet { cases: BehaviorCase[]; untraced: string[] }
 interface FeatureHunk { path: string; line?: number; diff: string; explain: string }
-interface FeatureChange { kind?: string; text?: string; old?: string; new?: string; hunks: FeatureHunk[] }
+interface FeatureChange {
+  kind?: string; text?: string; old?: string; new?: string; hunks: FeatureHunk[];
+  behavior: BehaviorSet; field: string;
+}
 interface FeatureNode { label: string; children: FeatureNode[]; changes: FeatureChange[] }
 interface LegacyGroup { group?: string; items?: unknown[] }
 interface EndToEndTerm { term: string; explain: string }
@@ -55,7 +72,13 @@ interface EndToEndStep {
   detail?: string;
   terms: EndToEndTerm[];
   change: "same" | "added" | "modified" | "removed";
+  trigger: string;
+  beforeState: BehaviorState;
+  afterState: BehaviorState;
   before: string;
+  after: string;
+  evidence: BehaviorEvidence[];
+  behaviorUntraced: string[];
   branch: string;
 }
 interface EndToEndFlow { title: string; steps: EndToEndStep[]; untraced: string[] }
@@ -80,6 +103,256 @@ interface ComponentModel {
 const FT_CLASS: Record<string, string> = { added: "ft-added", modified: "ft-modified", removed: "ft-removed" };
 const FT_KINDS = new Set(["added", "modified", "removed"]);
 const END_CHANGES = new Set(["same", "added", "modified", "removed"]);
+const BEHAVIOR_STATES = new Set<BehaviorState>(["present", "none", "unknown"]);
+const BEHAVIOR_KINDS = new Set(["main", "error", "edge", "wait", "retry"]);
+
+const flatText = (value: unknown) => String(value ?? "").replace(/\s+/g, " ").trim();
+
+function parseNotes(raw: unknown, where: string, warnings: string[]): string[] {
+  const out: string[] = [];
+  if (typeof raw === "string") {
+    const note = flatText(raw);
+    if (note) {
+      out.push(note);
+      checkFeaturesOnly(where, [note], warnings);
+    }
+  } else if (Array.isArray(raw)) {
+    raw.forEach((item, i) => {
+      const note = flatText(item);
+      if (note) {
+        out.push(note);
+        checkFeaturesOnly(`${where}[${i}]`, [note], warnings);
+      } else warnings.push(`${where}[${i}]: empty note — say what was not established`);
+    });
+  } else if (raw != null) {
+    warnings.push(`${where}: expected a sentence or a list of sentences`);
+  }
+  return out;
+}
+
+function normalizeEvidence(raw: unknown, where: string, code: CodeVersion, warnings: string[]): BehaviorEvidence[] {
+  if (raw == null) return [];
+  const list = Array.isArray(raw) ? raw : [raw];
+  if (raw != null && !Array.isArray(raw) && !isObject(raw))
+    warnings.push(`${where}: evidence must be a list of {stage, path?, line?, quote?, note?}`);
+  const out: BehaviorEvidence[] = [];
+  list.forEach((item, i) => {
+    const at = `${where}[${i}]`;
+    if (!isObject(item)) {
+      warnings.push(`${at}: evidence item is not an object`);
+      return;
+    }
+    const rec = item as Record<string, unknown>;
+    const stageRaw = flatText(rec.stage).toLowerCase();
+    if (stageRaw !== "before" && stageRaw !== "after") {
+      warnings.push(`${at}: stage must be before or after`);
+      return;
+    }
+    const stage = stageRaw as "before" | "after";
+    const path = flatText(rec.path);
+    let line: number | undefined;
+    if (rec.line != null && rec.line !== "") {
+      const n = Number(rec.line);
+      if (!Number.isInteger(n) || n < 1) warnings.push(`${at}: line "${rec.line}" is not a line number`);
+      else line = n;
+    }
+    const quote = String(rec.quote ?? "").replace(/\r\n/g, "\n").trim();
+    const note = flatText(rec.note);
+    if (path) {
+      if (stage === "before") {
+        if (!code.target) {
+          warnings.push(`${at}: before evidence for ${path} needs a target so the base version can be read — set target or use a note without path`);
+        } else {
+          const source = code.readBefore(path);
+          if (source == null) {
+            warnings.push(`${at}: before evidence path "${path}" is not in the base version`);
+          } else {
+            if (quote && !holdsQuote(source, quote))
+              warnings.push(`${at}: before quote is not in the base version of ${path}`);
+            if (line != null) {
+              const problem = placeProblem(source, path, line);
+              if (problem) warnings.push(`${at}: ${problem} in the base version`);
+            }
+          }
+        }
+      } else {
+        const source = code.read(path);
+        if (source == null) {
+          warnings.push(`${at}: after evidence path "${path}" cannot be read from the explained version`);
+        } else {
+          if (quote && !holdsQuote(source, quote))
+            warnings.push(`${at}: after quote is not in ${path}`);
+          if (line != null) {
+            const problem = placeProblem(source, path, line);
+            if (problem) warnings.push(`${at}: ${problem}`);
+          }
+        }
+      }
+    }
+    out.push({
+      stage,
+      ...(path ? { path } : {}),
+      ...(line != null ? { line } : {}),
+      ...(quote ? { quote } : {}),
+      ...(note ? { note } : {}),
+    });
+  });
+  return out;
+}
+
+function normalizeBehaviorSet(
+  raw: unknown,
+  where: string,
+  code: CodeVersion,
+  warnings: string[],
+  defaults: { beforeState?: BehaviorState; afterState?: BehaviorState } = {},
+): BehaviorSet {
+  const empty: BehaviorSet = { cases: [], untraced: [] };
+  if (raw == null) return empty;
+  let caseRaws: unknown[];
+  let topUntraced: unknown;
+  if (Array.isArray(raw)) caseRaws = raw;
+  else if (isObject(raw)) {
+    const rec = raw as Record<string, unknown>;
+    if (Array.isArray(rec.cases)) {
+      caseRaws = rec.cases;
+      topUntraced = rec.untraced;
+    } else if (["trigger", "before", "after", "beforeState", "afterState", "evidence"].some((key) => rec[key] != null)) {
+      caseRaws = [rec];
+    } else {
+      warnings.push(`${where}: expected cases, a case object, or a list of cases`);
+      return empty;
+    }
+  } else {
+    warnings.push(`${where}: expected a behavior object or a list of cases`);
+    return empty;
+  }
+  if (!caseRaws.length) warnings.push(`${where}: needs at least one behaviour case`);
+  const cases: BehaviorCase[] = [];
+  caseRaws.forEach((caseRaw, k) => {
+    const at = `${where}.cases[${k}]`;
+    if (!isObject(caseRaw)) {
+      warnings.push(`${at}: behaviour case is not an object`);
+      return;
+    }
+    const rec = caseRaw as Record<string, unknown>;
+    const trigger = flatText(rec.trigger);
+    if (!trigger) warnings.push(`${at}: missing trigger — say the same condition that leads to the behaviour before and after`);
+    else checkFeaturesOnly(`${at}.trigger`, [trigger], warnings);
+    let kind = flatText(rec.kind).toLowerCase() || "main";
+    if (!BEHAVIOR_KINDS.has(kind)) {
+      warnings.push(`${at}: kind must be main, error, edge, wait, or retry (got "${String(rec.kind)}")`);
+      kind = "main";
+    }
+    const before = flatText(rec.before);
+    const after = flatText(rec.after);
+    const parseState = (value: unknown, key: string, hasText: boolean, fallback: BehaviorState): BehaviorState => {
+      if (value == null || String(value).trim() === "") return hasText ? "present" : fallback;
+      const state = String(value).trim().toLowerCase();
+      if (BEHAVIOR_STATES.has(state as BehaviorState)) return state as BehaviorState;
+      warnings.push(`${at}: ${key} must be present, none, or unknown`);
+      return hasText ? "present" : fallback;
+    };
+    const beforeState = parseState(rec.beforeState, "beforeState", before !== "", defaults.beforeState ?? "present");
+    const afterState = parseState(rec.afterState, "afterState", after !== "", defaults.afterState ?? "present");
+    if (beforeState === "present" && !before)
+      warnings.push(`${at}: missing before — say what happened before under this trigger, or set beforeState none/unknown`);
+    else if (before) checkFeaturesOnly(`${at}.before`, [before], warnings);
+    if (afterState === "present" && !after)
+      warnings.push(`${at}: missing after — say what happens now under this trigger`);
+    else if (after) checkFeaturesOnly(`${at}.after`, [after], warnings);
+    const evidence = normalizeEvidence(rec.evidence, `${at}.evidence`, code, warnings);
+    const untraced = parseNotes(rec.untraced, `${at}.untraced`, warnings);
+    cases.push({ trigger, kind, beforeState, afterState, before, after, evidence, untraced });
+  });
+  const untraced = parseNotes(topUntraced, `${where}.untraced`, warnings);
+  return { cases, untraced };
+}
+
+function evidencePathsIn(raw: unknown, out = new Set<string>()): Set<string> {
+  if (Array.isArray(raw)) {
+    for (const item of raw) evidencePathsIn(item, out);
+    return out;
+  }
+  if (!isObject(raw)) return out;
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === "evidence") {
+      const list = Array.isArray(value) ? value : [value];
+      for (const item of list) {
+        if (!isObject(item)) continue;
+        const path = (item as Record<string, unknown>).path;
+        if (typeof path === "string" && path.trim()) out.add(path.trim());
+      }
+    } else {
+      evidencePathsIn(value, out);
+    }
+  }
+  return out;
+}
+
+function renderEvidenceItem(ev: BehaviorEvidence): string {
+  const parts: string[] = [];
+  if (ev.path) {
+    const label = ev.line != null ? `${ev.path}:${ev.line}` : ev.path;
+    parts.push(
+      `<button type="button" class="nsx-ba-file button button--ghost button--sm" data-nsx-open-path="${escAttr(ev.path)}" data-nsx-open-line="${ev.line ?? ""}">${escHtml(label)}</button>`,
+    );
+  }
+  if (ev.quote) parts.push(`<code class="nsx-ba-quote">${escHtml(ev.quote)}</code>`);
+  if (ev.note) parts.push(`<span class="nsx-ba-note">${escHtml(ev.note)}</span>`);
+  return `<li class="nsx-ba-ev">${parts.join("")}</li>`;
+}
+
+function renderBehaviorCases(
+  cases: BehaviorCase[],
+  untraced: string[],
+  t: Copy,
+  concepts: Concept[],
+  fieldPrefix = "",
+  mini = false,
+): string {
+  if (!cases.length && !untraced.length) return "";
+  const text = (value: string) => wrapConcepts(escHtml(value), concepts);
+  const side = (which: "before" | "after", state: BehaviorState, body: string, evidence: BehaviorEvidence[]) => {
+    const fallback = state === "none"
+      ? (which === "before" ? t.behavior.noBefore : t.behavior.noAfter)
+      : state === "unknown"
+        ? (which === "before" ? t.behavior.unknownBefore : t.behavior.unknownAfter)
+        : "";
+    const content = body || fallback;
+    const fallbackClass = body ? "" : " nsx-ba-text--fallback";
+    const stageEvidence = evidence.filter((e) => e.stage === which);
+    const evHtml = stageEvidence.length
+      ? `<p class="nsx-ba-evidence-head">${escHtml(t.behavior.evidence)}</p><ul class="nsx-ba-evidence">${stageEvidence.map(renderEvidenceItem).join("")}</ul>`
+      : "";
+    return (
+      `<div class="nsx-ba-side nsx-ba-side--${which}${state === "none" || state === "unknown" ? ` nsx-ba-side--${state}` : ""}">` +
+      `<div class="nsx-ba-side-h">${escHtml(which === "before" ? t.behavior.before : t.behavior.after)}</div>` +
+      `<p class="nsx-ba-text${fallbackClass}">${content ? text(content) : "—"}</p>${evHtml}</div>`
+    );
+  };
+  const cards = cases.map((c, i) => {
+    const kindLabel = c.kind && c.kind !== "main" ? (t.behavior.kinds as Record<string, string>)[c.kind] ?? c.kind : "";
+    const trigger = c.trigger
+      ? `<span class="nsx-ba-trigger-k">${escHtml(t.behavior.trigger)}:</span> <span class="nsx-ba-trigger">${text(c.trigger)}</span>`
+      : "";
+    const tag = kindLabel ? `<span class="chip chip--sm chip--default">${escHtml(kindLabel)}</span>` : "";
+    const untracedHtml = c.untraced.length
+      ? `<p class="nsx-ba-untraced"><span class="nsx-ba-untraced-k">${escHtml(t.behavior.untraced)}:</span> ${c.untraced.map(text).join("; ")}</p>`
+      : "";
+    const field = fieldPrefix ? ` data-nsx-field="${escAttr(`${fieldPrefix}.cases[${i}]`)}"` : "";
+    return (
+      `<article class="nsx-ba-case"${field}>` +
+      `<div class="nsx-ba-head">${trigger}${tag}</div>` +
+      `<div class="nsx-ba-sides">${side("before", c.beforeState, c.before, c.evidence)}${side("after", c.afterState, c.after, c.evidence)}</div>` +
+      `${untracedHtml}</article>`
+    );
+  }).join("");
+  const topUntraced = untraced.length
+    ? `<p class="nsx-ba-untraced"><span class="nsx-ba-untraced-k">${escHtml(t.behavior.untraced)}:</span> ${untraced.map(text).join("; ")}</p>`
+    : "";
+  return `<div class="nsx-ba-list${mini ? " nsx-ba--mini" : ""}">${cards}${topUntraced}</div>`;
+}
 
 function cleanHunk(raw: unknown, where: string, code: CodeVersion, warnings: string[]): FeatureHunk | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -129,12 +402,20 @@ function cleanHunks(raw: unknown, where: string, code: CodeVersion, warnings: st
   return hunks;
 }
 
-function cleanChange(raw: unknown, where: string, code: CodeVersion, warnings: string[]): FeatureChange | null {
+function cleanChange(
+  raw: unknown,
+  where: string,
+  field: string,
+  code: CodeVersion,
+  warnings: string[],
+): FeatureChange | null {
   if (!raw || typeof raw !== "object") {
     warnings.push(`featureTree: ${where} change is not an object`);
     return null;
   }
-  const rec = raw as { kind?: unknown; text?: unknown; old?: unknown; new?: unknown; hunks?: unknown };
+  const rec = raw as {
+    kind?: unknown; text?: unknown; old?: unknown; new?: unknown; hunks?: unknown; behavior?: unknown;
+  };
   const text = rec.text != null ? String(rec.text) : undefined;
   const old = rec.old != null ? String(rec.old) : undefined;
   const neu = rec.new != null ? String(rec.new) : undefined;
@@ -152,7 +433,20 @@ function cleanChange(raw: unknown, where: string, code: CodeVersion, warnings: s
     warnings.push(`featureTree: ${where} change needs text`);
     return null;
   }
-  return { kind, text, old, new: neu, hunks: cleanHunks(rec.hunks, where, code, warnings) };
+  if (rec.behavior == null)
+    warnings.push(
+      `featureTree: ${where} change has no behaviour before/after — add behavior with trigger, before, after, and evidence where you have it`,
+    );
+  const behavior = normalizeBehaviorSet(rec.behavior, `${where} behavior`, code, warnings, {
+    beforeState: kind === "added" ? "none" : "present",
+    afterState: kind === "removed" ? "none" : "present",
+  });
+  return {
+    kind, text, old, new: neu,
+    hunks: cleanHunks(rec.hunks, where, code, warnings),
+    behavior,
+    field,
+  };
 }
 
 function normalizeNode(raw: unknown, code: CodeVersion, warnings: string[], path: string): FeatureNode | null {
@@ -170,7 +464,7 @@ function normalizeNode(raw: unknown, code: CodeVersion, warnings: string[], path
     .map((child, i) => normalizeNode(child, code, warnings, `${path}.children[${i}]`))
     .filter((child): child is FeatureNode => child != null);
   const changes = (Array.isArray(rec.changes) ? rec.changes : [])
-    .map((change, i) => cleanChange(change, `${path} "${label}"`, code, warnings))
+    .map((change, i) => cleanChange(change, `${path} "${label}"`, `${path}.changes[${i}]`, code, warnings))
     .filter((change): change is FeatureChange => change != null);
   return { label, children, changes };
 }
@@ -182,13 +476,13 @@ function legacyNode(group: LegacyGroup, t: Copy, code: CodeVersion, warnings: st
   const children = (group.items ?? []).map((item, i): FeatureNode | null => {
     const path = `featureTree ${label}[${i}]`;
     if (typeof item === "string") {
-      const change = cleanChange({ kind, text: item }, path, code, warnings);
+      const change = cleanChange({ kind, text: item }, path, `featureTree.${label}[${i}]`, code, warnings);
       return { label: item, children: [], changes: change ? [change] : [] };
     }
     if (item && typeof item === "object") {
       const rec = item as FeatureChange;
       if (rec.old != null || rec.new != null) {
-        const change = cleanChange({ kind: "modified", old: rec.old, new: rec.new }, path, code, warnings);
+        const change = cleanChange({ kind: "modified", old: rec.old, new: rec.new }, path, `featureTree.${label}[${i}]`, code, warnings);
         const face = String(rec.new ?? rec.old ?? "").trim();
         return { label: face || label, children: [], changes: change ? [change] : [] };
       }
@@ -319,9 +613,21 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
     if (!hunks.length)
       return `<li class="ft-item"><div class="ft-row"><span class="${["ft-label", tone].filter(Boolean).join(" ")}"><span>${inertTerms(face)}</span></span></div>${kids}</li>`;
     const n = ++seq;
+    const behaviorHtml = node.changes
+      .map((change) => renderBehaviorCases(
+        change.behavior.cases,
+        change.behavior.untraced,
+        t,
+        concepts,
+        `${change.field}.behavior`,
+        true,
+      ))
+      .filter(Boolean)
+      .join("");
+    const behaviorBlock = behaviorHtml ? `<div class="ft-behavior">${behaviorHtml}</div>` : "";
     return `<li class="ft-item"><div class="ft-row">` +
       `<button type="button" class="${["ft-trigger button button--ghost button--sm", tone].filter(Boolean).join(" ")}" id="ftb-${n}" popovertarget="ftc-${n}" aria-expanded="false" aria-controls="ftc-${n}"><span>${inertTerms(face)}</span></button>` +
-      `<div id="ftc-${n}" class="ft-changes popover p-4" popover aria-labelledby="ftb-${n}"><ul class="flex flex-col gap-4">${hunks.map(hunkHtml).join("")}</ul></div>` +
+      `<div id="ftc-${n}" class="ft-changes popover p-4" popover aria-labelledby="ftb-${n}">${behaviorBlock}<ul class="flex flex-col gap-4">${hunks.map(hunkHtml).join("")}</ul></div>` +
       `</div>${kids}</li>`;
   };
   return `<div class="ftree-scroll"><ul class="ftree">${nodes.map(renderNode).join("")}</ul></div>`;
@@ -599,6 +905,7 @@ interface Manifest {
   featureTree?: unknown[];
   case?: string;
   plainTerms?: string;
+  behavior?: unknown;
   endToEndFlows?: unknown;
   components?: unknown;
   lenses?: { creational?: string; structural?: string; behavioral?: string };
@@ -758,6 +1065,7 @@ function warnCase(manifest: Manifest, spec: CaseSpec, warnings: string[]) {
     }
   }
   const extra: string[] = [];
+  if (manifest.behavior != null && !show("behavior")) extra.push("behavior");
   if (manifest.endToEndFlows != null && !show("endToEndFlows")) extra.push("endToEndFlows");
   if (manifest.components != null && !show("components")) extra.push("components");
   if (Array.isArray(manifest.featureTree) && manifest.featureTree.length > 0 && !show("featureTree"))
@@ -798,7 +1106,17 @@ function renderEdits(
   return sectionCard("edits", heading, items.join("\n"), ' data-nsx-field="edits"');
 }
 
-function normalizeEndToEnd(raw: unknown, warnings: string[]): EndToEndFlow[] {
+function renderBehaviorSection(set: BehaviorSet, t: Copy, concepts: Concept[]): string {
+  if (!set.cases.length && !set.untraced.length) return "";
+  return sectionCard(
+    "behavior",
+    escHtml(t.behavior.title),
+    renderBehaviorCases(set.cases, set.untraced, t, concepts, "behavior"),
+    ' data-nsx-field="behavior"',
+  );
+}
+
+function normalizeEndToEnd(raw: unknown, code: CodeVersion, warnings: string[]): EndToEndFlow[] {
   if (raw == null) return [];
   if (!Array.isArray(raw)) {
     warnings.push("endToEndFlows: expected a list of flows");
@@ -864,10 +1182,30 @@ function normalizeEndToEnd(raw: unknown, warnings: string[]): EndToEndFlow[] {
         warnings.push(`${at}: change must be same, added, modified, or removed (got "${String(sr.change)}")`);
         change = "same";
       }
-      const before = String(sr.before ?? "").replace(/\s+/g, " ").trim();
-      if (change !== "same" && !before)
+      const trigger = flatText(sr.trigger);
+      if (change !== "same" && !trigger)
+        warnings.push(`${at}: touched step needs trigger — say the same condition that leads to the step before and after`);
+      if (trigger) checkFeaturesOnly(`${at}.trigger`, [trigger], warnings);
+      const before = flatText(sr.before);
+      const afterRaw = flatText(sr.after);
+      const parseStepState = (value: unknown, key: string, hasText: boolean, fallback: BehaviorState): BehaviorState => {
+        if (value == null || String(value).trim() === "") return hasText ? "present" : fallback;
+        const state = String(value).trim().toLowerCase();
+        if (BEHAVIOR_STATES.has(state as BehaviorState)) return state as BehaviorState;
+        warnings.push(`${at}: ${key} must be present, none, or unknown`);
+        return hasText ? "present" : fallback;
+      };
+      const beforeState = parseStepState(sr.beforeState, "beforeState", before !== "", change === "added" ? "none" : "present");
+      const afterState = parseStepState(sr.afterState, "afterState", afterRaw !== "", change === "removed" ? "none" : "present");
+      if (change !== "same" && beforeState === "present" && !before)
         warnings.push(`${at}: touched step needs before — say what was different before`);
       if (before) checkFeaturesOnly(`${at}.before`, [before], warnings);
+      const after = afterRaw || (afterState === "present" ? plain : "");
+      if (change !== "same" && afterState === "present" && !after)
+        warnings.push(`${at}: missing after — say what happens now under this trigger`);
+      if (afterRaw) checkFeaturesOnly(`${at}.after`, [afterRaw], warnings);
+      const evidence = normalizeEvidence(sr.evidence, `${at}.evidence`, code, warnings);
+      const behaviorUntraced = parseNotes(sr.untraced, `${at}.untraced`, warnings);
       let branch = "main";
       if (sr.branch != null) {
         if (typeof sr.branch !== "string") warnings.push(`${at}: branch must be a word`);
@@ -878,7 +1216,13 @@ function normalizeEndToEnd(raw: unknown, warnings: string[]): EndToEndFlow[] {
         detail: detail || undefined,
         terms,
         change: change as EndToEndStep["change"],
+        trigger,
+        beforeState,
+        afterState,
         before,
+        after,
+        evidence,
+        behaviorUntraced,
         branch,
       });
     });
@@ -928,8 +1272,24 @@ function renderEndToEnd(
         tags.push(`<span class="nsx-j-tag${branchTone}">${escHtml(branchLabel)}</span>`);
       }
       const meta = tags.length ? `<div class="nsx-j-meta">${tags.join("")}</div>` : "";
-      const before = step.before
-        ? `<p class="nsx-j-before"><span class="nsx-j-before-k">${escHtml(t.endToEnd.before)}</span> ${text(step.before)}</p>`
+      const behavior = changed
+        ? renderBehaviorCases(
+          [{
+            trigger: step.trigger,
+            kind: "",
+            beforeState: step.beforeState,
+            afterState: step.afterState,
+            before: step.before,
+            after: step.after,
+            evidence: step.evidence,
+            untraced: step.behaviorUntraced,
+          }],
+          [],
+          t,
+          concepts,
+          "",
+          true,
+        )
         : "";
       const detailParts: string[] = [];
       if (step.detail)
@@ -954,7 +1314,7 @@ function renderEndToEnd(
       return (
         `<li class="nsx-j-step${changed ? ` nsx-j-step--${step.change}` : ""}" id="nsx-flow-${fi}-step-${si}" data-change="${escHtml(step.change)}" data-branch="${escHtml(step.branch)}" data-nsx-field="endToEndFlows[${fi}].steps[${si}]">` +
         `<span class="nsx-j-num" aria-hidden="true">${si + 1}</span>` +
-        `<div class="nsx-j-body">${meta}<p class="nsx-j-plain">${text(step.plain)}</p>${before}${detail}${componentLinks}</div>` +
+        `<div class="nsx-j-body">${meta}<p class="nsx-j-plain">${text(step.plain)}</p>${behavior}${detail}${componentLinks}</div>` +
         `</li>`
       );
     }).join("");
@@ -1271,6 +1631,15 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     for (const error of coverage.errors) console.error(error);
     process.exit(2);
   }
+  if (spec?.id === "change" && code.target && show("behavior") && manifest.behavior == null) {
+    console.error(
+      "behavior: missing — required for a change with a target; add triggered before/after behaviour cases with evidence from the base and current code",
+    );
+    process.exit(2);
+  }
+  const behaviorSet = show("behavior")
+    ? normalizeBehaviorSet(manifest.behavior, "behavior", code, warnings)
+    : { cases: [], untraced: [] };
   if (coverage) {
     for (const [i, item] of items(manifest.skipped).entries()) {
       const skippedPath = filled(item?.path) ? plainPath(item.path) : "";
@@ -1280,7 +1649,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     }
   }
 
-  const endToEndFlows = show("endToEndFlows") ? normalizeEndToEnd(manifest.endToEndFlows, warnings) : [];
+  const endToEndFlows = show("endToEndFlows") ? normalizeEndToEnd(manifest.endToEndFlows, code, warnings) : [];
   const endToEndDetails: { field: string; html: string }[] = [];
   endToEndFlows.forEach((flow, i) =>
     flow.steps.forEach((step, j) => {
@@ -1321,6 +1690,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   }
   for (const n of graphModel?.nodes || []) if (n.path) paths.add(n.path);
   for (const e of graphModel?.edges || []) if (e.path) paths.add(e.path);
+  for (const p of evidencePathsIn(manifest)) paths.add(p);
   if (show("review")) for (const p of reviewPaths(manifest.review)) paths.add(p);
   if (show("testResults")) {
     for (const f of testFiles(manifest.testResults))
@@ -1367,6 +1737,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     : "";
 
   const oneLiner = wrapConcepts(manifest.oneLiner ?? "", concepts);
+  const behaviorSection = show("behavior") ? renderBehaviorSection(behaviorSet, t, concepts) : "";
   const endToEndSection = show("endToEndFlows") && endToEndFlows.length
     ? renderEndToEnd(endToEndFlows, t, concepts, stepComponents)
     : "";
@@ -1394,6 +1765,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     [`lenses-${key}`, title, lensOn(key) ? block(`lenses.${key}`, escHtml(title), prose(text)) : ""];
   const plainEntry: [string, string, string] =
     ["plainTerms", t.plain, show("plainTerms") ? block("plainTerms", t.plain, prose(plain)) : ""];
+  const behaviorEntry: [string, string, string] = ["behavior", t.behavior.title, behaviorSection];
   const endToEndEntry: [string, string, string] = ["endToEndFlows", t.endToEnd.title, endToEndSection];
   const componentsEntry: [string, string, string] = ["components", t.components.title, componentsSection];
   const codeEntries: [string, string, string][] = ([
@@ -1418,10 +1790,10 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   ${codeEntries.map(([, , html]) => html).join("\n  ")}
 </div>`
     : "";
-  for (const [id, title, html] of [plainEntry, endToEndEntry, componentsEntry, ...codeEntries, ...tailEntries])
+  for (const [id, title, html] of [plainEntry, behaviorEntry, endToEndEntry, componentsEntry, ...codeEntries, ...tailEntries])
     if (html) nav.push({ id: `sec-${id}`, title });
   const sections = [
-    plainEntry[2], endToEndEntry[2], componentsEntry[2], codeGroup,
+    plainEntry[2], behaviorEntry[2], endToEndEntry[2], componentsEntry[2], codeGroup,
     ...tailEntries.map(([, , html]) => html),
   ]
     .filter(Boolean)
@@ -1466,8 +1838,11 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     embedFromDisk: planSection ? [manifest.plan as string] : [],
     note: targetNote(code.target, t),
     ui: { plain: t.plain },
-    css: endToEndSection || componentsSection ? END_TO_END_CSS + COMPONENT_CSS : undefined,
-    prose: [oneLiner, endToEndSection, componentsSection, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],
+    css: [
+      endToEndSection || componentsSection ? END_TO_END_CSS + COMPONENT_CSS : "",
+      behaviorSection || featureTree || endToEndSection ? BEHAVIOR_CSS : "",
+    ].filter(Boolean).join("") || undefined,
+    prose: [oneLiner, behaviorSection, endToEndSection, componentsSection, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],
     labels,
     refFragments: fragments,
     afterWrite: () => checkBareCode(bareFields, warnings),

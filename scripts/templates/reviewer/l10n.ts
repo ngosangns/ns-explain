@@ -27,6 +27,19 @@ export interface EndToEndCopy {
   untraced: string;
   branches: Record<"main" | "error" | "wait" | "retry", string>;
 }
+export interface BehaviorCopy {
+  title: string;
+  trigger: string;
+  before: string;
+  after: string;
+  noBefore: string;
+  noAfter: string;
+  unknownBefore: string;
+  unknownAfter: string;
+  evidence: string;
+  untraced: string;
+  kinds: Record<"main" | "error" | "edge" | "wait" | "retry", string>;
+}
 export interface ComponentsCopy {
   title: string;
   what: string;
@@ -56,6 +69,7 @@ export interface Copy {
   review: ReviewCopy;
   features: string;
   plain: string;
+  behavior: BehaviorCopy;
   endToEnd: EndToEndCopy;
   components: ComponentsCopy;
   coverage: CoverageCopy;
@@ -89,6 +103,16 @@ export const L10N: Record<Lang, Copy> = {
       findingDesc: "Chỗ có lỗi này.", claimDesc: "Chỗ dùng để kiểm tra lời hứa này.",
     },
     features: "Tính năng bị ảnh hưởng", plain: "Nói cho dễ hiểu",
+    behavior: {
+      title: "Hành vi trước và sau",
+      trigger: "Khi", before: "Trước", after: "Sau",
+      noBefore: "Trước đây không có hành vi này — đây là tính năng mới.",
+      noAfter: "Hành vi này không còn nữa.",
+      unknownBefore: "Không xác định được hành vi trước từ mã gốc.",
+      unknownAfter: "Không xác định được hành vi sau.",
+      evidence: "Bằng chứng", untraced: "Chưa xác định được",
+      kinds: { main: "Luồng chính", error: "Lỗi", edge: "Trường hợp biên", wait: "Đang chờ", retry: "Thử lại" },
+    },
     endToEnd: {
       title: "Luồng từ đầu đến cuối",
       changed: "Thay đổi", before: "Trước:", detail: "Chi tiết kỹ thuật",
@@ -158,6 +182,16 @@ export const L10N: Record<Lang, Copy> = {
       findingDesc: "Where this fault is.", claimDesc: "The place that checks this claim.",
     },
     features: "Features affected", plain: "In plain terms",
+    behavior: {
+      title: "Behaviour before and after",
+      trigger: "When", before: "Before", after: "After",
+      noBefore: "There was no behaviour before — this is new.",
+      noAfter: "This behaviour is gone now.",
+      unknownBefore: "The behaviour before could not be established from the base code.",
+      unknownAfter: "The behaviour after could not be established.",
+      evidence: "Evidence", untraced: "Not established",
+      kinds: { main: "Main path", error: "Error", edge: "Edge case", wait: "Waiting", retry: "Retry" },
+    },
     endToEnd: {
       title: "End-to-end flow",
       changed: "Changed", before: "Before:", detail: "Technical detail",

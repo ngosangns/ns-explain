@@ -44,7 +44,10 @@ function repo() {
   const render = (manifest: Record<string, unknown>, cwd = ".") => {
     const from = join(dir, cwd);
     mkdirSync(join(from, ".ns-explain"), { recursive: true });
-    writeFileSync(join(from, ".ns-explain", "r.json"), JSON.stringify({ title: "T", oneLiner: "One.", lang: "en", graph: { nodes: [], edges: [], flows: [] }, ...manifest }));
+    const body = { title: "T", oneLiner: "One.", lang: "en", graph: { nodes: [], edges: [], flows: [] }, ...manifest };
+    if (body.target && (body.case == null || body.case === "change") && !("behavior" in manifest))
+      body.behavior = { cases: [{ trigger: "When the page opens.", before: "The old result shows.", after: "The new result shows." }] };
+    writeFileSync(join(from, ".ns-explain", "r.json"), JSON.stringify(body));
     const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: from, stdout: "pipe", stderr: "pipe" });
     const err = run.stderr.toString();
     const warnings = err.split("\n").filter((l) => l.startsWith("warning: ")).map((l) => l.slice(9));
@@ -59,7 +62,7 @@ const ref = (path: string, line: number, label: string) =>
   `<span class="ref" tabindex="0" data-path="${path}" data-line="${line}" data-desc="d">${label}</span>`;
 const hunk = (path: string, diff: string, line?: number) => [{
   label: "orders page",
-  children: [{ label: "rows", changes: [{ kind: "modified", old: "ten", new: "fifty", hunks: [{ path, line, diff, explain: "More rows." }] }] }],
+  children: [{ label: "rows", changes: [{ kind: "modified", old: "ten", new: "fifty", behavior: { cases: [{ trigger: "When the rows are shown.", before: "The old count applies.", after: "The new count applies." }] }, hunks: [{ path, line, diff, explain: "More rows." }] }] }],
 }];
 const treeWith = (hunks: { path: string; diff: string; explain?: string }[]) => [{
   label: "orders page",
@@ -67,6 +70,7 @@ const treeWith = (hunks: { path: string; diff: string; explain?: string }[]) => 
     label: "rows",
     changes: [{
       kind: "modified", old: "ten", new: "fifty",
+      behavior: { cases: [{ trigger: "When the rows are shown.", before: "The old count applies.", after: "The new count applies." }] },
       hunks: hunks.map((h) => ({ ...h, explain: h.explain ?? "More rows." })),
     }],
   }],

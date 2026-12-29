@@ -17,13 +17,14 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    reply has the four plain items the skill lists (`oneLiner`, before/after,
    difference from other changes in the same story, plain retelling). Put
    `oneLiner` and `plainTerms` from that reply into the manifest. Write the
-   end-to-end flow, the feature tree, the three lenses, the pseudocode flows,
-   and the graph model only for the HTML export, from the same reading of the
-   diff and its callers and callees. The end-to-end flow sits between
-   `plainTerms` and the code-reader heading; the feature tree, lenses,
-   pseudocode flows, and graph sit under the heading "Phần cho người đọc code"
-   ("For readers of code"). Never put them in chat. Do not re-derive them from
-   the diff.
+   before/after behaviour (`behavior`), end-to-end flow, the feature tree, the
+   three lenses, the pseudocode flows, and the graph model only for the HTML
+   export, from the same reading of the diff and its callers and callees.
+   Behaviour before/after sits between `plainTerms` and the end-to-end flow; the
+   end-to-end flow and components then sit before the code-reader heading; the
+   feature tree, lenses, pseudocode flows, and graph sit under the heading
+   "Phần cho người đọc code" ("For readers of code"). Never put them in chat.
+   Do not re-derive them from the diff.
 2. `node <this skill's dir>/scripts/ns-explain.ts render .ns-explain/<name>.json`
    — builds the TypeScript viewer, writes one `.ns-explain/<name>.html` with
    that bundle inlined, and embeds every referenced file's body into the file
@@ -34,9 +35,10 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    match the code (see "Places must match the code"), a bare `<code>identifier</code>` that should
    be a `.ref`, and the checks of the template (the reviewer warns on
    identifier, status-code, and hidden-measurement leaks into plain fields,
-   missing end-to-end step details such as `plain`, `before` on a touched step,
-   and `terms` beside technical detail); `missing file` lines mean a
-   referenced file could not be read. A missing required field, an unknown
+   missing end-to-end step details such as `plain`, `trigger`/`before` on a
+   touched step, and `terms` beside technical detail, plus behaviour
+   before/after cases, base/current evidence mismatches, and missing feature
+   behaviour); `missing file` lines mean a referenced file could not be read. A missing required field, an unknown
    `template`, an unknown reviewer `case`, or a template that is not available
    stops `render` with exit code 2 and writes no HTML.
    Render needs `bun` on PATH to build the viewer. `render` also keeps the
@@ -193,10 +195,12 @@ In the code-reader fragment fields (reviewer: `lenses.*`,
 fields), **every named component — variable, function, class, interface,
 constant, field, parameter — is a `.ref` span**, never a bare `<code>` (the
 renderer warns on `<code>identifier</code>`). The reviewer's chat reply, its
-`oneLiner`, its feature tree, its end-to-end flow plain fields (`title`,
-`plain`, `before`, `untraced`), its component plain fields (`name`, `what`,
-`receives`, `handsOn`, `before`, `untraced`), and its plain terms stay plain:
-no `.ref` spans and no code component names there. The path stays out of the
+`oneLiner`, its feature tree, its behaviour plain fields (`trigger`, `before`,
+`after`, `untraced`), its end-to-end flow plain fields (`title`, `plain`,
+`trigger`, `before`, `after`, `untraced`), its component plain fields (`name`,
+`what`, `receives`, `handsOn`, `before`, `untraced`), and its plain terms stay
+plain: no `.ref` spans and no code component names there. Behaviour `evidence`
+is structured separately and may keep code paths, lines, quotes, and notes. The path stays out of the
 sentence:
 
 ```html
@@ -237,6 +241,16 @@ page for warnings.
   the line number is checked, because a plan can name code that does not exist yet.
 - Each `+` and `-` line of a hunk must be in the change. Copy the lines from the
   diff. To shorten a line, write `…` in place of the part you leave out.
+- **Behaviour evidence.** For `behavior` cases on the whole change, a feature
+  change, or a flow step, each evidence item has `stage: "before" | "after"`.
+  With a `path`, a `before` item is checked against the base version (a missing
+  `target` warns) and an `after` item against the explained version; `line` and
+  `quote` must match that version. A new feature says `beforeState: "none"`; a
+  removed feature says `afterState: "none"`; if the old behaviour cannot be
+  established, say `beforeState: "unknown"` and say why instead of guessing.
+  Whole-change `behavior` is required with a `target` (missing exits 2), every
+  feature change needs `behavior` (warns), and every touched flow step needs
+  `trigger` plus its before/after pair.
 - **Coverage of a real change.** For a `change` page with a `target`, every real
   changed hunk of a main source file must be quoted in full in one feature-tree
   hunk with a plain `explain`. A partial quote is uncovered. Added, deleted, and

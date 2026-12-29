@@ -99,10 +99,13 @@ Pin terms that the agent must not translate, such as product or editor names:
   hand-written `.term` spans, concepts that never appear in the prose, pinned
   glossary terms with different letter case, a line number or a name that does
   not match the code, a hunk line that is not in the change, a changed file
-  that the page does not name). The file is still written; fix the warnings
-  and render again.
+  that the page does not name, missing feature behaviour, touched flow steps
+  without `trigger`, and behaviour evidence whose base/current quote or line
+  does not match). The file is still written; fix the warnings and render again.
 - A missing `title`, `oneLiner`, or `graph` exits with code 2. The `wording`
-  case needs no `graph`. A `target` that git cannot find also exits with code 2.
+  case needs no `graph`. A `target` that git cannot find also exits with code 2,
+  and a missing whole-change `behavior` on a `change` page with a `target` also
+  exits with code 2.
 
 ### serve
 
@@ -123,10 +126,11 @@ marked `*` are required.
 | `target` | `{head, base, ref?}`: the commit ids of the explained version. Without `head`, the change ends in the working tree. Without `target`, the page reads the files on disk. |
 | `title`* | Document title. |
 | `oneLiner`* | First chat sentence: who does what, then what the user sees. Plain, no function or file names, status codes, or unseen numbers. |
-| `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, hunks: [{path, line, diff, explain}]}`. Features only: no identifiers, file names, status codes, or unseen measurements. With a `target` and `case: "change"`, every real changed hunk of a main source file must be quoted in full in one hunk with a plain `explain`; partial quotes, catch-all items such as "Other changes", and unquoted added/deleted/renamed files fail with exit code 2 and list `coverage: <path>:<range>`. Only generated files, lockfiles, vendored code, build output, snapshots, and binary files are excluded; the page lists them with reasons. Tests and configuration count as main source. |
+| `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, behavior, hunks: [{path, line, diff, explain}]}`. Features only: no identifiers, file names, status codes, or unseen measurements. `behavior` is required on every change (triggered before/after, side-by-side in the popover; added changes default before to none, removed changes default after to none). With a `target` and `case: "change"`, every real changed hunk of a main source file must be quoted in full in one hunk with a plain `explain`; partial quotes, catch-all items such as "Other changes", and unquoted added/deleted/renamed files fail with exit code 2 and list `coverage: <path>:<range>`. Only generated files, lockfiles, vendored code, build output, snapshots, and binary files are excluded; the page lists them with reasons. Tests and configuration count as main source. |
 | `plainTerms` | HTML paragraphs in plain language, the chat retelling. Features only, with the same number rule. |
+| `behavior` | `change` only; required with a `target` (missing exits 2). Whole-change before/after behaviour: `{cases: [{trigger, kind?, beforeState?, afterState?, before?, after?, evidence?, untraced?}], untraced?}` (single case or list also accepted). The page shows each case card with its shared trigger above side-by-side **Before** / **After** columns, plus evidence. `kind` is `main`, `error`, `edge`, `wait`, or `retry`; include error and edge cases. `beforeState`/`afterState` are `present`, `none` (new/removed feature), or `unknown` (say why instead of guessing). Take `before` from base code or a real run. `evidence` items are `{stage: "before" \| "after", path?, line?, quote?, note?}`; `quote`/`line` are checked against the base version for `before` and the explained version for `after`; a `before` path needs `target`. Plain fields stay plain; evidence may keep code paths, quotes, and values. Each `featureTree` change also needs its `behavior` (shown in the feature popover), and each touched `endToEndFlows` step needs `trigger` plus its before/after pair. |
 | `components` | `change` only. `[{id, name, what, receives, handsOn, talksTo, external?, change?, before?, flowSteps?, graphNodes?, detail, terms, untraced?}]`: one card per system part, including unchanged and external (`external: true`) parts. Plain `name`, `what`, `receives`, `handsOn`, `before`, and `untraced` stay free of code names, status codes, and unseen numbers; `detail` is HTML with `.ref` spans and `terms` explains each technical term in place. `flowSteps` lists zero-based `{flow, step}` links to the end-to-end flow and `graphNodes` lists diagram node ids; the page links both ways and highlights the node on click. `change` marks touched components and `before` says what was different. |
-| `endToEndFlows` | `change` only. `[{title, steps, untraced?}]`: one entry per flow, from the user's first action to what they finally see. Each step is `{plain, detail?, terms?, change?, before?, branch?}`. Plain sentences come first; `detail` is HTML with `.ref` spans, and `terms` explains each technical term in place. `change` marks touched steps (`same`, `added`, `modified`, `removed`) and `before` says what was different before; `branch` marks `main`, `error`, `wait`, or `retry`. Plain fields stay free of code names, status codes, and unseen numbers; technical detail is expandable in the page. `untraced` records what was not traced. |
+| `endToEndFlows` | `change` only. `[{title, steps, untraced?}]`: one entry per flow, from the user's first action to what they finally see. Each step is `{plain, detail?, terms?, change?, trigger?, beforeState?, before?, after?, afterState?, evidence?, branch?, untraced?}`. Plain sentences come first; `detail` is HTML with `.ref` spans, and `terms` explains each technical term in place. `change` marks touched steps (`same`, `added`, `modified`, `removed`); a touched step needs `trigger` and gets a side-by-side before/after pair (`plain` is the after sentence, `before` the before sentence; added defaults before to none, removed defaults after to none; `beforeState`/`afterState` are `present`/`none`/`unknown`; `evidence` uses the same stage objects as `behavior`). `branch` marks `main`, `error`, `wait`, or `retry`. Plain fields stay free of code names, status codes, and unseen numbers; technical detail is expandable in the page. `untraced` records what was not traced. |
 | `lenses` | `{creational, structural, behavioral}` HTML fragments. Components are named with `<span class="ref" data-path data-line data-desc>`, and technical names, status codes, retry counts, buffer times, and internal measurements live in the end-to-end flow's and components' technical detail, these lenses, and the diagram. |
 | `pseudocode` | `[{title, code}]`, one per flow, HTML only. |
 | `concepts` | `[{term, explain}]`. `render` wraps each term in the prose with a click popover. |
@@ -161,9 +165,14 @@ playbook. Run `node scripts/ns-explain.ts templates` to list them.
 ### Reviewer
 
 Explains a code change. The chat reply has the four plain items the skill lists.
-The HTML page opens with plain terms, then one end-to-end flow per flow from the
-user's first action to what they finally see: plain steps with touched
-steps and branches marked, expandable technical detail beside each step, and
+The HTML page opens with plain terms, then the required behaviour before/after
+section: each case shows its shared trigger above side-by-side **Before** /
+**After** columns, including error and edge cases, with base/current evidence
+where available (taken from the base code or a real run; a new feature says
+there was no behaviour before, and an unknown old behaviour says so). Then one
+end-to-end flow per flow from the user's first action to what they finally see:
+plain steps with touched steps and branches marked, a side-by-side before/after
+pair for each touched step, expandable technical detail beside each step, and
 technical terms explained in place. Next, the components section gives one card
 per system part in plain words: what it is and does, what it receives, what it
 hands on, which parts it talks to, whether it is external, and what changed

@@ -644,7 +644,11 @@ describe("secrets stay out of the page", () => {
   const fakeKey = `${header}\nTHIS-IS-NOT-A-KEY-only-a-test-value\n`;
   const tree = (path: string, diff: string) => [{
     label: "sign-in",
-    changes: [{ kind: "added", text: "a key", hunks: [{ path, diff, explain: "Adds a key." }] }],
+    changes: [{
+      kind: "added", text: "a key",
+      behavior: { cases: [{ trigger: "When the key is loaded.", beforeState: "none", after: "The key is used." }] },
+      hunks: [{ path, diff, explain: "Adds a key." }],
+    }],
   }];
 
   test("should not embed a file that holds a private key", () => {
@@ -710,7 +714,11 @@ describe("data-nsx-field hooks", () => {
     lang: "en",
     featureTree: [{
       label: "orders page",
-      changes: [{ kind: "added", text: "a date filter", hunks: [{ path: "a.ts", diff: "+ x", explain: "Adds a filter." }] }],
+      changes: [{
+        kind: "added", text: "a date filter",
+        behavior: { cases: [{ trigger: "When the filter is used.", beforeState: "none", after: "The rows narrow." }] },
+        hunks: [{ path: "a.ts", diff: "+ x", explain: "Adds a filter." }],
+      }],
     }],
     plainTerms: "<p>Someone opens the page.</p>",
     lenses: { creational: "<p>c</p>", structural: "<p>s</p>", behavioral: "<p>b</p>" },
@@ -730,6 +738,7 @@ describe("data-nsx-field hooks", () => {
       "p:oneLiner",
       "section:plainTerms",
       "section:featureTree",
+      "article:featureTree[0].changes[0].behavior.cases[0]",
       "section:lenses.creational",
       "section:lenses.structural",
       "section:lenses.behavioral",
@@ -749,7 +758,11 @@ describe("features-only fields stay plain", () => {
       plainTerms: "<p>OrderFilter reads filter.go, gets HTTP 503, and retries 3 times with a 300ms buffer.</p>",
       featureTree: [{
         label: "rows per page",
-        changes: [{ kind: "added", text: "Update OrderFilter", hunks: [{ path: "a.ts", diff: "+ x", explain: "Adds a filter." }] }],
+        changes: [{
+          kind: "added", text: "Update OrderFilter",
+          behavior: { cases: [{ trigger: "When the rows are used.", beforeState: "none", after: "The rows update." }] },
+          hunks: [{ path: "a.ts", diff: "+ x", explain: "Adds a filter." }],
+        }],
       }],
     }), { "a.ts": "x" });
     expect(r.exitCode).toBe(0);
@@ -781,7 +794,11 @@ describe("code-reader part", () => {
     plainTerms: "<p>The page now shows more rows.</p>",
     featureTree: [{
       label: "orders page",
-      changes: [{ kind: "added", text: "more rows", hunks: [{ path: "a.ts", diff: "+ const rows = 1;", explain: "Shows more rows." }] }],
+      changes: [{
+        kind: "added", text: "more rows",
+        behavior: { cases: [{ trigger: "When the page opens.", beforeState: "none", after: "More rows show." }] },
+        hunks: [{ path: "a.ts", diff: "+ const rows = 1;", explain: "Shows more rows." }],
+      }],
     }],
     lenses: { structural: "<p><span class=\"ref\" data-path=\"a.ts\" data-line=\"1\" data-desc=\"Shows rows.\">rows</span> asks the list.</p>" },
     pseudocode: [{ title: "Load", code: "show rows" }],
@@ -815,6 +832,7 @@ describe("end-to-end flow", () => {
       { plain: "Người dùng mở trang đơn hàng.", change: "same" },
       {
         plain: "Trang chờ máy chủ rồi thử lại.",
+        trigger: "Khi máy chủ bận, trang chờ rồi thử lại.",
         detail: "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/loader.ts\" data-line=\"1\" data-desc=\"Tải một trang đơn từ máy chủ.\">loadOrders</span> thử lại 3 lần, chờ 300 ms, khi gặp 503.</p>",
         terms: [
           { term: "503", explain: "Máy chủ báo đang quá tải." },
@@ -836,7 +854,11 @@ describe("end-to-end flow", () => {
       plainTerms: "<p>Người dùng thấy danh sách đơn.</p>",
       featureTree: [{
         label: "trang đơn hàng",
-        changes: [{ kind: "added", text: "tải đơn", hunks: [{ path: "orders/loader.ts", diff: "+ export function loadOrders() {}", explain: "Tải danh sách đơn." }] }],
+        changes: [{
+          kind: "added", text: "tải đơn",
+          behavior: { cases: [{ trigger: "Khi trang mở.", beforeState: "none", after: "Trang tải danh sách đơn." }] },
+          hunks: [{ path: "orders/loader.ts", diff: "+ export function loadOrders() {}", explain: "Tải danh sách đơn." }],
+        }],
       }],
       endToEndFlows: [flow],
     }), files);
@@ -853,7 +875,8 @@ describe("end-to-end flow", () => {
     expect(r.html).toContain("<dt>503</dt><dd>Máy chủ báo đang quá tải.</dd>");
     expect(r.html).toContain("<dt>bộ đệm</dt><dd>Khoảng chờ ngắn giữa hai lần thử.</dd>");
     expect(r.html).toContain("Thay đổi · Sửa");
-    expect(r.html).toContain('>Trước:</span> Trước đây trang báo lỗi ngay.');
+    expect(r.html).toContain('Trước đây trang báo lỗi ngay.');
+    expect(r.html).toContain("nsx-ba-sides");
     expect(r.html).toContain("Thử lại");
     expect(r.html).toContain("Lỗi");
     expect(r.html).toContain("Chưa lần theo:");

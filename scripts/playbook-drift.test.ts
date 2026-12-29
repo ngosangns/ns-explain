@@ -167,6 +167,11 @@ describe("playbook schema matches the renderer", () => {
       "Coverage is enforced",
       "catch-all",
       "`coverage: <path>:<line range> is not covered by",
+      "### Behaviour before and after in the HTML",
+      "`behavior`",
+      "beforeState",
+      "evidence from the base",
+      "required like the problem and the fix",
     ]) expect(skill).toContain(text);
     expect(skill).not.toContain("pseudocode flows in chat");
     const reviewerMd = read("templates/reviewer/playbook.md");
@@ -183,7 +188,11 @@ describe("playbook schema matches the renderer", () => {
     expect(reviewerMd).toContain("Coverage is enforced");
     expect(reviewerMd).toContain("catch-all");
     expect(reviewerMd).toContain("exits with code 2");
+    expect(reviewerMd).toContain("`behavior`");
+    expect(reviewerMd).toContain("beforeState");
+    expect(reviewerMd).toContain("evidence");
     expect(sharedMd).not.toContain("reuse the chat content");
+    expect(sharedMd).toContain("Behaviour evidence");
     expect(sharedMd).toContain("ns-explain poll");
     expect(sharedMd).toContain("components[].detail");
     expect(sharedMd).toContain("Coverage of a real change");
@@ -194,6 +203,8 @@ describe("playbook schema matches the renderer", () => {
     const readme = read("../README.md");
     expect(readme).toContain("`endToEndFlows`");
     expect(readme).toContain("`components`");
+    expect(readme).toContain("| `behavior` |");
+    expect(readme).toContain("beforeState");
     expect(readme).toContain("coverage: <path>:<range>");
     for (const text of [
       "https://github.com/kunchenguid/lavish-axi",

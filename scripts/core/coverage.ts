@@ -15,9 +15,19 @@ export interface ClassifiedFile {
   why: string;
 }
 
+export interface CoveredHunk {
+  /** The real diff of this changed hunk, with its @@ range or file-only status. */
+  diff: string;
+  /** The plain explanation from the feature-tree hunk that covers it. */
+  explain: string;
+  /** The feature-tree path/label where that hunk sits. */
+  where: string;
+}
+
 export interface CoverageFile extends ClassifiedFile {
   hunks: number;
   covered: number;
+  items: CoveredHunk[];
 }
 
 export interface CoverageResult {
@@ -196,7 +206,19 @@ function hunkRange(hunk: DiffHunk): string {
   return count === 1 ? `${start}` : `${start}-${start + count - 1}`;
 }
 
-export function hunkLocation(hunk: DiffHunk): string {
+export function realDiff(hunk: DiffHunk): string {
+  if (hunk.fileOnly) {
+    if (hunk.status === "renamed" && hunk.from)
+      return `rename from ${hunk.from}\nrename to ${hunk.path}`;
+    if (hunk.status === "added") return `new empty file\n${hunk.path}`;
+    if (hunk.status === "deleted") return `deleted empty file\n${hunk.path}`;
+    return "no line changes";
+  }
+  const header = `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`;
+  return [header, ...hunk.removed.map((line) => `-${line}`), ...hunk.added.map((line) => `+${line}`)].join("\n");
+}
+
+function hunkLocation(hunk: DiffHunk): string {
   const range = hunkRange(hunk);
   if (range) return `${hunk.path}:${range}`;
   if (hunk.status === "renamed" && hunk.from) return `${hunk.path} (renamed from ${hunk.from})`;
@@ -210,7 +232,7 @@ export function checkFeatureCoverage(target: Target, featureTree: unknown, code:
   const manifestHunks = collectManifestHunks(featureTree);
   const files: CoverageFile[] = target.files.map((file) => {
     const c = classifyChangedFile(file, code);
-    return { ...c, hunks: 0, covered: 0 };
+    return { ...c, hunks: 0, covered: 0, items: [] };
   });
   const errors: string[] = [];
   const byFile = new Map<string, CoverageFile>();
@@ -236,6 +258,7 @@ export function checkFeatureCoverage(target: Target, featureTree: unknown, code:
       const covering = pathMatches.find((m) => hunkCoveredBy(m, hunk));
       if (covering) {
         file.covered += 1;
+        file.items.push({ diff: realDiff(hunk), explain: covering.explain, where: covering.where });
         continue;
       }
       const catchAll = pathMatches.some((m) => m.catchAll);

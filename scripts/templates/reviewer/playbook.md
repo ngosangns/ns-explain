@@ -35,7 +35,9 @@ that case below.
 
 When a pasted comment has no `Field:` line, find the manifest field from the
 section: `Tóm tắt`/`Summary` is `oneLiner`, the feature section is `featureTree`,
-background is `background`, plain terms is `plainTerms`, `Hành vi trước và sau`/`Behaviour before and after` is
+background is `background`, the problem is `problem`, the fix is `fix`, the
+code changes section is `codeChanges`, plain terms is `plainTerms`,
+`Hành vi trước và sau`/`Behaviour before and after` is
 `behavior`, `Luồng từ đầu đến cuối`/`End-to-end flow` is
 `endToEndFlows`, `Các thành phần`/`Components` is `components`, the review
 section is `review`, the three lens sections are `lenses.*`, `Sửa câu chữ`/
@@ -65,6 +67,23 @@ carries the `Field:` line already.
       { "term": "CSV", "explain": "Một loại file bảng đơn giản, mở được bằng bảng tính." }
     ]
   },
+  "problem": {
+    "what": "Mỗi trang đơn hàng chỉ hiện 10 đơn nên nhân viên phải chuyển trang nhiều lần.",
+    "who": "Nhân viên xử lý đơn hàng.",
+    "when": "Mỗi khi họ xem danh sách đơn hàng.",
+    "cause": "Mã cũ đặt giới hạn 10 đơn cho mỗi trang."
+  },
+  "fix": {
+    "what": "Mỗi trang giờ hiện 50 đơn và nút sang trang chỉ hiện khi còn đơn.",
+    "why": "Để nhân viên xem nhiều đơn hơn trong một lần mà không phải bấm nhiều lần."
+  },
+  "codeChanges": [
+    {
+      "path": "internal/orders/filter.go",
+      "what": "Đổi giới hạn trang từ 10 thành 50 đơn.",
+      "why": "Để trang đơn hàng lấy 50 đơn mỗi lần."
+    }
+  ],
   "featureTree": [
     {
       "label": "trang đơn hàng",
@@ -303,18 +322,19 @@ Fields:
 
   | case | sections |
   | --- | --- |
-  | `change` | `background`, `plainTerms`, `behavior`, `endToEndFlows`, `components`, `featureTree`, `coverage` (generated), `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
-  | `review` | `background`, `plainTerms`, `review`, `testResults` |
-  | `fault` | `background`, `plainTerms`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
-  | `map` | `background`, `plainTerms`, `lenses.structural`, `graph`, `flows` |
-  | `wording` | `background`, `plainTerms`, `edits` |
+  | `change` | `background`, `problem`, `fix`, `codeChanges`, `plainTerms`, `behavior`, `endToEndFlows`, `components`, `featureTree`, `coverage` (generated), `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
+  | `review` | `background`, `problem`, `fix`, `plainTerms`, `review`, `testResults` |
+  | `fault` | `background`, `problem`, `fix`, `plainTerms`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
+  | `map` | `background`, `problem`, `fix`, `plainTerms`, `lenses.structural`, `graph`, `flows` |
+  | `wording` | `background`, `problem`, `fix`, `plainTerms`, `edits` |
 
   `fault` warns when `lenses.behavioral` is empty. `map` warns when
   `lenses.structural` is empty. `wording` warns when `edits` is missing, and
   when `lenses.creational` is filled. A filled field that the case does not
   list is a warning. The page omits that field. Every section in this table is
-  an HTML section. The page puts `background` first, then `plainTerms`, then
-  `behavior`, `endToEndFlows`, and `components` before the code-reader heading; `featureTree`,
+  an HTML section. The page puts `background` first, then `problem`, `fix`,
+  and `codeChanges`, then `plainTerms`, then `behavior`, `endToEndFlows`, and
+  `components` before the code-reader heading; `featureTree`,
   the coverage list, the lenses, `graph`, and `flows` go under the heading
   "Phần cho người đọc code" ("For readers of code"). Chat never repeats them.
 - `title`, `oneLiner` — required. `oneLiner` is item 1 of the chat reply:
@@ -387,6 +407,26 @@ Fields:
   technical layers and hunk explanations: real names stay in `.ref` spans,
   graph nodes, and hunks, and each real name carries plain words — `.ref`
   `data-desc`, node `desc`, `terms`, and the hunk `explain`.
+- `problem` — required for every reviewer explanation with a `target`
+  (missing exits code 2), shown right after `background`. It is
+  `{what, who, when, cause?, causeState?}`: what was wrong or missing, who saw
+  it, when they saw it, and why it happened. Take the cause from the code,
+  commit message, or issue; when it cannot be established, set
+  `causeState: "unknown"` and leave `cause` out — the page says the cause cannot
+  be established. Do not invent a cause. `what`, `who`, `when`, and `cause` are
+  plain fields: no identifiers, status codes, or hidden measurements; `render`
+  warns on leaks and missing fields, and when `causeState` is `known` with no
+  `cause`.
+- `fix` — required for every reviewer explanation with a `target` (missing exits
+  code 2), shown right after the problem. It is `{what, why}`: what was done,
+  and why this way was chosen. Both are plain fields under the same rule.
+- `codeChanges` — required for every `change` explanation with a `target`
+  (missing exits code 2), shown after the fix and before the plain terms. It is
+  a list of `{path, what, why}`, one entry for every main source file in the
+  coverage list. Missing a main source file exits code 2. `what` and `why` say
+  what changed in that file and why; code names belong here. It is tied to the
+  coverage rule: each entry shows the file's real changed hunks from
+  `featureTree`, each real unified diff beside the hunk's plain `explain`.
 - `behavior` — `change` only. Required for the whole change, and required as
   `behavior` on every `featureTree` change and as the before/after pair of every
   touched `endToEndFlows` step. With a `target`, a missing top-level `behavior`
@@ -631,9 +671,10 @@ answer in its own words:
 
 Pass only when the reader answers all four questions correctly from the HTML
 alone and lists no unexplained term. If it cannot, guesses, or lists a term,
-fix the manifest — `background` fields/terms, `plainTerms`, `behavior`,
-technical detail `terms`/`.ref` descriptions, or hunk `explain` — and render
-again; repeat until the fresh reader passes. The four-item chat reply stays
+fix the manifest — `background` fields/terms, `problem`, `fix`,
+`codeChanges`, `plainTerms`, `behavior`, technical detail `terms`/`.ref`
+descriptions, or hunk `explain` — and render again; repeat until the fresh
+reader passes. The four-item chat reply stays
 unchanged; this check adds no chat item.
 
 ## Content rules
@@ -644,9 +685,9 @@ unchanged; this check adds no chat item.
   same reading of the diff and its callers and callees. Do not read the diff a
   second time to re-derive them.
 - One concept per section. The chat reply, end-to-end flow plain fields
-  (`title`, `plain`, `before`, `untraced`), feature tree, and plain terms name
-  no function names, no files, no paths, no status codes, and no measurement
-  the user cannot see. Write a number only when it is on the screen, or when
+  (`title`, `plain`, `before`, `untraced`), feature tree, plain terms,
+  `problem` fields, and `fix` fields name no function names, no files, no
+  paths, no status codes, and no measurement the user cannot see. Write a number only when it is on the screen, or when
   the user waits and the screen shows a message with that wait. Technical
   naming (components with `.ref` spans), status codes, retry counts, buffer
   times, and internal measurements live only in the end-to-end flow technical

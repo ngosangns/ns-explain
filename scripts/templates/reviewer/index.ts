@@ -21,6 +21,8 @@ import { END_TO_END_CSS } from "./flow-css.ts";
 import { COMPONENT_CSS } from "./components-css.ts";
 import { BEHAVIOR_CSS } from "./behavior-css.ts";
 import { BACKGROUND_CSS } from "./background-css.ts";
+import { PROBLEM_FIX_CSS } from "./problem-fix-css.ts";
+import { CODE_CHANGES_CSS } from "./code-changes-css.ts";
 import { chipClass, chipSpan, sectionCard } from "../../core/ui.ts";
 import type { Color } from "../../core/ui.ts";
 import type { Copy, PlanCopy, ReviewCopy, TestCopy } from "./l10n.ts";
@@ -66,6 +68,23 @@ interface BackgroundModel {
   area: string;
   problem: string;
   terms: EndToEndTerm[];
+}
+interface ProblemModel {
+  what: string;
+  who: string;
+  when: string;
+  cause: string;
+  causeState: "known" | "unknown";
+}
+interface FixModel {
+  what: string;
+  why: string;
+}
+interface CodeChangeEntry {
+  path: string;
+  what: string;
+  why: string;
+  index: number;
 }
 interface FeatureHunk { path: string; line?: number; diff: string; explain: string }
 interface FeatureChange {
@@ -200,6 +219,179 @@ function renderBackground(bg: BackgroundModel, t: Copy, concepts: Concept[]): st
       `<div class="nsx-bg-terms"><p class="nsx-bg-terms-head">${escHtml(t.background.terms)}</p><dl class="nsx-bg-term-list">${terms}</dl></div></div>`,
     ' data-nsx-field="background"',
   );
+}
+
+function normalizeProblem(raw: unknown, warnings: string[]): ProblemModel | null {
+  if (raw == null) return null;
+  if (!isObject(raw)) {
+    warnings.push("problem: expected an object with what, who, when, and cause");
+    return null;
+  }
+  const rec = raw as Record<string, unknown>;
+  const field = (key: "what" | "who" | "when", hint: string): string => {
+    const value = flatText(rec[key]);
+    if (!value) warnings.push(`problem: missing ${key} — ${hint}`);
+    else checkFeaturesOnly(`problem.${key}`, [value], warnings);
+    return value;
+  };
+  const what = field("what", "say in plain words what was wrong or missing");
+  const who = field("who", "say in plain words who saw it");
+  const when = field("when", "say in plain words when they saw it");
+  const cause = flatText(rec.cause);
+  let causeState: "known" | "unknown" = cause ? "known" : "unknown";
+  if (rec.causeState != null && rec.causeState !== "") {
+    const state = String(rec.causeState).trim().toLowerCase();
+    if (state !== "known" && state !== "unknown")
+      warnings.push('problem: causeState must be "known" or "unknown"');
+    else causeState = state;
+  }
+  if (causeState === "known" && !cause)
+    warnings.push("problem: missing cause — say what caused it, or set causeState unknown and say the cause cannot be established");
+  if (cause) checkFeaturesOnly("problem.cause", [cause], warnings);
+  return { what, who, when, cause, causeState };
+}
+
+function normalizeFix(raw: unknown, warnings: string[]): FixModel | null {
+  if (raw == null) return null;
+  if (!isObject(raw)) {
+    warnings.push("fix: expected an object with what and why");
+    return null;
+  }
+  const rec = raw as Record<string, unknown>;
+  const field = (key: "what" | "why", hint: string): string => {
+    const value = flatText(rec[key]);
+    if (!value) warnings.push(`fix: missing ${key} — ${hint}`);
+    else checkFeaturesOnly(`fix.${key}`, [value], warnings);
+    return value;
+  };
+  const what = field("what", "say in plain words what was done");
+  const why = field("why", "say in plain words why this way was chosen");
+  return { what, why };
+}
+
+function normPath(path: string): string {
+  return path.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
+}
+
+function normalizeCodeChanges(raw: unknown, warnings: string[]): Map<string, CodeChangeEntry> {
+  const map = new Map<string, CodeChangeEntry>();
+  if (raw == null) return map;
+  if (!Array.isArray(raw)) {
+    warnings.push("codeChanges: expected a list of {path, what, why} entries");
+    return map;
+  }
+  raw.forEach((item, i) => {
+    if (!isObject(item)) {
+      warnings.push(`codeChanges[${i}]: entry is not an object`);
+      return;
+    }
+    const rec = item as Record<string, unknown>;
+    const path = flatText(rec.path);
+    const what = flatText(rec.what);
+    const why = flatText(rec.why);
+    if (!path) warnings.push(`codeChanges[${i}]: missing path`);
+    if (!what) warnings.push(`codeChanges[${i}]: missing what — say what changed in this file`);
+    if (!why) warnings.push(`codeChanges[${i}]: missing why — say why this file changed`);
+    if (!path || !what || !why) return;
+    const key = normPath(path);
+    if (map.has(key)) {
+      warnings.push(`codeChanges[${i}]: duplicate path "${path}"`);
+      return;
+    }
+    map.set(key, { path, what, why, index: i });
+  });
+  return map;
+}
+
+function codeChangeEntry(
+  map: Map<string, CodeChangeEntry>,
+  file: CoverageResult["files"][number],
+): CodeChangeEntry | undefined {
+  const byPath = map.get(normPath(file.path));
+  if (byPath) return byPath;
+  return file.from ? map.get(normPath(file.from)) : undefined;
+}
+
+function renderProblem(problem: ProblemModel, t: Copy, concepts: Concept[]): string {
+  const text = (value: string) => wrapConcepts(escHtml(value), concepts);
+  const causeText = problem.cause
+    ? text(problem.cause) + (problem.causeState === "unknown"
+      ? ` <span class="nsx-pf-cause-unknown">(${escHtml(t.problem.causeUnknownTag)})</span>` : "")
+    : `<span class="nsx-pf-cause-unknown">${escHtml(t.problem.causeUnknown)}</span>`;
+  return sectionCard(
+    "problem",
+    escHtml(t.problem.title),
+    `<div class="nsx-pf"><dl class="nsx-pf-grid">` +
+      `<div class="nsx-pf-field" data-nsx-field="problem.what"><dt>${escHtml(t.problem.what)}</dt><dd>${text(problem.what)}</dd></div>` +
+      `<div class="nsx-pf-field" data-nsx-field="problem.who"><dt>${escHtml(t.problem.who)}</dt><dd>${text(problem.who)}</dd></div>` +
+      `<div class="nsx-pf-field" data-nsx-field="problem.when"><dt>${escHtml(t.problem.when)}</dt><dd>${text(problem.when)}</dd></div>` +
+      `<div class="nsx-pf-field nsx-pf-field--wide" data-nsx-field="problem.cause"><dt>${escHtml(t.problem.cause)}</dt><dd>${causeText}</dd></div>` +
+      `</dl></div>`,
+    ' data-nsx-field="problem"',
+  );
+}
+
+function renderFix(fix: FixModel, t: Copy, concepts: Concept[]): string {
+  const text = (value: string) => wrapConcepts(escHtml(value), concepts);
+  return sectionCard(
+    "fix",
+    escHtml(t.fix.title),
+    `<div class="nsx-pf"><dl class="nsx-pf-grid">` +
+      `<div class="nsx-pf-field" data-nsx-field="fix.what"><dt>${escHtml(t.fix.what)}</dt><dd>${text(fix.what)}</dd></div>` +
+      `<div class="nsx-pf-field" data-nsx-field="fix.why"><dt>${escHtml(t.fix.why)}</dt><dd>${text(fix.why)}</dd></div>` +
+      `</dl></div>`,
+    ' data-nsx-field="fix"',
+  );
+}
+
+function codeDiffHtml(diff: string): string {
+  return diff.split(/\r?\n/).map((line) => {
+    const cls = line.startsWith("+")
+      ? "nsx-cc-add"
+      : line.startsWith("-")
+        ? "nsx-cc-del"
+        : line.startsWith("@@") || line.startsWith("rename") || line.startsWith("new") || line.startsWith("deleted")
+          ? "nsx-cc-hunk-line"
+          : "";
+    return `<span class="${cls}">${escHtml(line)}</span>`;
+  }).join("\n");
+}
+
+function renderCodeChanges(
+  entries: Map<string, CodeChangeEntry>,
+  coverage: CoverageResult,
+  t: Copy,
+  concepts: Concept[],
+): string {
+  const text = (value: string) => wrapConcepts(escHtml(value), concepts);
+  const toneFor = (status: string): Color =>
+    status === "added" ? "success" : status === "deleted" ? "danger" : status === "modified" ? "warning" : "default";
+  const cards = coverage.main.map((file) => {
+    const entry = codeChangeEntry(entries, file);
+    if (!entry) return "";
+    const path = file.from
+      ? `${escHtml(file.from)} → <code class="font-mono wrap-anywhere">${escHtml(file.path)}</code>`
+      : `<code class="font-mono wrap-anywhere">${escHtml(file.path)}</code>`;
+    const hunks = file.items.map((item, j) =>
+      `<div class="nsx-cc-hunk">` +
+        `<div class="nsx-cc-explain"><span class="nsx-cc-explain-k">${escHtml(t.codeChanges.hunkExplain)} ${j + 1}</span>` +
+        `<p class="nsx-cc-explain-text">${text(item.explain)}</p>` +
+        (item.where ? `<p class="nsx-cc-where">${escHtml(item.where)}</p>` : "") +
+        `</div>` +
+        `<pre tabindex="0" class="nsx-cc-diff">${codeDiffHtml(item.diff)}</pre>` +
+      `</div>`,
+    ).join("");
+    return (
+      `<article class="nsx-cc-file" data-nsx-field="codeChanges[${entry.index}]">` +
+        `<div class="nsx-cc-head">${chipSpan(`tr-chip ${chipClass(toneFor(file.status))}`, t.coverage.statuses[file.status])}` +
+        `<p class="nsx-cc-path">${path}</p></div>` +
+        `<dl class="nsx-cc-meta">` +
+          `<div class="nsx-cc-meta-field"><dt>${escHtml(t.codeChanges.fileWhat)}</dt><dd>${text(entry.what)}</dd></div>` +
+          `<div class="nsx-cc-meta-field"><dt>${escHtml(t.codeChanges.fileWhy)}</dt><dd>${text(entry.why)}</dd></div>` +
+        `</dl><div class="nsx-cc-hunks">${hunks}</div></article>`
+    );
+  }).join("");
+  return sectionCard("codeChanges", escHtml(t.codeChanges.title), `<div class="nsx-cc">${cards}</div>`, ' data-nsx-field="codeChanges"');
 }
 
 function checkUnexplainedTerms(
@@ -1002,6 +1194,9 @@ interface Manifest {
   case?: string;
   plainTerms?: string;
   background?: unknown;
+  problem?: unknown;
+  fix?: unknown;
+  codeChanges?: unknown;
   behavior?: unknown;
   endToEndFlows?: unknown;
   components?: unknown;
@@ -1197,6 +1392,9 @@ function warnCase(manifest: Manifest, spec: CaseSpec, warnings: string[]) {
   }
   const extra: string[] = [];
   if (manifest.background != null && !show("background")) extra.push("background");
+  if (manifest.problem != null && !show("problem")) extra.push("problem");
+  if (manifest.fix != null && !show("fix")) extra.push("fix");
+  if (manifest.codeChanges != null && !show("codeChanges")) extra.push("codeChanges");
   if (manifest.behavior != null && !show("behavior")) extra.push("behavior");
   if (manifest.endToEndFlows != null && !show("endToEndFlows")) extra.push("endToEndFlows");
   if (manifest.components != null && !show("components")) extra.push("components");
@@ -1775,7 +1973,38 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     );
     process.exit(2);
   }
+  if (spec && code.target && show("problem") && manifest.problem == null) {
+    console.error(
+      "problem: missing — required near the top of an explanation with a target; add what was wrong or missing, who saw it, when, and the cause (or say the cause cannot be established)",
+    );
+    process.exit(2);
+  }
+  if (spec && code.target && show("fix") && manifest.fix == null) {
+    console.error(
+      "fix: missing — required right after the problem on an explanation with a target; add what was done and why this way",
+    );
+    process.exit(2);
+  }
   const background = show("background") ? normalizeBackground(manifest.background, warnings) : null;
+  const problem = show("problem") ? normalizeProblem(manifest.problem, warnings) : null;
+  const fix = show("fix") ? normalizeFix(manifest.fix, warnings) : null;
+  const codeChanges = show("codeChanges") ? normalizeCodeChanges(manifest.codeChanges, warnings) : new Map<string, CodeChangeEntry>();
+  if (coverage && show("codeChanges")) {
+    if (manifest.codeChanges == null) {
+      console.error(
+        "codeChanges: missing — required with coverage; add {path, what, why} for every changed main source file",
+      );
+      process.exit(2);
+    }
+    const missing = coverage.main.filter((file) => !codeChangeEntry(codeChanges, file));
+    if (missing.length) {
+      for (const file of missing)
+        console.error(
+          `codeChanges: missing ${file.path} — add {path, what, why} so its real diff and hunk explanations show near the top`,
+        );
+      process.exit(2);
+    }
+  }
   const behaviorSet = show("behavior")
     ? normalizeBehaviorSet(manifest.behavior, "behavior", code, warnings)
     : { cases: [], untraced: [] };
@@ -1816,6 +2045,16 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     const plainFields: { where: string; text: string }[] = [
       { where: "background", text: [background.product, background.users, background.area, background.problem].join(" ") },
       ...background.terms.map((term) => ({ where: "background.terms explain", text: term.explain })),
+      ...problem ? [
+        { where: "problem.what", text: problem.what },
+        { where: "problem.who", text: problem.who },
+        { where: "problem.when", text: problem.when },
+        ...(problem.cause ? [{ where: "problem.cause", text: problem.cause }] : []),
+      ] : [],
+      ...fix ? [
+        { where: "fix.what", text: fix.what },
+        { where: "fix.why", text: fix.why },
+      ] : [],
       { where: "oneLiner", text: plainText(manifest.oneLiner ?? "") },
       { where: "plainTerms", text: plainText(manifest.plainTerms ?? "") },
       ...behaviorSet.cases.flatMap((c, i) => [
@@ -1913,6 +2152,9 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
 
   const oneLiner = wrapConcepts(manifest.oneLiner ?? "", concepts);
   const backgroundSection = show("background") && background ? renderBackground(background, t, concepts) : "";
+  const problemSection = show("problem") && problem ? renderProblem(problem, t, concepts) : "";
+  const fixSection = show("fix") && fix ? renderFix(fix, t, concepts) : "";
+  const codeChangesSection = show("codeChanges") && coverage ? renderCodeChanges(codeChanges, coverage, t, concepts) : "";
   const behaviorSection = show("behavior") ? renderBehaviorSection(behaviorSet, t, concepts) : "";
   const endToEndSection = show("endToEndFlows") && endToEndFlows.length
     ? renderEndToEnd(endToEndFlows, t, concepts, stepComponents)
@@ -1940,6 +2182,9 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const lensEntry = (key: "creational" | "structural" | "behavioral", title: string, text: string): [string, string, string] =>
     [`lenses-${key}`, title, lensOn(key) ? block(`lenses.${key}`, escHtml(title), prose(text)) : ""];
   const backgroundEntry: [string, string, string] = ["background", t.background.title, backgroundSection];
+  const problemEntry: [string, string, string] = ["problem", t.problem.title, problemSection];
+  const fixEntry: [string, string, string] = ["fix", t.fix.title, fixSection];
+  const codeChangesEntry: [string, string, string] = ["codeChanges", t.codeChanges.title, codeChangesSection];
   const plainEntry: [string, string, string] =
     ["plainTerms", t.plain, show("plainTerms") ? block("plainTerms", t.plain, prose(plain)) : ""];
   const behaviorEntry: [string, string, string] = ["behavior", t.behavior.title, behaviorSection];
@@ -1967,10 +2212,10 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   ${codeEntries.map(([, , html]) => html).join("\n  ")}
 </div>`
     : "";
-  for (const [id, title, html] of [backgroundEntry, plainEntry, behaviorEntry, endToEndEntry, componentsEntry, ...codeEntries, ...tailEntries])
+  for (const [id, title, html] of [backgroundEntry, problemEntry, fixEntry, codeChangesEntry, plainEntry, behaviorEntry, endToEndEntry, componentsEntry, ...codeEntries, ...tailEntries])
     if (html) nav.push({ id: `sec-${id}`, title });
   const sections = [
-    backgroundEntry[2], plainEntry[2], behaviorEntry[2], endToEndEntry[2], componentsEntry[2], codeGroup,
+    backgroundEntry[2], problemEntry[2], fixEntry[2], codeChangesEntry[2], plainEntry[2], behaviorEntry[2], endToEndEntry[2], componentsEntry[2], codeGroup,
     ...tailEntries.map(([, , html]) => html),
   ]
     .filter(Boolean)
@@ -2016,11 +2261,12 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     note: targetNote(code.target, t),
     ui: { plain: t.plain },
     css: [
-      backgroundSection ? BACKGROUND_CSS : "",
+      backgroundSection || problemSection || fixSection ? BACKGROUND_CSS + PROBLEM_FIX_CSS : "",
+      codeChangesSection ? CODE_CHANGES_CSS : "",
       endToEndSection || componentsSection ? END_TO_END_CSS + COMPONENT_CSS : "",
       behaviorSection || featureTree || endToEndSection ? BEHAVIOR_CSS : "",
     ].filter(Boolean).join("") || undefined,
-    prose: [oneLiner, backgroundSection, behaviorSection, endToEndSection, componentsSection, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],
+    prose: [oneLiner, problemSection, fixSection, codeChangesSection, backgroundSection, behaviorSection, endToEndSection, componentsSection, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],
     labels,
     refFragments: fragments,
     afterWrite: () => checkBareCode(bareFields, warnings),

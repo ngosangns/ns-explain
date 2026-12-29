@@ -17,11 +17,14 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    reply has the four plain items the skill lists (`oneLiner`, before/after,
    difference from other changes in the same story, plain retelling). Put
    `oneLiner` and `plainTerms` from that reply into the manifest. Write the
-   newcomer background (`background`), before/after behaviour (`behavior`),
-   end-to-end flow, the feature tree, the three lenses, the pseudocode flows,
-   and the graph model only for the HTML export, from the same reading of the
-   diff and its callers and callees. Background facts come from the project
-   README, docs, and code, not guesses.
+   newcomer background (`background`), the problem and fix (`problem`, `fix`),
+   the per-file code changes (`codeChanges`), before/after behaviour
+   (`behavior`), end-to-end flow, the feature tree, the three lenses, the
+   pseudocode flows, and the graph model only for the HTML export, from the
+   same reading of the diff and its callers and callees. Background facts come
+   from the project README, docs, and code, not guesses. Say in `problem.cause`
+   what the code, commit message, or issue shows; when the cause cannot be
+   established, set `causeState: "unknown"` and do not invent one.
    Behaviour before/after sits between `plainTerms` and the end-to-end flow; the
    end-to-end flow and components then sit before the code-reader heading; the
    feature tree, lenses, pseudocode flows, and graph sit under the heading
@@ -40,8 +43,10 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    missing end-to-end step details such as `plain`, `trigger`/`before` on a
    touched step, and `terms` beside technical detail, plus behaviour
    before/after cases, base/current evidence mismatches, missing feature
-   behaviour, missing background fields/terms, identifier leaks in background,
-   and unexplained uppercase abbreviations (`reader:`)); `missing file` lines
+   behaviour, missing background fields/terms, missing problem/fix fields or a
+   known cause text, missing or incomplete code changes, identifier leaks in
+   background and problem/fix, and unexplained uppercase abbreviations
+   (`reader:`)); `missing file` lines
    mean a referenced file could not be read. For a reviewer explanation, run
    the Newcomer check in the reviewer playbook before serving. A missing required field, an unknown
    `template`, an unknown reviewer `case`, or a template that is not available
@@ -201,8 +206,9 @@ fields), **every named component — variable, function, class, interface,
 constant, field, parameter — is a `.ref` span**, never a bare `<code>` (the
 renderer warns on `<code>identifier</code>`). The reviewer's chat reply, its
 `oneLiner`, its feature tree, its background fields (`product`, `users`,
-`area`, `problem`, `terms`), its behaviour plain fields (`trigger`, `before`,
-`after`, `untraced`), its end-to-end flow plain fields (`title`, `plain`,
+`area`, `problem`, `terms`), its problem fields (`what`, `who`, `when`,
+`cause`) and fix fields (`what`, `why`), its behaviour plain fields (`trigger`,
+`before`, `after`, `untraced`), its end-to-end flow plain fields (`title`, `plain`,
 `trigger`, `before`, `after`, `untraced`), its component plain fields (`name`,
 `what`, `receives`, `handsOn`, `before`, `untraced`), and its plain terms stay
 plain: no `.ref` spans and no code component names there. Real names stay in
@@ -271,7 +277,11 @@ page for warnings.
   item such as "Other changes", "Misc", or "Các thay đổi khác" cannot satisfy
   coverage. An uncovered hunk prints
   `coverage: <path>:<line range> is not covered by any feature change ...` and
-  stops `render` with exit code 2 before it writes HTML.
+  stops `render` with exit code 2 before it writes HTML. The same coverage rule
+  feeds the per-file code changes section near the top: with a target, every
+  main source file needs a `codeChanges` entry `{path, what, why}`, and every
+  covered hunk's real diff shows beside its plain `explain`; a missing entry or
+  file stops `render` with exit code 2.
 - The `quote` of a `code` or `doc` source must be in the file while the plan is a
   draft.
 

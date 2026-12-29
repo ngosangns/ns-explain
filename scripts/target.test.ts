@@ -9,6 +9,23 @@ import { parseLines, workingTree } from "./core/target.ts";
 import type { CodeVersion } from "./core/target.ts";
 
 const CLI = join(import.meta.dir, "ns-explain.ts");
+const collectHunkPaths = (raw: unknown): string[] => {
+  const out: string[] = [];
+  const walk = (value: unknown) => {
+    if (Array.isArray(value)) return value.forEach(walk);
+    if (!value || typeof value !== "object") return;
+    const rec = value as Record<string, unknown>;
+    if (Array.isArray(rec.hunks))
+      for (const h of rec.hunks) {
+        const p = (h as { path?: unknown } | null)?.path;
+        if (typeof p === "string" && p && !out.includes(p)) out.push(p);
+      }
+    for (const v of Object.values(rec)) if (v && typeof v === "object") walk(v);
+  };
+  walk(raw);
+  return out;
+};
+
 let work = "";
 let n = 0;
 
@@ -49,6 +66,11 @@ function repo() {
       body.behavior = { cases: [{ trigger: "When the page opens.", before: "The old result shows.", after: "The new result shows." }] };
     if (body.target && !("background" in manifest))
       body.background = { product: "The orders page is an internal tool.", users: "Staff who handle orders use it.", area: "The page size and the list of orders.", problem: "The list did not show the right number of rows.", terms: [{ term: "orders page", explain: "The screen that lists orders." }] };
+    if (body.target && !("problem" in manifest)) body.problem = { what: "The old result was wrong.", who: "The people who use the page.", when: "When they open the page.", cause: "The old code chose the old result." };
+    if (body.target && !("fix" in manifest)) body.fix = { what: "The new result is shown.", why: "This fixes the problem on the page." };
+    if (body.target && body.featureTree && (body.case == null || body.case === "change") && !("codeChanges" in manifest)) {
+      body.codeChanges = collectHunkPaths(body.featureTree).map((path) => ({ path, what: `Changed ${path}.`, why: "To fix the problem." }));
+    }
     writeFileSync(join(from, ".ns-explain", "r.json"), JSON.stringify(body));
     const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: from, stdout: "pipe", stderr: "pipe" });
     const err = run.stderr.toString();

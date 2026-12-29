@@ -27,6 +27,26 @@ export interface EndToEndCopy {
   untraced: string;
   branches: Record<"main" | "error" | "wait" | "retry", string>;
 }
+export interface ProblemCopy {
+  title: string;
+  what: string;
+  who: string;
+  when: string;
+  cause: string;
+  causeUnknown: string;
+  causeUnknownTag: string;
+}
+export interface FixCopy {
+  title: string;
+  what: string;
+  why: string;
+}
+export interface CodeChangesCopy {
+  title: string;
+  fileWhat: string;
+  fileWhy: string;
+  hunkExplain: string;
+}
 export interface BackgroundCopy {
   title: string;
   product: string;
@@ -88,6 +108,9 @@ export interface Copy {
   target: (to: string | null, from: string, ref: string) => string;
   codeHint: string;
   background: BackgroundCopy;
+  problem: ProblemCopy;
+  fix: FixCopy;
+  codeChanges: CodeChangesCopy;
   remote: RemoteCopy;
   skipped: string;
   plan: PlanCopy;
@@ -111,6 +134,26 @@ export const L10N: Record<Lang, Copy> = {
   vi: {
     target: (to, from, ref) => `${to ? `Giải thích mã ở bản lưu ${to}` : "Giải thích mã đang sửa, chưa lưu"}${ref ? ` (nhánh ${ref})` : ""}, so với bản lưu ${from}.`,
     codeHint: "Mã thật của chương trình. Lời giải thích phía trên nói đoạn này làm gì bằng lời thường.",
+    problem: {
+      title: "Vấn đề",
+      what: "Chuyện gì sai hoặc thiếu",
+      who: "Ai gặp phải",
+      when: "Khi nào",
+      cause: "Nguyên nhân",
+      causeUnknown: "Không xác định được nguyên nhân từ mã, commit message hay issue.",
+      causeUnknownTag: "Chưa xác định được nguyên nhân",
+    },
+    fix: {
+      title: "Cách sửa",
+      what: "Đã làm gì",
+      why: "Vì sao làm cách này",
+    },
+    codeChanges: {
+      title: "Thay đổi mã trong các file chính",
+      fileWhat: "Thay đổi gì",
+      fileWhy: "Vì sao",
+      hunkExplain: "Giải thích",
+    },
     background: {
       title: "Bối cảnh",
       product: "Sản phẩm này là gì",
@@ -204,6 +247,26 @@ export const L10N: Record<Lang, Copy> = {
   en: {
     target: (to, from, ref) => `${to ? `Explains the code at commit ${to}` : "Explains uncommitted code"}${ref ? ` (${ref})` : ""}, compared with ${from}.`,
     codeHint: "Real code. The explanation above says in plain words what this does.",
+    problem: {
+      title: "Problem",
+      what: "What was wrong or missing",
+      who: "Who saw it",
+      when: "When it happened",
+      cause: "Cause",
+      causeUnknown: "The cause could not be established from the code, commit message, or issue.",
+      causeUnknownTag: "Cause not established",
+    },
+    fix: {
+      title: "Fix",
+      what: "What was done",
+      why: "Why this way",
+    },
+    codeChanges: {
+      title: "Code changes in main source files",
+      fileWhat: "What changed",
+      fileWhy: "Why",
+      hunkExplain: "Explanation",
+    },
     background: {
       title: "Background",
       product: "What the product is",

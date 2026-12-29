@@ -176,6 +176,10 @@ describe("playbook schema matches the renderer", () => {
       "target.pr",
       "unknown host shows the text without a link",
       "### Background for a reader who knows nothing",
+      "### Problem and fix",
+      "### Code changes in main source files",
+      "`codeChanges`",
+      "causeState",
       "Never use a project term",
       "Newcomer check",
       "fresh reader subagent with only the exported HTML",
@@ -201,6 +205,8 @@ describe("playbook schema matches the renderer", () => {
     expect(reviewerMd).toContain("`pr` / `mr`");
     expect(reviewerMd).toContain("Credentials are stripped");
     expect(reviewerMd).toContain("`background`");
+    expect(reviewerMd).toContain("`codeChanges`");
+    expect(reviewerMd).toContain("causeState");
     expect(reviewerMd).toContain("Newcomer check");
     expect(sharedMd).not.toContain("reuse the chat content");
     expect(sharedMd).toContain("Newcomer check");
@@ -220,6 +226,9 @@ describe("playbook schema matches the renderer", () => {
     expect(readme).toContain("`{head, base, ref?, pr?, mr?}`");
     expect(readme).toContain("GitHub/GitLab remote");
     expect(readme).toContain("| `background` |");
+    expect(readme).toContain("| `problem` |");
+    expect(readme).toContain("| `fix` |");
+    expect(readme).toContain("| `codeChanges` |");
     expect(readme).toContain("fresh-reader check");
     expect(readme).toContain("coverage: <path>:<range>");
     for (const text of [

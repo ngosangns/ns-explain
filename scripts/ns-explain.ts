@@ -70,6 +70,9 @@ reviewer manifest[15]{field,required}:
   edits        wording only: [{before, after, rule}] — old words, new words, and the rule for that pair
   featureTree  nested [{label, children, changes:[{kind, text|old, new, behavior, hunks:[{path, line, diff, explain}]}]}] — every change needs behavior (trigger, before/after, evidence); with a target and case change, every real main-source diff hunk must be quoted in full with a plain explain; uncovered hunks exit 2 listing coverage: <path>:<range>; only generated, lockfile, vendored, build, snapshot, binary files are excluded and shown with reasons
   background   required for reviewer explanations with a target: {product, users, area, problem, terms:[{term, explain}]} — newcomer background at top; facts from README/docs/code; explain terms at first use
+  problem      required with a target: {what, who, when, cause?, causeState?: known|unknown} — what was wrong or missing, who saw it, when, cause from code/commit/issue or causeState unknown; plain words
+  fix          required with a target: {what, why} — what was done and why this way; plain words
+  codeChanges  required with coverage: [{path, what, why}] — one per main source file; code names allowed here; real covered diffs show beside hunk explanations
   plainTerms   HTML paragraphs (features only, no identifiers)
   behavior     change only: {cases:[{trigger, kind?, beforeState?, afterState?, before?, after?, evidence?, untraced?}], untraced?} — required with a target; whole-change before/after side by side with base/current evidence; new feature says beforeState none, unknown old behavior says beforeState unknown
   endToEndFlows change only: [{title, steps:[{plain, detail?, terms?, change?, trigger?, beforeState?, before?, after?, afterState?, evidence?, branch?, untraced?}], untraced?}] — whole journey with expandable technical detail and before/after pair on touched steps; plain fields have no code names/status codes/unseen numbers

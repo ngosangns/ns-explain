@@ -27,6 +27,23 @@
       }
     ]
   },
+  "problem": {
+    "what": "Mỗi trang đơn hàng chỉ hiện 10 đơn nên nhân viên phải bấm chuyển trang nhiều lần.",
+    "who": "Nhân viên xử lý đơn hàng thấy điều này khi mở trang đơn hàng.",
+    "when": "Mỗi lần họ xem danh sách đơn hàng.",
+    "cause": "Mã cũ đặt mỗi trang chỉ có 10 đơn."
+  },
+  "fix": {
+    "what": "Mỗi trang đơn hàng giờ hiện 50 đơn và nút sang trang chỉ hiện khi còn đơn.",
+    "why": "Để nhân viên xem được nhiều đơn hơn trong một lần mà không phải bấm nhiều lần."
+  },
+  "codeChanges": [
+    {
+      "path": "orders/filter.ts",
+      "what": "Đổi giới hạn mỗi trang từ 10 đơn thành 50 đơn.",
+      "why": "Để trang đơn hàng lấy 50 đơn mỗi lần."
+    }
+  ],
   "featureTree": [
     {
       "label": "orders page",

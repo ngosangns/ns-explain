@@ -172,6 +172,9 @@ describe("playbook schema matches the renderer", () => {
       "beforeState",
       "evidence from the base",
       "required like the problem and the fix",
+      "At the top of the HTML page",
+      "target.pr",
+      "unknown host shows the text without a link",
     ]) expect(skill).toContain(text);
     expect(skill).not.toContain("pseudocode flows in chat");
     const reviewerMd = read("templates/reviewer/playbook.md");
@@ -191,6 +194,8 @@ describe("playbook schema matches the renderer", () => {
     expect(reviewerMd).toContain("`behavior`");
     expect(reviewerMd).toContain("beforeState");
     expect(reviewerMd).toContain("evidence");
+    expect(reviewerMd).toContain("`pr` / `mr`");
+    expect(reviewerMd).toContain("Credentials are stripped");
     expect(sharedMd).not.toContain("reuse the chat content");
     expect(sharedMd).toContain("Behaviour evidence");
     expect(sharedMd).toContain("ns-explain poll");
@@ -205,6 +210,8 @@ describe("playbook schema matches the renderer", () => {
     expect(readme).toContain("`components`");
     expect(readme).toContain("| `behavior` |");
     expect(readme).toContain("beforeState");
+    expect(readme).toContain("`{head, base, ref?, pr?, mr?}`");
+    expect(readme).toContain("GitHub/GitLab remote");
     expect(readme).toContain("coverage: <path>:<range>");
     for (const text of [
       "https://github.com/kunchenguid/lavish-axi",

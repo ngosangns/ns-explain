@@ -45,6 +45,39 @@ export interface CodeVersion {
   target: Target | null;
 }
 
+export type Forge = "github" | "gitlab";
+export interface RemoteCommit {
+  sha: string;
+  onRemote: boolean;
+  url?: string;
+}
+export interface RemoteBranch {
+  name: string;
+  local: boolean;
+  onRemote: boolean;
+  url?: string;
+}
+export interface RemoteRequest {
+  kind: "pr" | "mr";
+  number: number;
+  url?: string;
+}
+export interface TargetRemote {
+  /** Remote name in this repository, when one exists. */
+  remote: string | null;
+  /** Host after stripping credentials and credentials-like userinfo. */
+  host: string | null;
+  project: string | null;
+  forge: Forge | null;
+  webUrl: string | null;
+  base: RemoteCommit;
+  /** Null when the change ends in the working tree (uncommitted). */
+  head: RemoteCommit | null;
+  branch: RemoteBranch | null;
+  compareUrl: string | null;
+  request: RemoteRequest | null;
+}
+
 export interface Target {
   /** Full commit id where the change starts, or the empty tree for a first commit. */
   base: string;
@@ -56,6 +89,8 @@ export interface Target {
   /** Every real diff hunk, including pure renames and empty added/deleted files. */
   hunks: DiffHunk[];
   lines(path: string): LineChange;
+  /** Remote links for what is explained, verified against this repository. */
+  remote: TargetRemote;
 }
 
 /** A target that cannot be used. The page would show the wrong code, so `render` stops. */
@@ -72,6 +107,146 @@ function git(args: string[]): string | null {
 
 const slashes = (path: string) => path.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
 const short = (id: string) => id.slice(0, 10);
+
+const encodeRef = (ref: string) => ref.split("/").map((part) => encodeURIComponent(part)).join("/");
+
+/** Parse a git remote URL into a web project URL, dropping credentials and SSH transport details. */
+export function parseRemoteUrl(raw: string): {
+  host: string; project: string; webUrl: string | null; forge: Forge | null;
+} | null {
+  const value = raw.trim();
+  if (!value) return null;
+  let hostname = "";
+  let port = "";
+  let path = "";
+  let http = false;
+  let httpScheme = "https";
+  const url = /^([a-z][a-z0-9+.-]*):\/\/([^/]+)\/(.*)$/i.exec(value);
+  if (url) {
+    const scheme = url[1].toLowerCase();
+    http = scheme === "http" || scheme === "https";
+    if (scheme === "http") httpScheme = "http";
+    const authority = url[2];
+    const at = authority.lastIndexOf("@");
+    const bare = at >= 0 ? authority.slice(at + 1) : authority;
+    const hp = /^([^:]+)(?::(\d+))?$/.exec(bare);
+    if (!hp) return null;
+    hostname = hp[1];
+    port = hp[2] ?? "";
+    path = url[3].replace(/[?#].*$/, "");
+  } else {
+    // scp-like form: [user[:pass]@]host:path — drop any credentials before the host.
+    const at = value.lastIndexOf("@");
+    const bare = at >= 0 ? value.slice(at + 1) : value;
+    const colon = bare.indexOf(":");
+    if (colon <= 0) return null;
+    hostname = bare.slice(0, colon);
+    path = bare.slice(colon + 1);
+  }
+  if (!hostname || !path || hostname.startsWith("-")) return null;
+  path = path.replace(/^\/+|\/+$/g, "");
+  if (path.endsWith(".git")) path = path.slice(0, -4);
+  if (!path) return null;
+  const lower = hostname.toLowerCase();
+  const forge: Forge | null = lower === "github.com" || lower.includes("github")
+    ? "github"
+    : lower === "gitlab.com" || lower.includes("gitlab")
+      ? "gitlab"
+      : null;
+  const shownHost = http && port ? `${hostname}:${port}` : hostname;
+  const encodedPath = path.split("/").map((part) => encodeURIComponent(part)).join("/");
+  const webUrl = forge ? `${httpScheme}://${shownHost}/${encodedPath}` : null;
+  return { host: shownHost, project: path, webUrl, forge };
+}
+
+function remoteNameFor(branch?: string): string | null {
+  const remotes = (git(["remote"]) ?? "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  if (branch && !branch.startsWith("-")) {
+    const configured = (git(["config", "--get", `branch.${branch}.remote`]) ?? "").trim();
+    if (configured && configured !== "." && remotes.includes(configured)) return configured;
+  }
+  if (remotes.includes("origin")) return "origin";
+  return remotes[0] ?? null;
+}
+
+function requestField(raw: Record<string, unknown>, ref?: string): RemoteRequest | null {
+  for (const field of ["pr", "mr"] as const) {
+    const value = raw[field];
+    if (value == null || value === "") continue;
+    if (typeof value === "number" && Number.isInteger(value) && value > 0)
+      return { kind: field, number: value };
+    if (typeof value === "string") {
+      const digits = value.trim().replace(/^[#!]/, "");
+      if (/^\d+$/.test(digits) && Number(digits) > 0) return { kind: field, number: Number(digits) };
+    }
+    throw new TargetError(`target.${field} must be a request number`);
+  }
+  if (ref) {
+    const text = ref.trim();
+    const pr = /^PR\s*#?\s*(\d+)$/i.exec(text);
+    if (pr && Number(pr[1]) > 0) return { kind: "pr", number: Number(pr[1]) };
+    const mr = /^MR\s*!?\s*(\d+)$/i.exec(text);
+    if (mr && Number(mr[1]) > 0) return { kind: "mr", number: Number(mr[1]) };
+    const bareMr = /^!(\d+)$/.exec(text);
+    if (bareMr && Number(bareMr[1]) > 0) return { kind: "mr", number: Number(bareMr[1]) };
+  }
+  return null;
+}
+
+function remoteTarget(base: string, head: string | null, branchName: string | undefined, request: RemoteRequest | null): TargetRemote {
+  const remote = remoteNameFor(branchName);
+  const rawUrl = remote ? (git(["remote", "get-url", remote]) ?? "").trim() : "";
+  const parsed = rawUrl ? parseRemoteUrl(rawUrl) : null;
+  const forge = parsed?.forge ?? null;
+  const webUrl = parsed?.webUrl ?? null;
+  const contains = (sha: string) => {
+    if (!remote || !/^[0-9a-f]{7,64}$/i.test(sha)) return false;
+    const refs = git(["for-each-ref", "--contains", sha, "--format=%(refname)", `refs/remotes/${remote}`]);
+    return Boolean(refs && refs.trim());
+  };
+  const commitUrl = (sha: string, onRemote: boolean): string | undefined => {
+    if (!onRemote || !webUrl || !forge) return undefined;
+    return forge === "github" ? `${webUrl}/commit/${sha}` : `${webUrl}/-/commit/${sha}`;
+  };
+  const baseOn = contains(base);
+  const headOn = head ? contains(head) : false;
+  const baseInfo: RemoteCommit = { sha: base, onRemote: baseOn, ...(commitUrl(base, baseOn) ? { url: commitUrl(base, baseOn) } : {}) };
+  const headInfo: RemoteCommit | null = head
+    ? { sha: head, onRemote: headOn, ...(commitUrl(head, headOn) ? { url: commitUrl(head, headOn) } : {}) }
+    : null;
+  let branch: RemoteBranch | null = null;
+  if (branchName) {
+    const local = git(["show-ref", "--verify", "--quiet", `refs/heads/${branchName}`]) !== null;
+    const onRemote = Boolean(remote && git(["show-ref", "--verify", "--quiet", `refs/remotes/${remote}/${branchName}`]) !== null);
+    const url = onRemote && webUrl && forge
+      ? (forge === "github" ? `${webUrl}/tree/${encodeRef(branchName)}` : `${webUrl}/-/tree/${encodeRef(branchName)}`)
+      : undefined;
+    branch = { name: branchName, local, onRemote, ...(url ? { url } : {}) };
+  }
+  const requestInfo: RemoteRequest | null = request
+    ? {
+      ...request,
+      ...(request && webUrl && forge
+        ? { url: forge === "github" ? `${webUrl}/pull/${request.number}` : `${webUrl}/-/merge_requests/${request.number}` }
+        : {}),
+    }
+    : null;
+  const compareUrl = webUrl && forge && baseOn && head && headOn
+    ? (forge === "github" ? `${webUrl}/compare/${base}...${head}` : `${webUrl}/-/compare/${base}...${head}`)
+    : null;
+  return {
+    remote,
+    host: parsed?.host ?? null,
+    project: parsed?.project ?? null,
+    forge,
+    webUrl,
+    base: baseInfo,
+    head: headInfo,
+    branch,
+    compareUrl,
+    request: requestInfo,
+  };
+}
 
 function onDisk(path: string): string | null {
   try {
@@ -270,6 +445,8 @@ export function openVersion(raw: unknown, warnings: string[]): CodeVersion {
   };
   const [baseName, headName, ref] = [text("base"), text("head"), text("ref")];
   if (!baseName && !headName) throw new TargetError("target needs head, or base for uncommitted changes");
+  const request = requestField(rec as Record<string, unknown>, ref);
+  const branchName = request && ref && /^(?:PR\s*#?\s*\d+|MR\s*!?\s*\d+|!\d+)$/i.test(ref.trim()) ? undefined : ref;
 
   const head = headName ? commitOf("head", headName) : null;
   const tip = head ?? commitOf("head", "HEAD");
@@ -328,5 +505,9 @@ export function openVersion(raw: unknown, warnings: string[]): CodeVersion {
   // Only a file of the change may fall back: any other missing file is a mistake in the manifest.
   const gone = new Set(files.flatMap((f) => (f.from ? [f.path, f.from] : [f.path])));
   const read = cached((path) => now(path) ?? (gone.has(path) ? readBefore(path) : null));
-  return { read, readBefore, target: { base, head, ref, files, hunks, lines } };
+  return {
+    read,
+    readBefore,
+    target: { base, head, ref, files, hunks, lines, remote: remoteTarget(base, head, branchName, request) },
+  };
 }

@@ -14,7 +14,7 @@ import { secretDiffReason } from "../../core/secrets.ts";
 import { checkHunk, checkPlace, holdsQuote, placeProblem } from "../../core/locate.ts";
 import { checkFeatureCoverage } from "../../core/coverage.ts";
 import type { CoverageResult } from "../../core/coverage.ts";
-import type { CodeVersion, Target } from "../../core/target.ts";
+import type { CodeVersion, Target, TargetRemote } from "../../core/target.ts";
 import type { RenderContext, Template, TemplateResult } from "../../core/template.ts";
 import { L10N } from "./l10n.ts";
 import { END_TO_END_CSS } from "./flow-css.ts";
@@ -993,10 +993,44 @@ function renderSkipped(raw: Manifest["skipped"], heading: string, warnings: stri
     : "";
 }
 
+function renderRemoteLinks(remote: TargetRemote, t: Copy): string {
+  const note = (text: string) => `<span class="nsx-remote-note">${escHtml(text)}</span>`;
+  const link = (url: string, label: string) =>
+    `<a class="nsx-remote-link" href="${escAttr(url)}" target="_blank" rel="noopener noreferrer">${escHtml(label)}</a>`;
+  const sep = `<span class="nsx-remote-sep" aria-hidden="true">·</span>`;
+  if (!remote.remote) return note(t.remote.noRemote);
+  const items: string[] = [];
+  const known = Boolean(remote.forge && remote.webUrl);
+  if (!known) {
+    items.push(note(remote.host ? t.remote.unknownHost(remote.host, remote.project ?? "") : t.remote.unknownRemote(remote.remote)));
+  }
+  if (remote.request) {
+    const label = t.remote.request(remote.request.kind, remote.request.number);
+    items.push(known && remote.request.url ? link(remote.request.url, label) : note(label));
+  }
+  if (remote.branch) {
+    const label = remote.branch.onRemote
+      ? t.remote.branch(remote.branch.name)
+      : remote.branch.local ? t.remote.branchLocal(remote.branch.name) : t.remote.branchNotRemote(remote.branch.name);
+    items.push(known && remote.branch.url && remote.branch.onRemote ? link(remote.branch.url, label) : note(label));
+  }
+  if (remote.compareUrl && known && remote.head) {
+    items.push(link(remote.compareUrl, t.remote.compare(remote.base.sha.slice(0, 10), remote.head.sha.slice(0, 10))));
+  }
+  const baseLabel = t.remote.baseCommit(remote.base.sha.slice(0, 10));
+  items.push(known && remote.base.onRemote && remote.base.url ? link(remote.base.url, baseLabel) : note(t.remote.notOnRemote(baseLabel)));
+  if (remote.head) {
+    const headLabel = t.remote.headCommit(remote.head.sha.slice(0, 10));
+    items.push(known && remote.head.onRemote && remote.head.url ? link(remote.head.url, headLabel) : note(t.remote.notOnRemote(headLabel)));
+  }
+  return `<span class="nsx-remote-k">${escHtml(t.remote.title)}:</span> ${items.join(sep)}`;
+}
+
 function targetNote(target: Target | null, t: Copy): string {
   if (!target) return "";
   const id = (commit: string) => `<code class="font-mono">${escHtml(commit.slice(0, 10))}</code>`;
-  return t.target(target.head && id(target.head), id(target.base), escHtml(target.ref ?? ""));
+  const main = t.target(target.head && id(target.head), id(target.base), escHtml(target.ref ?? ""));
+  return `${main}<br><span class="nsx-remote">${renderRemoteLinks(target.remote, t)}</span>`;
 }
 
 // The plan this change implements: which of its steps touch a file of the change.

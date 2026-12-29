@@ -61,7 +61,7 @@ common manifest fields:
   files        extra repo-relative paths to embed beyond auto-detected refs
 
 reviewer manifest[15]{field,required}:
-  target       {head, base, ref} — commit ids of the explained version. Write it for a commit, a branch, or a pull request. Without it the page reads the working tree
+  target       {head, base, ref?, pr?, mr?} — commit ids of the explained version, plus branch and PR/MR number; top of page links them on the repo's GitHub/GitLab remote (credentials stripped; unpushed/local-only noted instead of dead links; uncommitted links base commit). Without it the page reads the working tree
   case         "change" (default) | "review" | "fault" | "map" | "wording" — which sections the page shows
   title*       document title
   oneLiner*    one-sentence summary from chat (plain; no identifiers, status codes, or unseen numbers)

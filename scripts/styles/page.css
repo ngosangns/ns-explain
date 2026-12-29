@@ -47,6 +47,14 @@
 [data-theme="dark"] { --on-chart-1: #000000; --on-chart-2: #000000; --on-chart-3: #000000; --on-chart-4: #ffffff; --on-chart-5: #000000; --on-chart-6: #000000; }
 
 @layer components {
+  /* Remote links at the top of the page: plain linked targets and muted notes. */
+  .nsx-remote { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.45rem; min-inline-size: 0; }
+  .nsx-remote-k { font-size: 0.75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .nsx-remote-link { color: var(--accent-text, var(--accent)); text-decoration: underline; text-underline-offset: 0.15em; overflow-wrap: anywhere; }
+  .nsx-remote-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 0.25rem; }
+  .nsx-remote-note { color: var(--muted); overflow-wrap: anywhere; }
+  .nsx-remote-sep { color: var(--muted); }
+
   /* Author HTML from a manifest: HeroUI's prose classes set no gap between blocks. */
   .nsx-prose > * + * { margin-block-start: 0.75rem; }
   .nsx-prose { overflow-wrap: anywhere; min-inline-size: 0; }

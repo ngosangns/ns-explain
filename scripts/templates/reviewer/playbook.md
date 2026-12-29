@@ -265,11 +265,21 @@ Fields:
   - `base` — the commit id where the change starts. `render` uses the point where
     the two lines of history split. Without `base`, the page explains the one
     commit `head`.
-  - `ref` — optional. The branch or the pull request that `head` came from.
-    `render` warns when that branch has moved on.
-    Leave it out for one commit: later commits do not change that page.
+  - `ref` — optional. The branch that `head` came from. `render` warns when that
+    branch has moved on. Leave it out for one commit: later commits do not change
+    that page. A `ref` written as `PR #12` or `MR !12` is treated as a request
+    number too.
+  - `pr` / `mr` — optional request number (integer or `#12` / `!12`). Use `pr`
+    for GitHub and `mr` for GitLab; the page links the PR/MR page when the remote
+    is known.
   Write commit ids, not branch names: a branch moves, and the next render would
   explain other code. A target that git cannot find stops `render` with exit code 2.
+  At the top of the page the target note links the explained PR/MR, branch and
+  compare view, and base/head commits on the repository's own remote for GitHub
+  or GitLab (including self-hosted hosts). Credentials are stripped from the
+  remote URL. Only what exists on the remote gets a link: an unpushed commit or
+  local-only branch says so instead of a dead link, uncommitted changes show the
+  base commit, an unknown host shows text without a link, and no remote says so.
 - `skipped` — `change` only. `[{path, why}]`: changed files that the page does not
   explain. The page shows the list. With a `target`, main source files cannot be
   skipped: name file or ranges that fall in one of the exclusion classes below

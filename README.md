@@ -125,7 +125,7 @@ marked `*` are required.
 | --- | --- |
 | `name` | Output file name. Defaults to the manifest filename stem. |
 | `lang` | `"vi"` (default) or `"en"`. Sets section labels and the diagram legend. |
-| `target` | `{head, base, ref?}`: the commit ids of the explained version. Without `head`, the change ends in the working tree. Without `target`, the page reads the files on disk. |
+| `target` | `{head, base, ref?, pr?, mr?}`: the commit ids of the explained version. Without `head`, the change ends in the working tree. Without `target`, the page reads the files on disk. `ref` is the source branch; `pr`/`mr` is the request number. At the top of the page the target note links the PR/MR, branch + compare view, and base/head commits on the repository's own GitHub/GitLab remote (self-hosted included), stripping credentials; unpushed commits/local-only branches show a note instead of a dead link, uncommitted changes link the base commit, unknown hosts show text without a link. |
 | `title`* | Document title. |
 | `oneLiner`* | First chat sentence: who does what, then what the user sees. Plain, no function or file names, status codes, or unseen numbers. |
 | `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, behavior, hunks: [{path, line, diff, explain}]}`. Features only: no identifiers, file names, status codes, or unseen measurements. `behavior` is required on every change (triggered before/after, side-by-side in the popover; added changes default before to none, removed changes default after to none). With a `target` and `case: "change"`, every real changed hunk of a main source file must be quoted in full in one hunk with a plain `explain`; partial quotes, catch-all items such as "Other changes", and unquoted added/deleted/renamed files fail with exit code 2 and list `coverage: <path>:<range>`. Only generated files, lockfiles, vendored code, build output, snapshots, and binary files are excluded; the page lists them with reasons. Tests and configuration count as main source. |
@@ -167,7 +167,7 @@ playbook. Run `node scripts/ns-explain.ts templates` to list them.
 ### Reviewer
 
 Explains a code change. The chat reply has the four plain items the skill lists.
-The HTML page opens with plain terms, then the required behaviour before/after
+The top note links the explained commit(s), branch/compare view, and PR/MR on the repository's own remote when it is GitHub or GitLab (including self-hosted), from the manifest `target` fields; credentials are stripped and remote links appear only for what exists on the remote. The HTML page opens with plain terms, then the required behaviour before/after
 section: each case shows its shared trigger above side-by-side **Before** /
 **After** columns, including error and edge cases, with base/current evidence
 where available (taken from the base code or a real run; a new feature says

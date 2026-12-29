@@ -27,6 +27,20 @@ export interface EndToEndCopy {
   untraced: string;
   branches: Record<"main" | "error" | "wait" | "retry", string>;
 }
+export interface RemoteCopy {
+  title: string;
+  noRemote: string;
+  unknownRemote: (name: string) => string;
+  unknownHost: (host: string, project: string) => string;
+  request: (kind: "pr" | "mr", n: number) => string;
+  branch: (name: string) => string;
+  branchLocal: (name: string) => string;
+  branchNotRemote: (name: string) => string;
+  compare: (base: string, head: string) => string;
+  baseCommit: (sha: string) => string;
+  headCommit: (sha: string) => string;
+  notOnRemote: (label: string) => string;
+}
 export interface BehaviorCopy {
   title: string;
   trigger: string;
@@ -64,6 +78,7 @@ export interface CoverageCopy {
 export interface Copy {
   /** Header line. The arguments are HTML. */
   target: (to: string | null, from: string, ref: string) => string;
+  remote: RemoteCopy;
   skipped: string;
   plan: PlanCopy;
   review: ReviewCopy;
@@ -85,6 +100,20 @@ export interface Copy {
 export const L10N: Record<Lang, Copy> = {
   vi: {
     target: (to, from, ref) => `${to ? `Giải thích code ở commit ${to}` : "Giải thích code đang sửa, chưa commit"}${ref ? ` (${ref})` : ""}, so với ${from}.`,
+    remote: {
+      title: "Remote",
+      noRemote: "Chưa cấu hình remote cho kho mã này.",
+      unknownRemote: (name) => `Remote ${name} không phải GitHub hay GitLab — không có link.`,
+      unknownHost: (host, project) => `Remote ${host}/${project} không rõ là GitHub hay GitLab — không có link.`,
+      request: (kind, n) => (kind === "mr" ? `MR !${n}` : `PR #${n}`),
+      branch: (name) => `Nhánh ${name}`,
+      branchLocal: (name) => `Nhánh ${name} — chỉ có ở máy này, chưa có trên remote`,
+      branchNotRemote: (name) => `Nhánh ${name} — không có trên remote`,
+      compare: (base, head) => `So sánh ${base}...${head}`,
+      baseCommit: (sha) => `Commit gốc ${sha}`,
+      headCommit: (sha) => `Commit ${sha}`,
+      notOnRemote: (label) => `${label} — chưa đẩy lên remote`,
+    },
     skipped: "File đã đổi nhưng không giải thích",
     plan: {
       title: "Kế hoạch liên quan", fileDesc: "Kế hoạch mà change này thực hiện.",
@@ -155,6 +184,20 @@ export const L10N: Record<Lang, Copy> = {
   },
   en: {
     target: (to, from, ref) => `${to ? `Explains the code at commit ${to}` : "Explains uncommitted code"}${ref ? ` (${ref})` : ""}, compared with ${from}.`,
+    remote: {
+      title: "Remote",
+      noRemote: "No remote is configured for this repository.",
+      unknownRemote: (name) => `Remote ${name} is not a GitHub or GitLab host — link omitted.`,
+      unknownHost: (host, project) => `Remote ${host}/${project} is not a known GitHub or GitLab host — link omitted.`,
+      request: (kind, n) => (kind === "mr" ? `MR !${n}` : `PR #${n}`),
+      branch: (name) => `Branch ${name}`,
+      branchLocal: (name) => `Branch ${name} — local only, not on the remote`,
+      branchNotRemote: (name) => `Branch ${name} — not on the remote`,
+      compare: (base, head) => `Compare ${base}...${head}`,
+      baseCommit: (sha) => `Base commit ${sha}`,
+      headCommit: (sha) => `Commit ${sha}`,
+      notOnRemote: (label) => `${label} — not on the remote`,
+    },
     skipped: "Changed files not explained here",
     plan: {
       title: "Related plan", fileDesc: "The plan this change carries out.",

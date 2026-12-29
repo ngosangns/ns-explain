@@ -1,6 +1,7 @@
 // The fixed page shell: head, header, file store, popovers, comment layer bundle. A template supplies only
 // the sections between the header and the stores.
 
+import { readFileSync } from "node:fs";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -14,6 +15,19 @@ import { SHARED_COPY } from "./l10n.ts";
 import type { Lang } from "./template.ts";
 
 const CORE_DIR = dirname(fileURLToPath(import.meta.url)); // scripts/core/
+
+const BRAND_SVG = readFileSync(join(CORE_DIR, "brand-icon.svg"), "utf8").trim();
+const BRAND_FAVICON = `data:image/svg+xml,${encodeURIComponent(
+  BRAND_SVG.replace(/\s*\n\s*/g, " ").replace(/>\s+</g, "><"),
+)}`;
+
+/** Inline copy of the original ns-explain icon: braces around plain lines. */
+function brandIcon(size: number, cls: string): string {
+  return BRAND_SVG
+    .replace(/width="32" height="32"/, `width="${size}" height="${size}"`)
+    .replace(/role="img" aria-label="ns-explain"/, 'aria-hidden="true"')
+    .replace("<svg ", `<svg class="${cls}" `);
+}
 
 const SYSTEM_THEME_SCRIPT = `<script>
   const themeQuery = matchMedia("(prefers-color-scheme: dark)");
@@ -63,7 +77,7 @@ function navigation(items: NavItem[], label: string): { sidebar: string; phoneba
   const links = (extra: string) => items.map((i) =>
     `<a class="button button--ghost button--full-width justify-start h-auto min-h-9 py-1.5 text-start whitespace-normal ${extra}" href="#${escAttr(i.id)}">${escHtml(i.title)}</a>`,
   ).join("");
-  const brand = `<div class="text-lg font-semibold whitespace-nowrap">ns-explain</div>`;
+  const brand = `<div class="nsx-brand flex items-center gap-2 text-lg font-semibold whitespace-nowrap">${brandIcon(24, "nsx-brand-icon size-6 shrink-0")}<span>ns-explain</span></div>`;
   const sidebar = `<aside class="nsx-shell-nav sticky top-0 flex h-dvh w-60 shrink-0 flex-col gap-1 overflow-y-auto px-3 max-md:hidden">
     <div class="px-3 py-5">${brand}</div>
     <nav class="flex flex-col gap-1 pb-4" aria-label="${escAttr(label)}">${links("")}</nav>
@@ -158,6 +172,7 @@ export async function renderShell(input: ShellInput): Promise<string> {
     LIBS: libs.length ? libs.join("\n") + "\n" : "",
     FILE_STORE: escJson(input.store),
     CONCEPTS: escJson(input.concepts),
+    FAVICON: BRAND_FAVICON,
     UI: escJson({
       viewFile: shared.viewFile,
       ...input.ui,

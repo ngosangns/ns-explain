@@ -1110,6 +1110,22 @@ describe("components", () => {
   });
 });
 
+describe("brand icon", () => {
+  test("inlines the original icon as favicon and header logo, offline", () => {
+    const r = render(manifest({ lang: "en" }));
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings).toEqual([]);
+    expect(r.html).toContain('<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,');
+    expect(r.html).toContain("%230F766E");
+    expect(r.html).toContain("%2399F6E4");
+    expect(r.html).toContain('class="nsx-brand-icon size-6 shrink-0"');
+    expect(r.html.match(/class="nsx-brand-icon/g)?.length).toBe(2);
+    expect(r.html).toContain('viewBox="0 0 32 32"');
+    expect(r.html).not.toContain('rel="icon" href="http');
+    expect(r.html).not.toContain("<link rel=\"icon\" href=\"/");
+  });
+});
+
 describe("review page wiring", () => {
   test("the page allows same-origin review API calls, carries the send labels, and has no token in a standalone copy", () => {
     const r = render(manifest({ lang: "en" }));

@@ -1,3 +1,5 @@
+<img src="scripts/core/brand-icon.svg" width="64" height="64" alt="ns-explain icon">
+
 # ns-explain
 
 Explain a code change in plain language, or plan work with sourced research,

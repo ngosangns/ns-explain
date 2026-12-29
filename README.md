@@ -133,17 +133,18 @@ marked `*` are required.
 | `target` | `{head, base, ref?}`: the commit ids of the explained version. Without `head`, the change ends in the working tree. Without `target`, the page reads the files on disk. |
 | `title`* | Document title. |
 | `oneLiner`* | First chat sentence: who does what, then what the user sees. Plain, no function or file names, status codes, or unseen numbers. |
-| `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, hunks: [{path, line, diff, explain}]}`. Features only: no identifiers, file names, status codes, or unseen measurements. |
+| `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, hunks: [{path, line, diff, explain}]}`. Features only: no identifiers, file names, status codes, or unseen measurements. With a `target` and `case: "change"`, every real changed hunk of a main source file must be quoted in full in one hunk with a plain `explain`; partial quotes, catch-all items such as "Other changes", and unquoted added/deleted/renamed files fail with exit code 2 and list `coverage: <path>:<range>`. Only generated files, lockfiles, vendored code, build output, snapshots, and binary files are excluded; the page lists them with reasons. Tests and configuration count as main source. |
 | `plainTerms` | HTML paragraphs in plain language, the chat retelling. Features only, with the same number rule. |
+| `components` | `change` only. `[{id, name, what, receives, handsOn, talksTo, external?, change?, before?, flowSteps?, graphNodes?, detail, terms, untraced?}]`: one card per system part, including unchanged and external (`external: true`) parts. Plain `name`, `what`, `receives`, `handsOn`, `before`, and `untraced` stay free of code names, status codes, and unseen numbers; `detail` is HTML with `.ref` spans and `terms` explains each technical term in place. `flowSteps` lists zero-based `{flow, step}` links to the end-to-end flow and `graphNodes` lists diagram node ids; the page links both ways and highlights the node on click. `change` marks touched components and `before` says what was different. |
 | `endToEndFlows` | `change` only. `[{title, steps, untraced?}]`: one entry per flow, from the user's first action to what they finally see. Each step is `{plain, detail?, terms?, change?, before?, branch?}`. Plain sentences come first; `detail` is HTML with `.ref` spans, and `terms` explains each technical term in place. `change` marks touched steps (`same`, `added`, `modified`, `removed`) and `before` says what was different before; `branch` marks `main`, `error`, `wait`, or `retry`. Plain fields stay free of code names, status codes, and unseen numbers; technical detail is expandable in the page. `untraced` records what was not traced. |
-| `lenses` | `{creational, structural, behavioral}` HTML fragments. Components are named with `<span class="ref" data-path data-line data-desc>`, and technical names, status codes, retry counts, buffer times, and internal measurements live in the end-to-end flow's technical detail, these lenses, and the diagram. |
+| `lenses` | `{creational, structural, behavioral}` HTML fragments. Components are named with `<span class="ref" data-path data-line data-desc>`, and technical names, status codes, retry counts, buffer times, and internal measurements live in the end-to-end flow's and components' technical detail, these lenses, and the diagram. |
 | `pseudocode` | `[{title, code}]`, one per flow, HTML only. |
 | `concepts` | `[{term, explain}]`. `render` wraps each term in the prose with a click popover. |
 | `graph`* | The diagram, see below. |
 | `theme` | `"system"` (default, follows the OS) `"light"`, or `"dark"`. |
 | `extraHead` | Raw HTML appended to `<head>`, for project fonts or tokens. |
 | `files` | Extra repo-relative paths to embed besides the auto-detected ones. |
-| `skipped` | `[{path, why}]`: changed files that the page does not explain. |
+| `skipped` | `[{path, why}]`: changed files that the page does not explain. Main source files cannot be skipped: `render` warns and coverage requires their hunks in `featureTree`; the coverage section lists excluded files with reasons. |
 | `testResults` | Optional, adds a last "Test results" section. Shape: `{command, environment?, scope: "full" \| "package" \| "related", scopeNote, passed, total, skipped?, failed: [{name, message}], earlier?: [{label, passed, total, failed, cause?}], files: [{path, line?, desc?, tests: [{kind: "added" \| "modified", name, line?, behavior}]}]}`. Use `{notRun: "reason", files}` when nothing was run. Counts must come from a run that really happened. `render` warns on `passed > total`, failures with all-pass counts, a test with no `behavior`, and an unreadable spec path. |
 
 The diagram is a single graph; types are in `scripts/src/types.ts`:
@@ -170,17 +171,22 @@ playbook. Run `node scripts/ns-explain.ts templates` to list them.
 ### Reviewer
 
 Explains a code change. The chat reply has the four plain items the skill lists.
-The HTML page opens with plain terms, then one end-to-end flow per flow from
-the user's first action to what they finally see: plain steps with touched
+The HTML page opens with plain terms, then one end-to-end flow per flow from the
+user's first action to what they finally see: plain steps with touched
 steps and branches marked, expandable technical detail beside each step, and
-technical terms explained in place. Below that, the feature tree, the three
-lenses, the interactive diagram, and the pseudocode flows render under the
-heading "Phần cho người đọc code" ("For readers of code"). The manifest field
-`case` picks the sections. Omit `case` and the page is `change`; `fault` drops
-the feature tree and the creational lens, `map` explains existing code and does
-not need a diff, `wording` shows plain terms and before-and-after edits, and
-`review` shows findings and what to do before merge. A manifest without
-`template` is a reviewer manifest.
+technical terms explained in place. Next, the components section gives one card
+per system part in plain words: what it is and does, what it receives, what it
+hands on, which parts it talks to, whether it is external, and what changed
+before, with links to flow steps and diagram nodes and expandable technical
+detail. Below that, the feature tree, the changed-files coverage list (with
+each excluded file and its reason), the three lenses, the interactive diagram,
+and the pseudocode flows render under the heading "Phần cho người đọc code"
+("For readers of code"). The manifest field `case` picks the sections. Omit
+`case` and the page is `change`; `fault` drops the feature tree and the
+creational lens, `map` explains existing code and does not need a diff,
+`wording` shows plain terms and before-and-after edits, and `review` shows
+findings and what to do before merge. A manifest without `template` is a
+reviewer manifest.
 The optional `plan` field holds the path of a planner manifest that the change
 implements. The `change` case shows that link.
 

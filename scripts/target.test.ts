@@ -61,6 +61,20 @@ const hunk = (path: string, diff: string, line?: number) => [{
   label: "orders page",
   children: [{ label: "rows", changes: [{ kind: "modified", old: "ten", new: "fifty", hunks: [{ path, line, diff, explain: "More rows." }] }] }],
 }];
+const treeWith = (hunks: { path: string; diff: string; explain?: string }[]) => [{
+  label: "orders page",
+  children: [{
+    label: "rows",
+    changes: [{
+      kind: "modified", old: "ten", new: "fifty",
+      hunks: hunks.map((h) => ({ ...h, explain: h.explain ?? "More rows." })),
+    }],
+  }],
+}];
+const twoBranchTree = () => treeWith([
+  { path: "a.ts", diff: "- export const LIMIT = 10;\n+ export const LIMIT = 50;", explain: "More rows." },
+  { path: "gone.ts", diff: "- export const old = 1;", explain: "The old file is gone." },
+]);
 const text = (r: { warnings: string[] }) => r.warnings.join("\n");
 
 describe("the page shows the explained version", () => {
@@ -79,13 +93,12 @@ describe("the page shows the explained version", () => {
     const page = r.render({
       target: { base: r.base, head: r.head, ref: "feature" },
       oneLiner: `${ref("a.ts", 1, "LIMIT")} is 50.`,
-      featureTree: hunk("a.ts", "- export const LIMIT = 10;\n+ export const LIMIT = 50;", 1),
-      skipped: [{ path: "gone.ts", why: "Nothing used it." }],
+      featureTree: twoBranchTree(),
     });
     expect(page.warnings).toEqual([]);
     expect(page.store["a.ts"]).toBe("export const LIMIT = 50;\n");
     expect(page.html).toContain(`Explains the code at commit <code class="font-mono">${r.head.slice(0, 10)}</code> (feature)`);
-    expect(page.html).toContain("Nothing used it.");
+    expect(page.html).toContain('data-kind="main"');
   });
 
   test("should still render an old manifest from the working tree", () => {
@@ -97,7 +110,11 @@ describe("the page shows the explained version", () => {
 
   test("should embed the last text of a deleted file", () => {
     const r = twoBranches();
-    const page = r.render({ target: { base: r.base, head: r.head }, oneLiner: `${ref("gone.ts", 1, "old")} and ${ref("a.ts", 1, "LIMIT")}.` });
+    const page = r.render({
+      target: { base: r.base, head: r.head },
+      oneLiner: `${ref("gone.ts", 1, "old")} and ${ref("a.ts", 1, "LIMIT")}.`,
+      featureTree: twoBranchTree(),
+    });
     expect(page.warnings).toEqual([]);
     expect(page.store["gone.ts"]).toBe("export const old = 1;\n");
   });
@@ -105,7 +122,7 @@ describe("the page shows the explained version", () => {
   test("should report a file that is on disk but not in the explained commit", () => {
     const r = twoBranches();
     r.write({ "later.ts": "x" });
-    const page = r.render({ target: { base: r.base, head: r.head }, files: ["later.ts"] });
+    const page = r.render({ target: { base: r.base, head: r.head }, files: ["later.ts"], featureTree: twoBranchTree() });
     expect(page.err).toContain("missing file (referenced but unreadable): later.ts");
     expect(page.store).toEqual({});
   });
@@ -113,36 +130,54 @@ describe("the page shows the explained version", () => {
   test("should compare with the point where the branch started", () => {
     const r = twoBranches();
     const main = r.commit({ "other.ts": "x\n" });
-    const page = r.render({ target: { base: main, head: r.head }, files: ["a.ts", "gone.ts"] });
+    const page = r.render({ target: { base: main, head: r.head }, files: ["a.ts", "gone.ts"], featureTree: twoBranchTree() });
     expect(page.warnings).toEqual([]);
   });
 
   test("should explain one commit when base is left out, also the first commit", () => {
     const r = twoBranches();
-    const tree = (diff: string) => ({ featureTree: hunk("a.ts", diff), skipped: [{ path: "gone.ts", why: "Old." }] });
-    expect(r.render({ target: { head: r.head }, ...tree("+ export const LIMIT = 50;") }).warnings).toEqual([]);
-    expect(r.render({ target: { head: r.base }, ...tree("+ export const LIMIT = 10;") }).warnings).toEqual([]);
+    const modified = treeWith([
+      { path: "a.ts", diff: "- export const LIMIT = 10;\n+ export const LIMIT = 50;" },
+      { path: "gone.ts", diff: "- export const old = 1;" },
+    ]);
+    const first = treeWith([
+      { path: "a.ts", diff: "+ export const LIMIT = 10;" },
+      { path: "gone.ts", diff: "+ export const old = 1;" },
+    ]);
+    expect(r.render({ target: { head: r.head }, featureTree: modified }).warnings).toEqual([]);
+    expect(r.render({ target: { head: r.base }, featureTree: first }).warnings).toEqual([]);
   });
 
   test("should read paths from a folder below the repository root", () => {
     const r = repo();
     const base = r.commit({ "app/a.ts": "old\n", "lib/b.ts": "old\n" });
     const head = r.commit({ "app/a.ts": "new\n", "lib/b.ts": "new\n" });
-    const page = r.render({ target: { base, head }, featureTree: hunk("a.ts", "-old\n+new") }, "app");
-    expect(page.warnings).toEqual(["target: 1 of 2 changed files are not named on the page: ../lib/b.ts"]);
-    expect(r.render({ target: { base, head }, files: ["a.ts", "../lib/b.ts"] }, "app").store).toEqual({ "a.ts": "new\n", "../lib/b.ts": "new\n" });
+    const tree = treeWith([
+      { path: "a.ts", diff: "-old\n+new" },
+      { path: "../lib/b.ts", diff: "-old\n+new" },
+    ]);
+    const page = r.render({ target: { base, head }, featureTree: tree }, "app");
+    expect(page.warnings).toEqual([]);
+    expect(page.html).toContain("../lib/b.ts");
+    expect(r.render({ target: { base, head }, files: ["a.ts", "../lib/b.ts"], featureTree: tree }, "app").store).toEqual({ "a.ts": "new\n", "../lib/b.ts": "new\n" });
   });
 
   test("should explain uncommitted work with a base only, new files included", () => {
     const r = repo();
     const base = r.commit({ "a.ts": "old\n" });
     r.write({ "a.ts": "new\n", "[id].ts": "fresh\n" });
-    const page = r.render({ target: { base }, featureTree: hunk("[id].ts", "+fresh\n+invented") });
+    const page = r.render({
+      target: { base },
+      featureTree: treeWith([
+        { path: "[id].ts", diff: "+fresh\n+invented" },
+        { path: "a.ts", diff: "-old\n+new" },
+      ]),
+    });
     expect(page.warnings).toEqual([
-      "target: 1 of 2 changed files are not named on the page: a.ts",
       'featureTree: featureTree[0].children[0] "rows" hunks[0]: this line is not in the change of [id].ts: "+ invented"',
     ]);
     expect(page.html).toContain("Explains uncommitted code");
+    expect(page.html).toContain('data-status="added"');
   });
 
   test("should stop when the target cannot be used", () => {
@@ -157,12 +192,12 @@ describe("the page shows the explained version", () => {
   test("should warn when a target is a moving name, or when the branch moved on", () => {
     const r = twoBranches();
     const files = ["a.ts", "gone.ts"];
-    const named = text(r.render({ target: { base: "main", head: "feature" }, files }));
+    const named = text(r.render({ target: { base: "main", head: "feature" }, files, featureTree: twoBranchTree() }));
     expect(named).toContain(`target.head: "feature" can move to another commit — write "${r.head}"`);
     expect(named).toContain(`target.base: "main" can move to another commit — write "${r.base}"`);
     r.git("switch", "-q", "feature");
     r.commit({ "a.ts": "export const LIMIT = 99;\n" });
-    const moved = r.render({ target: { base: r.base, head: r.head, ref: "feature" }, files });
+    const moved = r.render({ target: { base: r.base, head: r.head, ref: "feature" }, files, featureTree: twoBranchTree() });
     expect(text(moved)).toContain("target: feature is now at");
     expect(moved.store["a.ts"]).toContain("50");
   });
@@ -173,9 +208,8 @@ describe("the page shows the explained version", () => {
     const header = ["-----BEGIN", "PRIVATE", "KEY-----"].join(" ");
     const head = r.commit({ "k.txt": `${header}\nonly-a-test-value\n` });
     r.git("checkout", "-q", base);
-    const page = r.render({ target: { base, head }, files: ["k.txt"], featureTree: hunk("k.txt", "+only-a-test-value") });
+    const page = r.render({ target: { base, head }, files: ["k.txt"], case: "map", lenses: { structural: "<p>s</p>" } });
     expect(text(page)).toContain("k.txt: not embedded — it holds a private key");
-    expect(text(page)).toContain("diff of k.txt left out");
     expect(page.html + page.err).not.toContain("only-a-test-value");
   });
 });
@@ -220,11 +254,23 @@ describe("wrong places and diffs warn", () => {
     const r = repo();
     const base = r.commit({ "a.ts": "const a = 1;\nconst b = 2;\n" });
     const head = r.commit({ "a.ts": "const a = 9;\nconst b = 2;\n" });
-    const check = (diff: string, path = "a.ts") => text(r.render({ target: { base, head }, files: ["a.ts"], featureTree: hunk(path, diff) }));
+    const check = (diff: string) => text(r.render({
+      target: { base, head },
+      files: ["a.ts"],
+      featureTree: treeWith([{ path: "a.ts", diff }]),
+    }));
     expect(check("-const a = 1;\n+const a = 9;\n const b = 2;")).toBe("");
-    expect(check("-const a = 7;\n+const a = 9;")).toContain('not in the change of a.ts: "- const a = 7;"');
-    expect(check("+const b = 2;")).toContain('not in the change of a.ts: "+ const b = 2;"');
-    expect(check("+x", "b.ts")).toContain("b.ts has no changed lines in the target");
+    expect(check("-const a = 7;\n-const a = 1;\n+const a = 9;")).toContain('not in the change of a.ts: "- const a = 7;"');
+    expect(check("-const a = 1;\n+const a = 9;\n+const b = 2;")).toContain('not in the change of a.ts: "+ const b = 2;"');
+    const wrongPath = text(r.render({
+      target: { base, head },
+      files: ["a.ts"],
+      featureTree: treeWith([
+        { path: "a.ts", diff: "-const a = 1;\n+const a = 9;" },
+        { path: "b.ts", diff: "+x" },
+      ]),
+    }));
+    expect(wrongPath).toContain("b.ts has no changed lines in the target");
   });
 
   test("should count a changed file as named by a hunk, a read list, or a folder", () => {
@@ -233,8 +279,12 @@ describe("wrong places and diffs warn", () => {
     const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`src/${String(i).padStart(2, "0")}.ts`, "1\n"]));
     const head = r.commit({ ...files, "srcs.ts": "1\n" });
     const target = { base, head };
-    expect(text(r.render({ target }))).toContain("13 of 13 changed files are not named on the page: src/00.ts");
-    expect(text(r.render({ target }))).toContain("and 3 more");
+    const uncovered = r.render({ target });
+    expect(uncovered.exitCode).toBe(2);
+    expect(uncovered.html).toBe("");
+    expect(uncovered.err).toContain("coverage: src/00.ts:1");
+    expect(uncovered.err).toContain("coverage: srcs.ts:1");
+    expect((uncovered.err.match(/^coverage:/gm) ?? []).length).toBe(13);
     const review = { findings: [], read: { full: ["src/"], partly: [], notRead: [] } };
     expect(r.render({ target, case: "review", graph: undefined, review }).warnings)
       .toEqual(["target: 1 of 13 changed files are not named on the page: srcs.ts"]);

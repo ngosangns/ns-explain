@@ -137,8 +137,8 @@ Note: <text>
 ```
 
 - `Field:` names the manifest path of the block (`oneLiner`, `featureTree`,
-  `endToEndFlows[0].steps[1]`, `lenses.creational`, `pseudocode[0]`,
-  `questions[Q1]`, `phases[P1].steps[T1.2]`).
+  `endToEndFlows[0].steps[1]`, `components[0]`, `lenses.creational`,
+  `pseudocode[0]`, `questions[Q1]`, `phases[P1].steps[T1.2]`).
   The line is there when the page knows the field. Change that field in the
   manifest. When there is no `Field:` line, find the field from the section name
   (the template playbook has a field mapping) and match the paragraph by its
@@ -162,19 +162,27 @@ Comments made inside a box are marked by their position text:
 - `Xem file › <path>:<line>` / `File view › <path>:<line>` is a line of the
   embedded source. The file is not part of the manifest: the comment is about
   the code itself, or about which line a `.ref` should point at (`data-line`).
+- `Các thành phần › <name>` / `Components › <name>` is one component card.
+  Change the `name`, `what`, `receives`, `handsOn`, `talksTo`, `external`,
+  `change`, `before`, `flowSteps`, `graphNodes`, `detail`, `terms`, or
+  `untraced` of that `components[]` entry. A comment on the changed-files
+  coverage list is about the diff and the feature tree: change the covering
+  hunk or its `explain`.
 
 Do not edit the rendered HTML; change the manifest and render again.
 
 ## Naming components in prose — the `.ref` contract
 
-In the code-reader fragment fields (reviewer: `lenses.*` and
-`endToEndFlows[].steps[].detail`; planner: the HTML fields), **every named
-component — variable, function, class, interface, constant, field, parameter —
-is a `.ref` span**, never a bare `<code>` (the renderer warns on
-`<code>identifier</code>`). The reviewer's chat reply, its `oneLiner`, its
-feature tree, its end-to-end flow plain fields (`title`, `plain`, `before`,
-`untraced`), and its plain terms stay plain: no `.ref` spans and no code
-component names there. The path stays out of the sentence:
+In the code-reader fragment fields (reviewer: `lenses.*`,
+`endToEndFlows[].steps[].detail`, and `components[].detail`; planner: the HTML
+fields), **every named component — variable, function, class, interface,
+constant, field, parameter — is a `.ref` span**, never a bare `<code>` (the
+renderer warns on `<code>identifier</code>`). The reviewer's chat reply, its
+`oneLiner`, its feature tree, its end-to-end flow plain fields (`title`,
+`plain`, `before`, `untraced`), its component plain fields (`name`, `what`,
+`receives`, `handsOn`, `before`, `untraced`), and its plain terms stay plain:
+no `.ref` spans and no code component names there. The path stays out of the
+sentence:
 
 ```html
 <span class="ref" tabindex="0"
@@ -202,9 +210,11 @@ component names there. The path stays out of the sentence:
 - The renderer reads every file a `data-path` or graph `path` points at and
   embeds it — write the span, never the file body.
 
-## Places must match the code
+## Places and coverage must match the code
 
-`render` compares the manifest with the code and warns. It still writes the page.
+`render` compares the manifest with the code. Place problems and wrong diff
+lines warn; an uncovered real change stops a `change` page. It still writes the
+page for warnings.
 
 - A line number must exist in the file.
 - The name in a `.ref` or on a diagram node must stand within three lines of its
@@ -212,6 +222,18 @@ component names there. The path stays out of the sentence:
   the line number is checked, because a plan can name code that does not exist yet.
 - Each `+` and `-` line of a hunk must be in the change. Copy the lines from the
   diff. To shorten a line, write `…` in place of the part you leave out.
+- **Coverage of a real change.** For a `change` page with a `target`, every real
+  changed hunk of a main source file must be quoted in full in one feature-tree
+  hunk with a plain `explain`. A partial quote is uncovered. Added, deleted, and
+  renamed files count; a pure rename or empty file needs a hunk with its path, a
+  non-empty `diff` note, and a plain explanation. Tests and configuration count
+  as main source. Only generated files, lockfiles, vendored third-party code,
+  build output, test snapshots, and binary files may stay out; the HTML coverage
+  section lists every excluded changed file and its reason. A catch-all feature
+  item such as "Other changes", "Misc", or "Các thay đổi khác" cannot satisfy
+  coverage. An uncovered hunk prints
+  `coverage: <path>:<line range> is not covered by any feature change ...` and
+  stops `render` with exit code 2 before it writes HTML.
 - The `quote` of a `code` or `doc` source must be in the file while the plan is a
   draft.
 

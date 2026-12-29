@@ -1,0 +1,232 @@
+// Tests for feature-tree coverage of the real change and for the exclusion classes that may stay out.
+// Each render runs the real CLI in a scratch git repository. Run with `bun test`.
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { isCatchAll } from "./core/coverage.ts";
+
+const CLI = join(import.meta.dir, "ns-explain.ts");
+let work = "";
+let n = 0;
+
+beforeAll(() => {
+  work = mkdtempSync(join(tmpdir(), "nsx-cov-"));
+});
+afterAll(() => {
+  rmSync(work, { recursive: true, force: true });
+});
+
+function repo() {
+  const dir = join(work, `repo-${++n}`);
+  mkdirSync(dir);
+  const git = (...args: string[]) => {
+    const run = Bun.spawnSync(
+      ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args],
+      { cwd: dir },
+    );
+    if (run.exitCode !== 0) throw new Error(`git ${args[0]}: ${run.stderr.toString()}`);
+    return run.stdout.toString().trim();
+  };
+  git("init", "-q", "-b", "main");
+  const write = (files: Record<string, string | Uint8Array>) => {
+    for (const [path, body] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), body);
+    }
+  };
+  const commit = (files: Record<string, string | Uint8Array>, removed: string[] = []) => {
+    write(files);
+    for (const path of removed) rmSync(join(dir, path));
+    git("add", "-A");
+    git("commit", "-qm", "c");
+    return git("rev-parse", "HEAD");
+  };
+  const render = (manifest: Record<string, unknown>) => {
+    mkdirSync(join(dir, ".ns-explain"), { recursive: true });
+    const out = join(dir, ".ns-explain", "r.html");
+    rmSync(out, { force: true });
+    writeFileSync(
+      join(dir, ".ns-explain", "r.json"),
+      JSON.stringify({
+        title: "T", oneLiner: "One.", lang: "en",
+        graph: { nodes: [], edges: [], flows: [] },
+        ...manifest,
+      }),
+    );
+    const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
+    const err = run.stderr.toString();
+    const warnings = err.split("\n").filter((l) => l.startsWith("warning: ")).map((l) => l.slice(9));
+    const html = run.exitCode === 0 ? readFileSync(out, "utf8") : "";
+    return { exitCode: run.exitCode, err, warnings, html, wrote: existsSync(out) };
+  };
+  return { git, write, commit, render };
+}
+
+const featureTree = (hunks: { path: string; diff: string; explain?: string }[], label = "orders page") => [{
+  label,
+  children: [{
+    label: "rows",
+    changes: [{
+      kind: "modified", old: "ten", new: "fifty",
+      hunks: hunks.map((h) => ({ ...h, explain: h.explain ?? "More rows." })),
+    }],
+  }],
+}];
+
+describe("coverage of the real change", () => {
+  test("fails loudly with the file and line range when a hunk is not covered", () => {
+    const r = repo();
+    const base = r.commit({ "a.ts": "line 1\nline 2 old\nline 3\nline 4\nline 5 old\n" });
+    const head = r.commit({ "a.ts": "line 1\nline 2 new\nline 3\nline 4\nline 5 new\n" });
+    const page = r.render({
+      target: { base, head },
+      featureTree: featureTree([{ path: "a.ts", diff: "-line 2 old\n+line 2 new" }]),
+    });
+    expect(page.exitCode).toBe(2);
+    expect(page.wrote).toBe(false);
+    expect(page.html).toBe("");
+    expect(page.err).toContain("coverage: a.ts:5 is not covered by any feature change");
+    expect(page.err).toContain("quote every changed line of this real diff hunk in one feature change's hunks with a plain explanation");
+  });
+
+  test("counts a partial quote as uncovered", () => {
+    const r = repo();
+    const base = r.commit({ "a.ts": "one\ntwo\nthree\nfour\n" });
+    const head = r.commit({ "a.ts": "one\nTWO\nTHREE\nfour\n" });
+    const page = r.render({
+      target: { base, head },
+      featureTree: featureTree([{ path: "a.ts", diff: "-two\n+TWO" }]),
+    });
+    expect(page.exitCode).toBe(2);
+    expect(page.wrote).toBe(false);
+    expect(page.err).toContain("coverage: a.ts:2-3 is not covered by any feature change");
+    expect(page.err).toContain("a feature hunk quotes only part of this hunk");
+  });
+
+  test("rejects catch-all feature items", () => {
+    const r = repo();
+    const base = r.commit({ "a.ts": "old\n" });
+    const head = r.commit({ "a.ts": "new\n" });
+    const full = featureTree([{ path: "a.ts", diff: "-old\n+new" }]);
+    for (const label of ["Other changes", "Misc", "Các thay đổi khác"]) {
+      const page = r.render({ target: { base, head }, featureTree: full.map((node) => ({ ...node, label })) });
+      expect(page.exitCode).toBe(2);
+      expect(page.wrote).toBe(false);
+      expect(page.err).toContain("coverage: a.ts:1 is not covered by any feature change");
+      expect(page.err).toContain("a catch-all feature item cannot cover it");
+    }
+    expect(isCatchAll("Other changes")).toBe(true);
+    expect(isCatchAll("Phần còn lại")).toBe(true);
+    expect(isCatchAll("orders page")).toBe(false);
+  });
+
+  test("requires a plain explanation on the covering hunk", () => {
+    const r = repo();
+    const base = r.commit({ "a.ts": "old\n" });
+    const head = r.commit({ "a.ts": "new\n" });
+    const tree = featureTree([{ path: "a.ts", diff: "-old\n+new" }]);
+    tree[0].children[0].changes[0].hunks[0].explain = "";
+    const page = r.render({ target: { base, head }, featureTree: tree });
+    expect(page.exitCode).toBe(2);
+    expect(page.wrote).toBe(false);
+    expect(page.err).toContain("coverage: a.ts:1 is not covered by any feature change");
+    expect(page.err).toContain("its feature hunk has no plain explanation");
+  });
+
+  test("covers added, deleted, and renamed files and lists excluded files with reasons", () => {
+    const r = repo();
+    const renamedBody = "const one = 1;\nconst two = 2;\nconst three = 3;\nconst four = 4;\nconst five = 5;\n";
+    const movedBody = "const alpha = 1;\nconst beta = 2;\nconst gamma = 3;\nconst delta = 4;\nconst epsilon = 5;\n";
+    const base = r.commit({
+      "src/a.ts": "export const a = 1;\n",
+      "src/gone.ts": "export const gone = 1;\n",
+      "src/old.ts": renamedBody,
+      "src/rename-src.ts": movedBody,
+      "src/generated.generated.ts": "// generated old\n",
+      "vendor/lib.ts": "vendor old\n",
+      "package-lock.json": "lock old\n",
+      "dist/app.js": "build old\n",
+      "__snapshots__/view.snap": "snapshot old\n",
+      "assets/logo.png": new Uint8Array([0, 1, 2]),
+    });
+    const head = r.commit({
+      "src/a.ts": "export const a = 2;\n",
+      "src/old.ts": renamedBody,
+      "src/renamed.ts": renamedBody,
+      "src/rename-dst.ts": movedBody.replace("const beta = 2;", "const beta = 20;"),
+      "src/added.ts": "export const added = 1;\nexport const added2 = 2;\n",
+      "src/empty.ts": "",
+      "src/generated.generated.ts": "// generated new\n",
+      "vendor/lib.ts": "vendor new\n",
+      "package-lock.json": "lock new\n",
+      "dist/app.js": "build new\n",
+      "__snapshots__/view.snap": "snapshot new\n",
+      "assets/logo.png": new Uint8Array([0, 1, 3]),
+    }, ["src/gone.ts", "src/old.ts", "src/rename-src.ts"]);
+    const page = r.render({
+      target: { base, head },
+      featureTree: featureTree([
+        { path: "src/a.ts", diff: "-export const a = 1;\n+export const a = 2;" },
+        { path: "src/gone.ts", diff: "-export const gone = 1;", explain: "The old file is gone." },
+        { path: "src/renamed.ts", diff: "rename: src/old.ts → src/renamed.ts", explain: "The file moved." },
+        { path: "src/rename-dst.ts", diff: "-const beta = 2;\n+const beta = 20;", explain: "The moved file changes one value." },
+        { path: "src/added.ts", diff: "+export const added = 1;\n+export const added2 = 2;", explain: "Adds a new file." },
+        { path: "src/empty.ts", diff: "(empty added file)", explain: "Adds an empty file." },
+      ]),
+    });
+    expect(page.warnings).toEqual([]);
+    expect(page.exitCode).toBe(0);
+    expect(page.html).toContain('data-kind="main"');
+    expect(page.html).toContain('data-status="added"');
+    expect(page.html).toContain('data-status="deleted"');
+    expect(page.html).toContain('data-status="renamed"');
+    expect(page.html).toContain("src/old.ts → <code");
+    expect(page.html).toContain('data-kind="generated"');
+    expect(page.html).toContain('data-kind="lockfile"');
+    expect(page.html).toContain('data-kind="vendored"');
+    expect(page.html).toContain('data-kind="build"');
+    expect(page.html).toContain('data-kind="snapshot"');
+    expect(page.html).toContain('data-kind="binary"');
+    for (const reason of [
+      "Generated file", "Lockfile", "Vendored third-party code", "Build output", "Test snapshot", "Binary file",
+    ]) expect(page.html).toContain(reason);
+  });
+
+  test("keeps tests and configuration in main source", () => {
+    const r = repo();
+    const base = r.commit({ "src/a.test.ts": "test('old', () => {});\n", "config/app.json": "{\"a\":1}\n" });
+    const head = r.commit({ "src/a.test.ts": "test('new', () => {});\n", "config/app.json": "{\"a\":2}\n" });
+    const missing = r.render({ target: { base, head } });
+    expect(missing.exitCode).toBe(2);
+    expect(missing.err).toContain("coverage: src/a.test.ts:1 is not covered");
+    expect(missing.err).toContain("coverage: config/app.json:1 is not covered");
+    const covered = r.render({
+      target: { base, head },
+      featureTree: featureTree([
+        { path: "src/a.test.ts", diff: "-test('old', () => {});\n+test('new', () => {});", explain: "The test checks the new behavior." },
+        { path: "config/app.json", diff: "-{\"a\":1}\n+{\"a\":2}", explain: "The setting changes." },
+      ]),
+    });
+    expect(covered.warnings).toEqual([]);
+    expect(covered.exitCode).toBe(0);
+    expect(covered.html).toContain('data-kind="main"');
+    expect(covered.html).toContain("src/a.test.ts");
+    expect(covered.html).toContain("config/app.json");
+  });
+
+  test("warns when a main source file is put in skipped", () => {
+    const r = repo();
+    const base = r.commit({ "a.ts": "old\n" });
+    const head = r.commit({ "a.ts": "new\n" });
+    const page = r.render({
+      target: { base, head },
+      featureTree: featureTree([{ path: "a.ts", diff: "-old\n+new" }]),
+      skipped: [{ path: "a.ts", why: "Not explained." }],
+    });
+    expect(page.exitCode).toBe(0);
+    expect(page.warnings).toEqual([
+      'skipped[0]: "a.ts" is a main source file — explain its hunks in featureTree instead of skipping it',
+    ]);
+  });
+});

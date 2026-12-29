@@ -65,13 +65,14 @@ reviewer manifest[15]{field,required}:
   graph*       lens-diagram JSON DSL (labels, nodes, edges, flows). Required for change, fault, and map. review and wording omit it.
   review       review only: {read:{full, partly, notRead}, claims:[{claim, holds, proof, path, line}], findings:[{title, severity, status, path, line, scenario, evidence, fix}], beforeMerge:[text]} — see playbook
   edits        wording only: [{before, after, rule}] — old words, new words, and the rule for that pair
-  featureTree  nested [{label, children, changes:[{kind, text|old, new, hunks:[{path, line, diff, explain}]}]}] — see playbook
+  featureTree  nested [{label, children, changes:[{kind, text|old, new, hunks:[{path, line, diff, explain}]}]}] — with a target and case change, every real main-source diff hunk must be quoted in full with a plain explain; uncovered hunks exit 2 listing coverage: <path>:<range>; only generated, lockfile, vendored, build, snapshot, binary files are excluded and shown with reasons
   plainTerms   HTML paragraphs (features only, no identifiers)
   endToEndFlows change only: [{title, steps:[{plain, detail?, terms?, change?, before?, branch?}], untraced?}] — whole journey with expandable technical detail; plain fields have no code names/status codes/unseen numbers
+  components   change only: [{id, name, what, receives, handsOn, talksTo, external?, change?, before?, flowSteps?, graphNodes?, detail, terms, untraced?}] — system parts in plain words with links to flow steps and diagram nodes and expandable technical detail
   lenses       {creational, structural, behavioral} — HTML fragments
   pseudocode   [{title, code}] — one per flow; code is plain text
   testResults  {command, scope: full|package|related, scopeNote, passed, total, skipped, failed:[{name, message}], earlier:[run], files:[{path, line, tests:[{kind: added|modified, name, behavior}]}]} | {notRun: "reason", files} — LAST section; only when the change added or edited tests; numbers from a run that really happened
-  skipped      change only: [{path, why}] — changed files that the page does not explain
+  skipped      change only: [{path, why}] — changed files that the page does not explain; main source cannot be skipped, excluded files are listed with reasons by coverage
   plan         repo-relative path to the planner manifest this change implements
   (plus the common fields above)
 

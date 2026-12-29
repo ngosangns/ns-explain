@@ -6,16 +6,34 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
+export type ChangeStatus = "added" | "modified" | "deleted" | "renamed";
+
 export interface ChangedFile {
   path: string;
   /** The earlier path of a moved file. */
   from?: string;
+  status?: ChangeStatus;
 }
 
 /** The lines that a change adds to and removes from one file. */
 export interface LineChange {
   added: string[];
   removed: string[];
+}
+
+/** One real unified-diff hunk of the change, kept with its file and line ranges. */
+export interface DiffHunk {
+  path: string;
+  from?: string;
+  status: ChangeStatus;
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
+  added: string[];
+  removed: string[];
+  /** A changed file with no line changes (pure rename, empty file, binary). */
+  fileOnly?: boolean;
 }
 
 export interface CodeVersion {
@@ -35,6 +53,8 @@ export interface Target {
   /** The name a person uses: a branch or a pull request. */
   ref?: string;
   files: ChangedFile[];
+  /** Every real diff hunk, including pure renames and empty added/deleted files. */
+  hunks: DiffHunk[];
   lines(path: string): LineChange;
 }
 
@@ -103,12 +123,112 @@ function changedFiles(range: string[], workingTree: boolean): ChangedFile[] {
   const parts = raw.split("\0");
   const files: ChangedFile[] = [];
   for (let i = 0; i + 1 < parts.length;) {
-    const status = parts[i++];
-    if (/^[RC]/.test(status)) files.push({ from: here(parts[i++]), path: here(parts[i++]) });
-    else files.push({ path: here(parts[i++]) });
+    const status = parts[i++] ?? "";
+    const letter = status[0] ?? "M";
+    const kind: ChangeStatus = /^[RC]/.test(status) ? "renamed" : letter === "A" ? "added" : letter === "D" ? "deleted" : "modified";
+    if (/^[RC]/.test(status)) files.push({ from: here(parts[i++]), path: here(parts[i++]), status: kind });
+    else files.push({ path: here(parts[i++]), status: kind });
   }
-  if (workingTree) for (const path of untracked()) files.push({ path });
+  if (workingTree) for (const path of untracked()) files.push({ path, status: "added" });
   return files;
+}
+
+function gitPath(raw: string): string {
+  const value = raw.trim();
+  return value.startsWith("\"") && value.endsWith("\"") ? value.slice(1, -1).replace(/\\"/g, "\"") : value;
+}
+
+const stripDiffPrefix = (raw: string, prefix: "a/" | "b/") => {
+  const path = gitPath(raw);
+  return path.startsWith(prefix) ? path.slice(2) : path;
+};
+
+interface ParsedFileDiff {
+  oldPath?: string;
+  newPath?: string;
+  from?: string;
+  to?: string;
+  status?: ChangeStatus;
+  oldNull?: boolean;
+  newNull?: boolean;
+  hunks: Omit<DiffHunk, "path" | "from" | "status">[];
+}
+
+/** Parse the real `git diff -U0 -M` hunks, keeping deleted, added, and renamed files. */
+export function parseDiffHunks(diff: string, prefix = ""): DiffHunk[] {
+  const here = fromHere(prefix);
+  const out: DiffHunk[] = [];
+  let file: ParsedFileDiff | null = null;
+  let hunk: Omit<DiffHunk, "path" | "from" | "status"> | null = null;
+
+  const flush = () => {
+    if (!file) return;
+    const oldPath = file.oldPath ?? file.from;
+    const newPath = file.newPath ?? file.to;
+    const renamed = file.status === "renamed" || Boolean(file.from && file.to);
+    const status: ChangeStatus = file.status ?? (renamed ? "renamed" : file.oldNull ? "added" : file.newNull ? "deleted" : "modified");
+    const chosen = status === "deleted" ? oldPath : newPath ?? oldPath;
+    if (chosen) {
+      const path = here(slashes(chosen));
+      const from = renamed && file.from ? here(slashes(file.from)) : undefined;
+      if (file.hunks.length) {
+        for (const h of file.hunks) out.push({ ...h, path, ...(from ? { from } : {}), status });
+      } else {
+        out.push({ path, ...(from ? { from } : {}), status, oldStart: 0, oldLines: 0, newStart: 0, newLines: 0, added: [], removed: [], fileOnly: true });
+      }
+    }
+    file = null;
+    hunk = null;
+  };
+
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("diff --git ")) {
+      flush();
+      file = { hunks: [] };
+      const rest = line.slice("diff --git ".length);
+      const m = /^a\/(.+?) b\/(.+)$/.exec(rest);
+      if (m) {
+        file.oldPath = gitPath(m[1]);
+        file.newPath = gitPath(m[2]);
+      }
+      continue;
+    }
+    if (!file) continue;
+    if (line.startsWith("rename from ")) { file.from = gitPath(line.slice("rename from ".length)); file.status = "renamed"; continue; }
+    if (line.startsWith("rename to ")) { file.to = gitPath(line.slice("rename to ".length)); file.status = "renamed"; continue; }
+    if (line.startsWith("new file mode ")) { file.oldNull = true; file.status = "added"; continue; }
+    if (line.startsWith("deleted file mode ")) { file.newNull = true; file.status = "deleted"; continue; }
+    if (line.startsWith("--- ")) {
+      const raw = line.slice(4).trim();
+      if (raw === "/dev/null") file.oldNull = true;
+      else file.oldPath = stripDiffPrefix(raw, "a/");
+      continue;
+    }
+    if (line.startsWith("+++ ")) {
+      const raw = line.slice(4).trim();
+      if (raw === "/dev/null") file.newNull = true;
+      else file.newPath = stripDiffPrefix(raw, "b/");
+      continue;
+    }
+    const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (header) {
+      hunk = {
+        oldStart: Number(header[1]),
+        oldLines: header[2] === undefined ? 1 : Number(header[2]),
+        newStart: Number(header[3]),
+        newLines: header[4] === undefined ? 1 : Number(header[4]),
+        added: [],
+        removed: [],
+      };
+      file.hunks.push(hunk);
+      continue;
+    }
+    if (!hunk) continue;
+    if (line.startsWith("+") && !line.startsWith("+++")) hunk.added.push(line.slice(1));
+    else if (line.startsWith("-") && !line.startsWith("---")) hunk.removed.push(line.slice(1));
+  }
+  flush();
+  return out;
 }
 
 /** New files that git does not follow yet. The exports of this skill are not part of a change. */
@@ -172,19 +292,41 @@ export function openVersion(raw: unknown, warnings: string[]): CodeVersion {
 
   const range = head ? [base, head] : [base];
   const files = changedFiles(range, !head);
-  if (!files.length) warnings.push("target: nothing changed between base and head — check the two values");
   const added = new Set(head ? [] : untracked());
-  const lines = cached((path) => {
-    if (added.has(path)) return { added: (onDisk(path) ?? "").split("\n"), removed: [] };
-    return parseLines(git([
-      "--literal-pathspecs", "diff", "-U0", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color",
-      ...range, "--", path,
-    ]) ?? "");
-  });
+  const prefix = (git(["rev-parse", "--show-prefix"]) ?? "").trim();
+  const hunks = parseDiffHunks(
+    git(["diff", "-U0", "-M", "--no-color", "--no-ext-diff", "--no-textconv", ...range]) ?? "",
+    prefix,
+  );
+  if (!head) {
+    for (const path of added) {
+      if (hunks.some((h) => slashes(h.path) === slashes(path))) continue;
+      const body = onDisk(path) ?? "";
+      const lines = body.split(/\r?\n/);
+      if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+      hunks.push({
+        path,
+        status: "added",
+        oldStart: 0, oldLines: 0, newStart: 1, newLines: lines.length,
+        added: lines, removed: [], ...(lines.length === 0 ? { fileOnly: true } : {}),
+      });
+    }
+  }
+  const linesByPath = new Map<string, { added: string[]; removed: string[] }>();
+  for (const h of hunks) {
+    for (const key of [h.path, h.from].filter((v): v is string => Boolean(v))) {
+      const keyNorm = slashes(key);
+      const cur = linesByPath.get(keyNorm) ?? { added: [], removed: [] };
+      cur.added.push(...h.added);
+      cur.removed.push(...h.removed);
+      linesByPath.set(keyNorm, cur);
+    }
+  }
+  const lines = (path: string) => linesByPath.get(slashes(path)) ?? { added: [], removed: [] };
   const readBefore = cached((path) => atCommit(base, path));
   const now = head ? (path: string) => atCommit(head, path) : onDisk;
   // Only a file of the change may fall back: any other missing file is a mistake in the manifest.
   const gone = new Set(files.flatMap((f) => (f.from ? [f.path, f.from] : [f.path])));
   const read = cached((path) => now(path) ?? (gone.has(path) ? readBefore(path) : null));
-  return { read, readBefore, target: { base, head, ref, files, lines } };
+  return { read, readBefore, target: { base, head, ref, files, hunks, lines } };
 }

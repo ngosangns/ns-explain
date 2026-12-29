@@ -95,7 +95,10 @@ export function checkHunk(code: CodeVersion, where: string, path: string, diff: 
   if (code.target) {
     const { added, removed } = code.target.lines(path);
     if (!added.length && !removed.length) {
-      warnings.push(`${where}: ${path} has no changed lines in the target — check the path, base, and head`);
+      // A pure rename, an empty file, or a binary file has no line changes to quote.
+      const changed = code.target.files.some((f) => f.path === path || f.from === path);
+      if (!changed)
+        warnings.push(`${where}: ${path} has no changed lines in the target — check the path, base, and head`);
       return;
     }
     signs.push(["+", added], ["-", removed]);

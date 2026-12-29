@@ -5,17 +5,20 @@ import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { GraphModel } from "../../src/types.ts";
-import { escHtml, escJson, stripTags } from "../../core/html.ts";
+import { escAttr, escHtml, escJson, stripTags } from "../../core/html.ts";
 import { inertTerms, wrapConcepts } from "../../core/concepts.ts";
 import type { Concept } from "../../core/concepts.ts";
 import { REF_RE, checkBareCode, refSpan, refsIn } from "../../core/refs.ts";
 import { validateGraph } from "../../core/graph.ts";
 import { secretDiffReason } from "../../core/secrets.ts";
 import { checkHunk, checkPlace } from "../../core/locate.ts";
+import { checkFeatureCoverage } from "../../core/coverage.ts";
+import type { CoverageResult } from "../../core/coverage.ts";
 import type { CodeVersion, Target } from "../../core/target.ts";
 import type { RenderContext, Template, TemplateResult } from "../../core/template.ts";
 import { L10N } from "./l10n.ts";
 import { END_TO_END_CSS } from "./flow-css.ts";
+import { COMPONENT_CSS } from "./components-css.ts";
 import { chipClass, chipSpan, sectionCard } from "../../core/ui.ts";
 import type { Color } from "../../core/ui.ts";
 import type { Copy, PlanCopy, ReviewCopy, TestCopy } from "./l10n.ts";
@@ -56,6 +59,23 @@ interface EndToEndStep {
   branch: string;
 }
 interface EndToEndFlow { title: string; steps: EndToEndStep[]; untraced: string[] }
+interface ComponentStepLink { flow: number; step: number }
+interface ComponentModel {
+  id: string;
+  name: string;
+  what: string;
+  receives: string;
+  handsOn: string;
+  talksTo: string[];
+  external: boolean;
+  change: EndToEndStep["change"];
+  before: string;
+  flowSteps: ComponentStepLink[];
+  graphNodes: string[];
+  detail?: string;
+  terms: EndToEndTerm[];
+  untraced: string[];
+}
 
 const FT_CLASS: Record<string, string> = { added: "ft-added", modified: "ft-modified", removed: "ft-removed" };
 const FT_KINDS = new Set(["added", "modified", "removed"]);
@@ -580,6 +600,7 @@ interface Manifest {
   case?: string;
   plainTerms?: string;
   endToEndFlows?: unknown;
+  components?: unknown;
   lenses?: { creational?: string; structural?: string; behavioral?: string };
   edits?: { before?: string; after?: string; rule?: string }[];
   pseudocode?: { title?: string; code?: string }[];
@@ -738,6 +759,7 @@ function warnCase(manifest: Manifest, spec: CaseSpec, warnings: string[]) {
   }
   const extra: string[] = [];
   if (manifest.endToEndFlows != null && !show("endToEndFlows")) extra.push("endToEndFlows");
+  if (manifest.components != null && !show("components")) extra.push("components");
   if (Array.isArray(manifest.featureTree) && manifest.featureTree.length > 0 && !show("featureTree"))
     extra.push("featureTree");
   for (const key of ["creational", "structural", "behavioral"] as const) {
@@ -884,7 +906,12 @@ function normalizeEndToEnd(raw: unknown, warnings: string[]): EndToEndFlow[] {
   return flows;
 }
 
-function renderEndToEnd(flows: EndToEndFlow[], t: Copy, concepts: Concept[]): string {
+function renderEndToEnd(
+  flows: EndToEndFlow[],
+  t: Copy,
+  concepts: Concept[],
+  stepComponents: Map<string, { id: string; name: string }[]> = new Map(),
+): string {
   const branchTones = new Set(["main", "error", "wait", "retry"]);
   const text = (value: string) => wrapConcepts(escHtml(value), concepts);
   const flowHtml = (flow: EndToEndFlow, fi: number) => {
@@ -920,10 +947,14 @@ function renderEndToEnd(flows: EndToEndFlow[], t: Copy, concepts: Concept[]): st
       const detail = detailParts.length
         ? `<details class="nsx-j-detail"><summary class="nsx-j-detail-summary">${escHtml(t.endToEnd.detail)}</summary><div class="nsx-j-detail-body">${detailParts.join("")}</div></details>`
         : "";
+      const linked = stepComponents.get(`${fi}:${si}`) ?? [];
+      const componentLinks = linked.length
+        ? `<div class="nsx-j-step-components"><span class="nsx-j-step-components-k">${escHtml(t.components.onStep)}:</span> ${linked.map((c) => `<a class="nsx-comp-link" href="#nsx-comp-${escAttr(c.id)}">${escHtml(c.name)}</a>`).join(", ")}</div>`
+        : "";
       return (
-        `<li class="nsx-j-step${changed ? ` nsx-j-step--${step.change}` : ""}" data-change="${escHtml(step.change)}" data-branch="${escHtml(step.branch)}" data-nsx-field="endToEndFlows[${fi}].steps[${si}]">` +
+        `<li class="nsx-j-step${changed ? ` nsx-j-step--${step.change}` : ""}" id="nsx-flow-${fi}-step-${si}" data-change="${escHtml(step.change)}" data-branch="${escHtml(step.branch)}" data-nsx-field="endToEndFlows[${fi}].steps[${si}]">` +
         `<span class="nsx-j-num" aria-hidden="true">${si + 1}</span>` +
-        `<div class="nsx-j-body">${meta}<p class="nsx-j-plain">${text(step.plain)}</p>${before}${detail}</div>` +
+        `<div class="nsx-j-body">${meta}<p class="nsx-j-plain">${text(step.plain)}</p>${before}${detail}${componentLinks}</div>` +
         `</li>`
       );
     }).join("");
@@ -944,6 +975,278 @@ function renderEndToEnd(flows: EndToEndFlow[], t: Copy, concepts: Concept[]): st
   return sectionCard("endToEndFlows", escHtml(t.endToEnd.title), inner, ' data-nsx-field="endToEndFlows"');
 }
 
+function normalizeComponents(
+  raw: unknown,
+  flows: EndToEndFlow[],
+  graph: GraphModel | undefined,
+  warnings: string[],
+): ComponentModel[] {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) {
+    warnings.push("components: expected a list of components");
+    return [];
+  }
+  if (!raw.length) {
+    warnings.push("components: needs at least one component");
+    return [];
+  }
+  const graphNodeIds = new Set((graph?.nodes ?? []).map((n) => n.id));
+  const models: ComponentModel[] = [];
+  const seen = new Set<string>();
+  raw.forEach((item, i) => {
+    const where = `components[${i}]`;
+    if (!isObject(item)) {
+      warnings.push(`${where}: component is not an object`);
+      return;
+    }
+    const rec = item as Record<string, unknown>;
+    const id = String(rec.id ?? "").trim();
+    if (!id) warnings.push(`${where}: missing id — give the component a stable id for links`);
+    else if (seen.has(id)) warnings.push(`${where}: duplicate id "${id}"`);
+    else seen.add(id);
+    const plain = (key: string, hint: string): string => {
+      const value = String(rec[key] ?? "").replace(/\s+/g, " ").trim();
+      if (!value) warnings.push(`${where}: missing ${key} — ${hint}`);
+      else checkFeaturesOnly(`${where}.${key}`, [value], warnings);
+      return value;
+    };
+    const name = plain("name", "give the component an everyday name");
+    const what = plain("what", "say in one plain sentence what this component is and what job it does");
+    const receives = plain("receives", "say in plain words what it receives");
+    const handsOn = plain("handsOn", "say in plain words what it passes on");
+    let external = false;
+    if (rec.external != null) {
+      if (typeof rec.external !== "boolean") warnings.push(`${where}: external must be true or false`);
+      else external = rec.external;
+    }
+    let talksTo: string[] = [];
+    if (rec.talksTo == null) {
+      warnings.push(`${where}: missing talksTo — list the component ids it talks to, or []`);
+    } else if (!Array.isArray(rec.talksTo)) {
+      warnings.push(`${where}: talksTo must be a list of component ids`);
+    } else {
+      talksTo = rec.talksTo.map((v) => String(v ?? "").trim()).filter(Boolean);
+    }
+    let change = rec.change == null || rec.change === "" ? "same" : String(rec.change).trim().toLowerCase();
+    if (!END_CHANGES.has(change)) {
+      warnings.push(`${where}: change must be same, added, modified, or removed (got "${String(rec.change)}")`);
+      change = "same";
+    }
+    const before = String(rec.before ?? "").replace(/\s+/g, " ").trim();
+    if (change !== "same" && !before)
+      warnings.push(`${where}: touched component needs before — say what was different before`);
+    if (before) checkFeaturesOnly(`${where}.before`, [before], warnings);
+    let detail = "";
+    if (rec.detail != null) {
+      if (typeof rec.detail !== "string") warnings.push(`${where}: detail must be an HTML fragment string`);
+      else detail = rec.detail.trim();
+    }
+    if (!detail)
+      warnings.push(`${where}: missing detail — add the real name, file and main functions in the technical detail`);
+    const terms: EndToEndTerm[] = [];
+    if (rec.terms != null && !Array.isArray(rec.terms))
+      warnings.push(`${where}: terms must be a list of {term, explain}`);
+    if (Array.isArray(rec.terms)) {
+      rec.terms.forEach((termRaw, k) => {
+        const at = `${where}.terms[${k}]`;
+        if (!isObject(termRaw)) {
+          warnings.push(`${at}: term is not an object`);
+          return;
+        }
+        const tr = termRaw as Record<string, unknown>;
+        const term = String(tr.term ?? "").trim();
+        const explain = String(tr.explain ?? "").replace(/\s+/g, " ").trim();
+        if (!term) warnings.push(`${at}: missing term`);
+        if (!explain) warnings.push(`${at}: missing explain — say what the term means in everyday words`);
+        if (term && explain) terms.push({ term, explain });
+      });
+    }
+    if (detail && terms.length === 0)
+      warnings.push(`${where}: detail needs terms — explain each technical term in place in everyday words`);
+    const flowSteps: ComponentStepLink[] = [];
+    if (rec.flowSteps != null && !Array.isArray(rec.flowSteps))
+      warnings.push(`${where}: flowSteps must be a list of {flow, step}`);
+    if (Array.isArray(rec.flowSteps)) {
+      rec.flowSteps.forEach((link, k) => {
+        const at = `${where}.flowSteps[${k}]`;
+        if (!isObject(link)) {
+          warnings.push(`${at}: link is not an object`);
+          return;
+        }
+        const lr = link as Record<string, unknown>;
+        const flow = Number(lr.flow);
+        const step = Number(lr.step);
+        if (!Number.isInteger(flow) || !Number.isInteger(step) || flow < 0 || step < 0) {
+          warnings.push(`${at}: flow and step must be zero-based integers`);
+          return;
+        }
+        flowSteps.push({ flow, step });
+      });
+    }
+    const graphNodes: string[] = [];
+    if (rec.graphNodes != null && !Array.isArray(rec.graphNodes))
+      warnings.push(`${where}: graphNodes must be a list of graph node ids`);
+    if (Array.isArray(rec.graphNodes))
+      rec.graphNodes.forEach((idRaw, k) => {
+        const nodeId = String(idRaw ?? "").trim();
+        if (nodeId) graphNodes.push(nodeId);
+        else warnings.push(`${where}.graphNodes[${k}]: empty node id`);
+      });
+    const untraced: string[] = [];
+    const u = rec.untraced;
+    if (typeof u === "string") {
+      const note = u.replace(/\s+/g, " ").trim();
+      if (note) {
+        untraced.push(note);
+        checkFeaturesOnly(`${where}.untraced[0]`, [note], warnings);
+      }
+    } else if (Array.isArray(u)) {
+      u.forEach((noteRaw, k) => {
+        const note = String(noteRaw ?? "").replace(/\s+/g, " ").trim();
+        if (note) {
+          untraced.push(note);
+          checkFeaturesOnly(`${where}.untraced[${k}]`, [note], warnings);
+        } else warnings.push(`${where}.untraced[${k}]: empty note — say what was not traced`);
+      });
+    } else if (u != null) {
+      warnings.push(`${where}: untraced must be a sentence or a list of sentences`);
+    }
+    models.push({
+      id, name, what, receives, handsOn, talksTo, external,
+      change: change as ComponentModel["change"], before, flowSteps, graphNodes,
+      detail: detail || undefined, terms, untraced,
+    });
+  });
+  const ids = new Set(models.map((m) => m.id).filter(Boolean));
+  models.forEach((model, i) => {
+    const where = `components[${i}]`;
+    for (const target of model.talksTo)
+      if (!ids.has(target)) warnings.push(`${where}.talksTo: "${target}" is not a component id`);
+    model.flowSteps.forEach((link, k) => {
+      if (link.flow >= flows.length)
+        warnings.push(`${where}.flowSteps[${k}]: flow ${link.flow} is out of range (${flows.length} flows exist)`);
+      else if (link.step >= flows[link.flow].steps.length)
+        warnings.push(`${where}.flowSteps[${k}]: step ${link.step} is out of range in flow ${link.flow}`);
+    });
+    model.graphNodes.forEach((nodeId, k) => {
+      if (!graphNodeIds.has(nodeId))
+        warnings.push(`${where}.graphNodes[${k}]: "${nodeId}" is not a graph node`);
+    });
+    if (!model.flowSteps.length && !model.graphNodes.length)
+      warnings.push(`${where}: link at least one flow step or diagram node where this component appears`);
+  });
+  return models;
+}
+
+function renderComponents(
+  models: ComponentModel[],
+  t: Copy,
+  concepts: Concept[],
+  flows: EndToEndFlow[],
+  graph: GraphModel | undefined,
+): string {
+  const text = (value: string) => wrapConcepts(escHtml(value), concepts);
+  const byId = new Map(models.map((m) => [m.id, m]));
+  const nodeLabel = new Map((graph?.nodes ?? []).map((n) => [n.id, n.label]));
+  const cards = models.map((model, i) => {
+    const changed = model.change !== "same";
+    const tags: string[] = [];
+    if (changed)
+      tags.push(
+        `<span class="nsx-j-tag nsx-j-tag--${model.change}">${escHtml(t.endToEnd.changed)} · ${escHtml(t.groups[model.change] ?? model.change)}</span>`,
+      );
+    if (model.external)
+      tags.push(`<span class="nsx-j-tag nsx-j-tag--external">${escHtml(t.components.external)}</span>`);
+    const meta = tags.length ? `<div class="nsx-j-meta">${tags.join("")}</div>` : "";
+    const before = model.before
+      ? `<p class="nsx-comp-before"><span class="nsx-comp-before-k">${escHtml(t.endToEnd.before)}</span> ${text(model.before)}</p>`
+      : "";
+    const talks = model.talksTo.length
+      ? model.talksTo
+          .map((id) => `<a class="nsx-comp-link" href="#nsx-comp-${escAttr(id)}">${escHtml(byId.get(id)?.name || id)}</a>`)
+          .join(", ")
+      : escHtml(t.components.none);
+    const flowLinks = model.flowSteps
+      .map(({ flow, step }) => {
+        const title = flows[flow]?.title ?? `flow ${flow}`;
+        return `<a class="nsx-comp-link" href="#nsx-flow-${flow}-step-${step}">${escHtml(title)} › ${escHtml(t.components.step)} ${step + 1}</a>`;
+      })
+      .join(" ");
+    const nodeLinks = model.graphNodes
+      .map((id) => `<a class="nsx-comp-link" href="#sec-graph" data-graph-node="${escAttr(id)}">${escHtml(nodeLabel.get(id) ?? id)}</a>`)
+      .join(" ");
+    const appears = [flowLinks, nodeLinks].filter(Boolean).join(" ");
+    const links = appears
+      ? `<p class="nsx-comp-links"><span class="nsx-comp-links-k">${escHtml(t.components.appearsIn)}:</span> ${appears}</p>`
+      : "";
+    const detailParts: string[] = [];
+    if (model.detail)
+      detailParts.push(
+        `<div class="typography-prose nsx-prose nsx-j-detail-prose">${wrapConcepts(model.detail, concepts)}</div>`,
+      );
+    if (model.terms.length) {
+      const terms = model.terms
+        .map((term) => `<div class="nsx-j-term"><dt>${escHtml(term.term)}</dt><dd>${escHtml(term.explain)}</dd></div>`)
+        .join("");
+      detailParts.push(
+        `<p class="nsx-j-terms-head">${escHtml(t.endToEnd.terms)}</p><dl class="nsx-j-terms">${terms}</dl>`,
+      );
+    }
+    const detail = detailParts.length
+      ? `<details class="nsx-j-detail nsx-comp-detail"><summary class="nsx-j-detail-summary">${escHtml(t.endToEnd.detail)}</summary><div class="nsx-j-detail-body">${detailParts.join("")}</div></details>`
+      : "";
+    const untraced = model.untraced.length
+      ? `<p class="nsx-comp-untraced"><span class="nsx-comp-untraced-k">${escHtml(t.endToEnd.untraced)}:</span> ${model.untraced.map(text).join("; ")}</p>`
+      : "";
+    return (
+      `<article class="nsx-comp${changed ? ` nsx-comp--${model.change}` : ""}" id="nsx-comp-${escAttr(model.id)}" data-change="${escHtml(model.change)}" data-nsx-field="components[${i}]">` +
+      `<div class="nsx-comp-head"><h3 class="nsx-comp-name">${text(model.name)}</h3>${meta}</div>` +
+      `<p class="nsx-comp-what"><span class="nsx-comp-what-k">${escHtml(t.components.what)}:</span> ${text(model.what)}</p>` +
+      `<dl class="nsx-comp-grid">` +
+      `<div class="nsx-comp-field"><dt>${escHtml(t.components.receives)}</dt><dd>${text(model.receives)}</dd></div>` +
+      `<div class="nsx-comp-field"><dt>${escHtml(t.components.handsOn)}</dt><dd>${text(model.handsOn)}</dd></div>` +
+      `<div class="nsx-comp-field"><dt>${escHtml(t.components.talksTo)}</dt><dd>${talks}</dd></div>` +
+      `</dl>${before}${links}${detail}${untraced}</article>`
+    );
+  }).join("");
+  return sectionCard("components", escHtml(t.components.title), `<div class="nsx-components">${cards}</div>`, ' data-nsx-field="components"');
+}
+
+function renderCoverage(result: CoverageResult, t: Copy): string {
+  const toneFor = (status: string): Color =>
+    status === "added" ? "success" : status === "deleted" ? "danger" : status === "modified" ? "warning" : "default";
+  const fileHtml = (file: CoverageResult["files"][number]) => {
+    const path = file.from
+      ? `${escHtml(file.from)} → <code class="font-mono wrap-anywhere">${escHtml(file.path)}</code>`
+      : `<code class="font-mono wrap-anywhere">${escHtml(file.path)}</code>`;
+    return path;
+  };
+  const statusChip = (file: CoverageResult["files"][number]) =>
+    chipSpan(`tr-chip ${chipClass(toneFor(file.status))}`, t.coverage.statuses[file.status]);
+  const mainItems = result.main
+    .map((file) => `<li class="nsx-cov-item" data-kind="main" data-status="${escHtml(file.status)}">${statusChip(file)} ${fileHtml(file)}</li>`)
+    .join("");
+  const excludedItems = result.excluded
+    .map((file) => `<li class="nsx-cov-item" data-kind="${escHtml(file.kind)}" data-status="${escHtml(file.status)}">${statusChip(file)} ${fileHtml(file)} — <span class="nsx-cov-reason">${escHtml(t.coverage.reasons[file.kind as keyof typeof t.coverage.reasons])}</span></li>`)
+    .join("");
+  const hunks = result.main.reduce((sum, file) => sum + file.hunks, 0);
+  const parts: string[] = [
+    `<p class="text-sm text-muted">${escHtml(t.coverage.summary(result.main.length, hunks, result.excluded.length))}</p>`,
+  ];
+  if (mainItems)
+    parts.push(
+      `<h3 class="tr-sub font-semibold">${escHtml(t.coverage.mainTitle)}</h3>` +
+      `<ul class="nsx-cov-list flex list-disc flex-col gap-1 ps-5 text-sm">${mainItems}</ul>`,
+    );
+  if (excludedItems)
+    parts.push(
+      `<h3 class="tr-sub font-semibold">${escHtml(t.coverage.excludedTitle)}</h3>` +
+      `<ul class="nsx-cov-list flex list-disc flex-col gap-1 ps-5 text-sm">${excludedItems}</ul>`,
+    );
+  parts.push(`<p class="text-xs text-muted">${escHtml(t.coverage.note)}</p>`);
+  return sectionCard("coverage", escHtml(t.coverage.title), parts.join(""), "");
+}
+
 async function render(ctx: RenderContext): Promise<TemplateResult> {
   const manifest = ctx.manifest as Manifest;
   const { lang, concepts, code, warnings } = ctx;
@@ -961,6 +1264,22 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const lensOn = (key: "creational" | "structural" | "behavioral") =>
     show(`lenses.${key}`) && lensText(manifest, key).length > 0;
 
+  const coverage = spec?.id === "change" && code.target && show("featureTree")
+    ? checkFeatureCoverage(code.target, manifest.featureTree, code)
+    : null;
+  if (coverage?.errors.length) {
+    for (const error of coverage.errors) console.error(error);
+    process.exit(2);
+  }
+  if (coverage) {
+    for (const [i, item] of items(manifest.skipped).entries()) {
+      const skippedPath = filled(item?.path) ? plainPath(item.path) : "";
+      if (!skippedPath) continue;
+      if (coverage.main.some((f) => plainPath(f.path) === skippedPath || (f.from && plainPath(f.from) === skippedPath)))
+        warnings.push(`skipped[${i}]: "${item.path}" is a main source file — explain its hunks in featureTree instead of skipping it`);
+    }
+  }
+
   const endToEndFlows = show("endToEndFlows") ? normalizeEndToEnd(manifest.endToEndFlows, warnings) : [];
   const endToEndDetails: { field: string; html: string }[] = [];
   endToEndFlows.forEach((flow, i) =>
@@ -968,12 +1287,29 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
       if (step.detail) endToEndDetails.push({ field: `endToEndFlows[${i}].steps[${j}].detail`, html: step.detail });
     }),
   );
+  const components = show("components")
+    ? normalizeComponents(manifest.components, endToEndFlows, graphModel, warnings)
+    : [];
+  const componentDetails: { field: string; html: string }[] = [];
+  components.forEach((component, i) => {
+    if (component.detail) componentDetails.push({ field: `components[${i}].detail`, html: component.detail });
+  });
+  const stepComponents = new Map<string, { id: string; name: string }[]>();
+  components.forEach((component) => {
+    component.flowSteps.forEach(({ flow, step }) => {
+      const key = `${flow}:${step}`;
+      const list = stepComponents.get(key) ?? [];
+      if (!list.some((entry) => entry.id === component.id)) list.push({ id: component.id, name: component.name });
+      stepComponents.set(key, list);
+    });
+  });
 
   // Every file a reference points at: .ref spans in the sections this case shows.
   const fragments = [
     manifest.oneLiner,
     show("plainTerms") ? manifest.plainTerms : "",
     ...endToEndDetails.map((d) => d.html),
+    ...componentDetails.map((d) => d.html),
     lensOn("creational") ? manifest.lenses?.creational : "",
     lensOn("structural") ? manifest.lenses?.structural : "",
     lensOn("behavioral") ? manifest.lenses?.behavioral : "",
@@ -1005,7 +1341,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   for (const p of paths) changed.add(p);
   if (Array.isArray(manifest.files)) for (const f of manifest.files) changed.add(String(f));
   for (const p of [...changed]) changed.add(plainPath(p));
-  if (code.target && (show("featureTree") || show("review"))) {
+  if (code.target && !coverage && (show("featureTree") || show("review"))) {
     const read = isObject(manifest.review) ? (manifest.review as Review).read : undefined;
     const listed = show("review")
       ? [...items(read?.full), ...items(read?.partly), ...items(read?.notRead)]
@@ -1032,8 +1368,12 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
 
   const oneLiner = wrapConcepts(manifest.oneLiner ?? "", concepts);
   const endToEndSection = show("endToEndFlows") && endToEndFlows.length
-    ? renderEndToEnd(endToEndFlows, t, concepts)
+    ? renderEndToEnd(endToEndFlows, t, concepts, stepComponents)
     : "";
+  const componentsSection = show("components") && components.length
+    ? renderComponents(components, t, concepts, endToEndFlows, graphModel)
+    : "";
+  const coverageSection = coverage ? renderCoverage(coverage, t) : "";
   const featureTree = show("featureTree") ? renderTree(manifest.featureTree, t, concepts, code, warnings) : "";
   const plain = show("plainTerms") ? wrapConcepts(manifest.plainTerms || "", concepts) : "";
   const creational = lensOn("creational") ? wrapConcepts(manifest.lenses?.creational || "", concepts) : "";
@@ -1055,8 +1395,10 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const plainEntry: [string, string, string] =
     ["plainTerms", t.plain, show("plainTerms") ? block("plainTerms", t.plain, prose(plain)) : ""];
   const endToEndEntry: [string, string, string] = ["endToEndFlows", t.endToEnd.title, endToEndSection];
+  const componentsEntry: [string, string, string] = ["components", t.components.title, componentsSection];
   const codeEntries: [string, string, string][] = ([
     ["featureTree", t.features, show("featureTree") ? block("featureTree", t.features, featureTree) : ""],
+    ["coverage", t.coverage.title, coverageSection],
     lensEntry("creational", t.lenses.creational, creational),
     lensEntry("structural", t.lenses.structural, structural),
     lensEntry("behavioral", t.lenses.behavioral, behavioral),
@@ -1076,9 +1418,12 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   ${codeEntries.map(([, , html]) => html).join("\n  ")}
 </div>`
     : "";
-  for (const [id, title, html] of [plainEntry, endToEndEntry, ...codeEntries, ...tailEntries])
+  for (const [id, title, html] of [plainEntry, endToEndEntry, componentsEntry, ...codeEntries, ...tailEntries])
     if (html) nav.push({ id: `sec-${id}`, title });
-  const sections = [plainEntry[2], endToEndEntry[2], codeGroup, ...tailEntries.map(([, , html]) => html)]
+  const sections = [
+    plainEntry[2], endToEndEntry[2], componentsEntry[2], codeGroup,
+    ...tailEntries.map(([, , html]) => html),
+  ]
     .filter(Boolean)
     .join("\n  ");
 
@@ -1107,6 +1452,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
 
   const bareFields: [string, string | undefined][] = [["oneLiner", manifest.oneLiner]];
   for (const detail of endToEndDetails) bareFields.push([detail.field, detail.html]);
+  for (const detail of componentDetails) bareFields.push([detail.field, detail.html]);
   if (lensOn("creational")) bareFields.push(["lenses.creational", manifest.lenses?.creational]);
   if (lensOn("structural")) bareFields.push(["lenses.structural", manifest.lenses?.structural]);
   if (lensOn("behavioral")) bareFields.push(["lenses.behavioral", manifest.lenses?.behavioral]);
@@ -1120,8 +1466,8 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     embedFromDisk: planSection ? [manifest.plan as string] : [],
     note: targetNote(code.target, t),
     ui: { plain: t.plain },
-    css: endToEndSection ? END_TO_END_CSS : undefined,
-    prose: [oneLiner, endToEndSection, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],
+    css: endToEndSection || componentsSection ? END_TO_END_CSS + COMPONENT_CSS : undefined,
+    prose: [oneLiner, endToEndSection, componentsSection, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],
     labels,
     refFragments: fragments,
     afterWrite: () => checkBareCode(bareFields, warnings),

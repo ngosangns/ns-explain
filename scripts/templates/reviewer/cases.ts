@@ -20,6 +20,7 @@ export const CASES: Record<CaseId, CaseSpec> = {
       "featureTree",
       "plainTerms",
       "endToEndFlows",
+      "components",
       "lenses.creational",
       "lenses.structural",
       "lenses.behavioral",

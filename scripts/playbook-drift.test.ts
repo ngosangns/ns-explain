@@ -162,6 +162,11 @@ describe("playbook schema matches the renderer", () => {
       "### End-to-end flow in the HTML",
       "`endToEndFlows`",
       "`terms`",
+      "### Components in the HTML",
+      "`components`",
+      "Coverage is enforced",
+      "catch-all",
+      "`coverage: <path>:<line range> is not covered by",
     ]) expect(skill).toContain(text);
     expect(skill).not.toContain("pseudocode flows in chat");
     const reviewerMd = read("templates/reviewer/playbook.md");
@@ -174,11 +179,19 @@ describe("playbook schema matches the renderer", () => {
     expect(reviewerMd).not.toContain("one entry per flow block from the chat reply");
     expect(reviewerMd).toContain("HTML only; never paste it into chat");
     expect(reviewerMd).toContain("`endToEndFlows`");
+    expect(reviewerMd).toContain("`components`");
+    expect(reviewerMd).toContain("Coverage is enforced");
+    expect(reviewerMd).toContain("catch-all");
+    expect(reviewerMd).toContain("exits with code 2");
     expect(sharedMd).not.toContain("reuse the chat content");
     expect(sharedMd).toContain("lavish-axi poll");
+    expect(sharedMd).toContain("components[].detail");
+    expect(sharedMd).toContain("Coverage of a real change");
     expect(skill).toContain("lavish-axi poll");
     expect(skill).toContain("Send to agent");
     expect(read("../README.md")).toContain("`endToEndFlows`");
+    expect(read("../README.md")).toContain("`components`");
+    expect(read("../README.md")).toContain("coverage: <path>:<range>");
     expect(read("../README.md")).toContain("lavish-axi poll");
   });
 });

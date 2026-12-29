@@ -67,6 +67,56 @@
       "untraced": ["The page rendering that draws each order row was not traced."]
     }
   ],
+  "components": [
+    {
+      "id": "page",
+      "name": "orders page",
+      "what": "The screen where someone opens the list of orders.",
+      "receives": "A request to open the page and one page of orders.",
+      "handsOn": "The list of orders shown on the screen, or an error sentence.",
+      "talksTo": ["handler"],
+      "change": "same",
+      "flowSteps": [{ "flow": 0, "step": 0 }, { "flow": 0, "step": 2 }],
+      "graphNodes": ["handler"],
+      "detail": "<p>The page renders the rows through <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Answers the list-orders request for one page.\">handleListOrders</span>.</p>",
+      "terms": [
+        { "term": "handleListOrders", "explain": "The part of the orders service that answers a request for one page." }
+      ],
+      "untraced": ["The code that draws each order row on the screen was not traced."]
+    },
+    {
+      "id": "handler",
+      "name": "orders request handler",
+      "what": "Takes a request for one page of orders from the page and asks the filter to cut that page.",
+      "receives": "A request for one page of orders from the page.",
+      "handsOn": "The rows of that page and whether another page is waiting.",
+      "talksTo": ["page", "filter"],
+      "change": "same",
+      "flowSteps": [{ "flow": 0, "step": 1 }],
+      "graphNodes": ["handler", "hasMore"],
+      "detail": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Answers the list-orders request for one page.\">handleListOrders</span> calls <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cuts one page out of the full list of orders.\">pageOfOrders</span> and reads <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Tells the page whether a next button is needed.\">hasMore</span>.</p>",
+      "terms": [
+        { "term": "handleListOrders", "explain": "The part of the orders service that answers a request for one page." },
+        { "term": "hasMore", "explain": "A yes or no value that tells the page whether a next button is needed." }
+      ]
+    },
+    {
+      "id": "filter",
+      "name": "page cutter",
+      "what": "Cuts the full list of orders into one page of rows.",
+      "receives": "The full list of orders and the page number to show.",
+      "handsOn": "Only the orders that belong to that page.",
+      "talksTo": ["handler"],
+      "change": "modified",
+      "before": "Before, the cutter kept ten orders per page.",
+      "flowSteps": [{ "flow": 0, "step": 1 }, { "flow": 0, "step": 2 }],
+      "graphNodes": ["page", "size"],
+      "detail": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cuts one page out of the full list of orders.\">pageOfOrders</span> reads <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"How many orders one page holds.\">PAGE_SIZE</span>, now 50 rows per page.</p>",
+      "terms": [
+        { "term": "PAGE_SIZE", "explain": "How many rows one page holds: 10 before, 50 now." }
+      ]
+    }
+  ],
   "lenses": {
     "creational": "<p>Nothing new is constructed. <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"How many orders one page holds.\">PAGE_SIZE</span> is a constant read by both functions; only its value changed.</p>",
     "structural": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Answers the list-orders request for one page.\">handleListOrders</span> asks <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cuts one page out of the full list of orders.\">pageOfOrders</span> for the rows. Both read <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"How many orders one page holds.\">PAGE_SIZE</span>, so the page size lives in one place.</p>",
@@ -87,7 +137,9 @@
       { "id": "page", "label": "pageOfOrders", "kind": "function", "parent": "pkg", "change": "same",
         "desc": "Cuts one page out of the full list of orders.", "path": "orders/filter.ts", "line": 9 },
       { "id": "size", "label": "PAGE_SIZE", "kind": "constant", "parent": "pkg", "change": "modified",
-        "desc": "How many orders one page holds: 10 before, 50 now.", "path": "orders/filter.ts", "line": 7 }
+        "desc": "How many orders one page holds: 10 before, 50 now.", "path": "orders/filter.ts", "line": 7 },
+      { "id": "hasMore", "label": "hasMore", "kind": "variable", "parent": "pkg", "change": "modified",
+        "desc": "Tells the page whether another page of orders is waiting.", "path": "orders/handler.ts", "line": 5 }
     ],
     "edges": [
       { "id": "e1", "source": "handler", "target": "page", "label": "asks", "decides": "which rows",

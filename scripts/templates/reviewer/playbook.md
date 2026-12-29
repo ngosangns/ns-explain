@@ -20,11 +20,11 @@ In all four items name no function, no file or path, no status code, no retry
 count, no buffer time, and no measurement the user cannot see. Write a number
 only when it appears on the screen, or when the user waits and the screen shows
 a message with that wait. Never put the feature tree, the end-to-end flow, the
-three lenses, the pseudocode flows, or the diagram in chat. They are HTML only
-and render under the heading "Phần cho người đọc code" ("For readers of code")
-except the end-to-end flow, which sits between plain terms and that heading. A
-person who never opens the HTML must still learn what the user sees from the
-chat reply.
+components, the three lenses, the pseudocode flows, or the diagram in chat.
+They are HTML only. The end-to-end flow and then the components sit between
+plain terms and the code-reader heading "Phần cho người đọc code" ("For readers
+of code"). A person who never opens the HTML must still learn what the user
+sees from the chat reply.
 
 For `fault` and `map`, the chat reply is one sentence naming the subject plus
 two or three short plain sentences of what the user sees; the structural and
@@ -36,11 +36,14 @@ that case below.
 When a pasted comment has no `Field:` line, find the manifest field from the
 section: `Tóm tắt`/`Summary` is `oneLiner`, the feature section is `featureTree`,
 plain terms is `plainTerms`, `Luồng từ đầu đến cuối`/`End-to-end flow` is
-`endToEndFlows`, the review section is `review`, the three lens sections are `lenses.*`, `Sửa câu chữ`/
+`endToEndFlows`, `Các thành phần`/`Components` is `components`, the review
+section is `review`, the three lens sections are `lenses.*`, `Sửa câu chữ`/
 `Edits` is `edits`, `Sơ đồ`/`Diagram` is `graph`, flows are `pseudocode`,
 `File đã đổi nhưng không giải thích`/`Changed files not explained here` is `skipped`, and
-`Kết quả test`/`Test results` is `testResults`. The page marks these blocks
-with `data-nsx-field`, so a comment normally carries the `Field:` line already.
+`Kết quả test`/`Test results` is `testResults`. The changed-files coverage
+list comes from the diff and the feature tree, not from a manifest field.
+The page marks these blocks with `data-nsx-field`, so a comment normally
+carries the `Field:` line already.
 
 ## Manifest schema
 
@@ -145,6 +148,26 @@ with `data-nsx-field`, so a comment normally carries the `Field:` line already.
       "untraced": ["Chưa lần theo phần vẽ từng dòng đơn trên giao diện."]
     }
   ],
+  "components": [
+    {
+      "id": "filter",
+      "name": "bộ lọc đơn",
+      "what": "Chọn những đơn hàng khớp điều kiện người dùng chọn.",
+      "receives": "Danh sách đơn hàng và điều kiện lọc.",
+      "handsOn": "Chỉ những đơn hàng khớp điều kiện.",
+      "talksTo": [],
+      "external": false,
+      "change": "modified",
+      "before": "Trước đây bộ lọc giữ cả đơn chưa thanh toán.",
+      "flowSteps": [{ "flow": 0, "step": 0 }, { "flow": 0, "step": 1 }],
+      "graphNodes": [],
+      "detail": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"internal/orders/filter.go\" data-line=\"42\" data-desc=\"Quyết định đơn hàng nào khớp bộ lọc.\">OrderFilter</span> lọc từng đơn theo điều kiện.</p>",
+      "terms": [
+        { "term": "OrderFilter", "explain": "Phần quyết định đơn hàng nào khớp bộ lọc." }
+      ],
+      "untraced": ["Chưa lần theo phần vẽ từng dòng đơn trên giao diện."]
+    }
+  ],
   "lenses": {
     "creational": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"internal/orders/filter.go\" data-line=\"42\" data-desc=\"Quyết định đơn hàng nào khớp bộ lọc.\">OrderFilter</span> được tạo…</p>",
     "structural": "<p>…</p>",
@@ -206,17 +229,19 @@ Fields:
   Write commit ids, not branch names: a branch moves, and the next render would
   explain other code. A target that git cannot find stops `render` with exit code 2.
 - `skipped` — `change` only. `[{path, why}]`: changed files that the page does not
-  explain, such as a lock file. The page shows the list. With a `target`, `render`
-  warns about each changed file that the page does not name. Explain the file, or
-  list it here with the true reason. A folder covers its files. In the case
-  `review`, use `review.read`.
+  explain. The page shows the list. With a `target`, main source files cannot be
+  skipped: name file or ranges that fall in one of the exclusion classes below
+  in `skipped` with the true reason, or leave them out — the coverage section
+  lists every excluded file with its reason anyway. `render` warns when a
+  `skipped` path is main source. Explain a main source file in `featureTree`
+  instead. In the case `review`, use `review.read`.
 - `case` — `change` (default when omitted), `review`, `fault`, `map`, or `wording`.
   An unknown `case` makes `render` exit 2 and write no HTML. The page shows
   only the sections of that row.
 
   | case | sections |
   | --- | --- |
-  | `change` | `plainTerms`, `endToEndFlows`, `featureTree`, `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
+  | `change` | `plainTerms`, `endToEndFlows`, `components`, `featureTree`, `coverage` (generated), `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
   | `review` | `plainTerms`, `review`, `testResults` |
   | `fault` | `plainTerms`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
   | `map` | `plainTerms`, `lenses.structural`, `graph`, `flows` |
@@ -226,10 +251,10 @@ Fields:
   `lenses.structural` is empty. `wording` warns when `edits` is missing, and
   when `lenses.creational` is filled. A filled field that the case does not
   list is a warning. The page omits that field. Every section in this table is
-  an HTML section. The page puts `endToEndFlows` between `plainTerms` and the
-  code-reader heading; `featureTree`, the lenses, `graph`, and `flows` go under
-  the heading "Phần cho người đọc code" ("For readers of code"). Chat never
-  repeats them.
+  an HTML section. The page puts `endToEndFlows` and then `components` between
+  `plainTerms` and the code-reader heading; `featureTree`, the coverage list,
+  the lenses, `graph`, and `flows` go under the heading "Phần cho người đọc
+  code" ("For readers of code"). Chat never repeats them.
 - `title`, `oneLiner` — required. `oneLiner` is item 1 of the chat reply:
   who does what, then what the user sees. Keep it plain: no function or file
   names, no status codes, no unseen numbers. `graph` — required for `change`,
@@ -263,15 +288,30 @@ Fields:
   has no `explain`. Path and diff are code; they are not feature prose, so
   they do not count as identifier leaks. `explain` is feature prose, so it
   does.
+  **Coverage is enforced for every `change` page with a `target`.** Every real
+  changed hunk of a main source file must be quoted in full in one hunk with a
+  plain explanation. A partial quote is uncovered. Added, deleted, and renamed
+  files count; a pure rename or an empty file needs a hunk with its new path,
+  a non-empty `diff` note, and a plain `explain`. Tests and configuration count
+  as main source. Only these six exclusion classes may stay out of coverage:
+  `generated` (generated path or header), `lockfile` (lock files), `vendored`
+  (vendored third-party directories), `build` (build output paths and
+  minified files), `snapshot` (test snapshots), and `binary` (binary
+  extensions or NUL bytes). The page lists every excluded changed file with
+  its reason under "File thay đổi và độ phủ" / "Changed files and coverage".
+  A catch-all feature item such as "Other changes", "Misc", or "Các thay đổi
+  khác" cannot satisfy coverage. When any real hunk is uncovered, `render`
+  prints `coverage: <path>:<line range> is not covered by any feature change`
+  and exits with code 2 before writing HTML.
 - `plainTerms`, `lenses.*` — **HTML fragments**. `plainTerms` is item 4 of the
   chat reply: two or three short sentences that retell the story in everyday
   words. It stays features-only like the feature tree — no `.ref` spans, no
   function or file names, no status codes, and no measurement the user cannot
   see; the same number rule applies. Technical naming (components with `.ref`
   spans), status codes, retry counts, buffer times, and internal measurements
-  belong to `endToEndFlows` technical detail, the lenses, and the graph.
-  `render` warns on identifier, status-code, and hidden-measurement leaks in
-  both fields.
+  belong to `endToEndFlows` technical detail, `components` technical detail,
+  the lenses, and the graph. `render` warns on identifier, status-code, and
+  hidden-measurement leaks in both fields and in component plain fields.
 - `endToEndFlows` — `change` only. HTML only; never paste it into chat. The
   section sits between `plainTerms` and the code-reader heading. Write one
   entry per flow the change touches. Walk the whole journey from the user's
@@ -314,6 +354,30 @@ Fields:
     (for example a caller, callee, or branch you could not follow). The page
     shows it under the flow; say it instead of guessing. The plain rule
     applies to these notes.
+- `components` — `change` only. HTML only; never paste it into chat. The
+  section sits after the end-to-end flow and before the code-reader heading.
+  Each entry is `{id, name, what, receives, handsOn, talksTo, external?,
+  change?, before?, flowSteps?, graphNodes?, detail, terms, untraced?}`. Write
+  one entry per system part the journey touches, unchanged parts and external
+  parts included. `id` is a unique stable string. `name`, `what`, `receives`,
+  `handsOn`, and `before` are plain text with the same rule as the chat reply:
+  no function or file names, no status codes, and no measurement the user
+  cannot see. `what` is one plain sentence of what the component is and what
+  job it does; `receives` says what comes in; `handsOn` says what passes out.
+  `talksTo` lists other component ids or `[]`, and the page links each one.
+  `external: true` marks a part outside this system (a payment service, an
+  email provider, another team's service); the page shows an "External" tag.
+  `detail` is an HTML fragment with the real names, files, and main functions
+  under the `.ref` contract; do not put code names in plain fields. `terms` is
+  required beside `detail`: `[{term, explain}]` in everyday words. `change` is
+  `same` (default), `added`, `modified`, or `removed`; a touched component
+  needs a plain `before` sentence. `flowSteps` lists zero-based `{flow, step}`
+  links to where the component appears; the page links both ways. `graphNodes`
+  lists diagram node ids the page links to and highlights on click. List at
+  least one flow step or node. `untraced` is an optional sentence or list of
+  sentences of what you did not trace about this component. `render` warns on
+  missing fields, unknown ids, duplicate ids, out-of-range links, and
+  identifier leaks in plain fields.
 - `pseudocode` — HTML only; never paste it into chat. One entry per flow the
   change touches; `code` is plain text rendered into a `<pre>`, comments in the
   document language, real condition values and names verbatim. It ships under
@@ -445,11 +509,15 @@ in `plainTerms`.
   the user waits and the screen shows a message with that wait. Technical
   naming (components with `.ref` spans), status codes, retry counts, buffer
   times, and internal measurements live only in the end-to-end flow technical
-  detail and terms, the lenses, and the graph.
+  detail and terms, the component technical detail and terms, the lenses, and
+  the graph.
 - A change's `hunks` carry the path, the diff, and a plain `explain` of what
   that diff does. Path and diff are the code shown in the popover under the
   code-reader heading. `explain` is feature prose, so it names no files, no
-  identifiers, no status codes, and no hidden measurement.
+  identifiers, no status codes, and no hidden measurement. Every real changed
+  hunk of a main source file has such a hunk; uncovered hunks stop `render`
+  with exit code 2 and a line naming the file and line range. A catch-all
+  feature item never counts.
 - Every flow the change touches ships as a `pseudocode` entry in the HTML; this
   flow list never appears in chat. The behavioral outcomes live in `graph.flows`.
 - The end-to-end flow section uses facts from reading callers and callees. Mark

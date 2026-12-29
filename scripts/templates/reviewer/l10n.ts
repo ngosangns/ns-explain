@@ -27,6 +27,27 @@ export interface EndToEndCopy {
   untraced: string;
   branches: Record<"main" | "error" | "wait" | "retry", string>;
 }
+export interface ComponentsCopy {
+  title: string;
+  what: string;
+  receives: string;
+  handsOn: string;
+  talksTo: string;
+  none: string;
+  appearsIn: string;
+  onStep: string;
+  step: string;
+  external: string;
+}
+export interface CoverageCopy {
+  title: string;
+  summary: (main: number, hunks: number, excluded: number) => string;
+  mainTitle: string;
+  excludedTitle: string;
+  note: string;
+  statuses: Record<"added" | "modified" | "deleted" | "renamed", string>;
+  reasons: Record<"generated" | "lockfile" | "vendored" | "build" | "snapshot" | "binary", string>;
+}
 export interface Copy {
   /** Header line. The arguments are HTML. */
   target: (to: string | null, from: string, ref: string) => string;
@@ -36,6 +57,8 @@ export interface Copy {
   features: string;
   plain: string;
   endToEnd: EndToEndCopy;
+  components: ComponentsCopy;
+  coverage: CoverageCopy;
   codeReaders: string;
   lenses: Record<"creational" | "structural" | "behavioral", string>;
   edits: string;
@@ -71,6 +94,25 @@ export const L10N: Record<Lang, Copy> = {
       changed: "Thay đổi", before: "Trước:", detail: "Chi tiết kỹ thuật",
       terms: "Từ ngữ kỹ thuật", untraced: "Chưa lần theo",
       branches: { main: "Luồng chính", error: "Lỗi", wait: "Đang chờ", retry: "Thử lại" },
+    },
+    components: {
+      title: "Các thành phần",
+      what: "Là gì và làm gì", receives: "Nhận vào", handsOn: "Chuyển tiếp",
+      talksTo: "Nói chuyện với", none: "Không có thành phần khác",
+      appearsIn: "Xuất hiện ở", onStep: "Thành phần", step: "bước",
+      external: "Bên ngoài hệ thống",
+    },
+    coverage: {
+      title: "File thay đổi và độ phủ",
+      summary: (main, hunks, excluded) => `${main} tệp nguồn chính được phủ (${hunks} hunk); ${excluded} tệp đã loại trừ khỏi kiểm tra phủ.`,
+      mainTitle: "Nguồn chính đã phủ", excludedTitle: "Đã loại trừ khỏi kiểm tra phủ",
+      note: "Test và cấu hình được tính là nguồn chính; chỉ các loại được nêu ở trên mới được bỏ qua.",
+      statuses: { added: "Mới", modified: "Sửa", deleted: "Xóa", renamed: "Đổi tên" },
+      reasons: {
+        generated: "Sinh tự động (generated)", lockfile: "File khóa (lockfile)",
+        vendored: "Thư viện bên thứ ba (vendored)", build: "Kết quả build (build output)",
+        snapshot: "Ảnh chụp test (snapshot)", binary: "Tệp nhị phân (binary)",
+      },
     },
     codeReaders: "Phần cho người đọc code",
     lenses: { creational: "Khởi tạo", structural: "Cấu trúc", behavioral: "Hành vi" },
@@ -121,6 +163,24 @@ export const L10N: Record<Lang, Copy> = {
       changed: "Changed", before: "Before:", detail: "Technical detail",
       terms: "Technical terms", untraced: "Not traced",
       branches: { main: "Main path", error: "Error", wait: "Waiting", retry: "Retry" },
+    },
+    components: {
+      title: "Components",
+      what: "What it is and does", receives: "Receives", handsOn: "Hands on",
+      talksTo: "Talks to", none: "No other component",
+      appearsIn: "Appears in", onStep: "Components", step: "step",
+      external: "External",
+    },
+    coverage: {
+      title: "Changed files and coverage",
+      summary: (main, hunks, excluded) => `${main} main source files covered (${hunks} hunks); ${excluded} files excluded from coverage.`,
+      mainTitle: "Main source covered", excludedTitle: "Excluded from coverage",
+      note: "Tests and configuration count as main source; only the six exclusion classes above may stay out of coverage.",
+      statuses: { added: "Added", modified: "Modified", deleted: "Deleted", renamed: "Renamed" },
+      reasons: {
+        generated: "Generated file", lockfile: "Lockfile", vendored: "Vendored third-party code",
+        build: "Build output", snapshot: "Test snapshot", binary: "Binary file",
+      },
     },
     codeReaders: "For readers of code",
     lenses: { creational: "Creational", structural: "Structural", behavioral: "Behavioral" },

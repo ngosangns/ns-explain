@@ -937,6 +937,156 @@ describe("end-to-end flow", () => {
   });
 });
 
+describe("components", () => {
+  const files = {
+    "orders/filter.ts": "export const PAGE_SIZE = 10;\nexport function pageOfOrders() {}\nexport function hasMore() {}\n",
+    "orders/page.ts": "export function renderPage() {}\n",
+  };
+  const graph = {
+    nodes: [
+      { id: "page", label: "renderPage", kind: "function", path: "orders/page.ts", line: 1, change: "same" },
+      { id: "handler", label: "pageOfOrders", kind: "function", path: "orders/filter.ts", line: 2, change: "modified" },
+      { id: "hasMore", label: "hasMore", kind: "function", path: "orders/filter.ts", line: 3, change: "modified" },
+    ],
+    edges: [],
+    flows: [],
+  };
+  const flows = [{
+    title: "Xem một trang đơn hàng",
+    steps: [
+      { plain: "Người dùng mở trang đơn hàng." },
+      { plain: "Trang hỏi máy chủ một trang đơn.", change: "same" },
+    ],
+  }];
+  const components = [
+    {
+      id: "page", name: "orders page",
+      what: "The screen where someone opens the list of orders.",
+      receives: "A request to open the page and one page of orders.",
+      handsOn: "The list of orders shown on the screen, or an error sentence.",
+      talksTo: ["handler"], change: "same", flowSteps: [{ flow: 0, step: 0 }, { flow: 0, step: 1 }],
+      graphNodes: ["page"],
+      detail: "<p>Renders the rows through <span class=\"ref\" tabindex=\"0\" data-path=\"orders/page.ts\" data-line=\"1\" data-desc=\"Draws the orders page.\">renderPage</span>.</p>",
+      terms: [{ term: "renderPage", explain: "The part that draws the orders page." }],
+      untraced: ["The code that draws each order row was not traced."],
+    },
+    {
+      id: "handler", name: "orders request handler",
+      what: "Takes a request for one page of orders from the page and asks for that page.",
+      receives: "A request for one page of orders from the page.",
+      handsOn: "The rows of that page and whether another page is waiting.",
+      talksTo: ["page", "filter"], change: "modified",
+      before: "Before, the handler kept ten orders per page.",
+      flowSteps: [{ flow: 0, step: 1 }], graphNodes: ["handler", "hasMore"],
+      detail: "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"2\" data-desc=\"Cuts one page.\">pageOfOrders</span> calls <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"3\" data-desc=\"Tells whether another page is waiting.\">hasMore</span>.</p>",
+      terms: [
+        { term: "pageOfOrders", explain: "The part that cuts one page of orders." },
+        { term: "hasMore", explain: "A yes or no value that tells whether another page is waiting." },
+      ],
+    },
+    {
+      id: "filter", name: "page cutter",
+      what: "Cuts the full list of orders into one page of rows.",
+      receives: "The full list of orders and the page number to show.",
+      handsOn: "Only the orders that belong to that page.",
+      talksTo: ["handler"], change: "modified", before: "Before, the cutter kept ten orders per page.",
+      flowSteps: [{ flow: 0, step: 1 }], graphNodes: ["handler"],
+      detail: "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"2\" data-desc=\"Cuts one page.\">pageOfOrders</span> reads <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"1\" data-desc=\"How many rows one page holds.\">PAGE_SIZE</span>.</p>",
+      terms: [{ term: "PAGE_SIZE", explain: "How many rows one page holds." }],
+    },
+    {
+      id: "bank", name: "payment service", external: true,
+      what: "A service outside this program that takes payments.",
+      receives: "A payment request from the handler.",
+      handsOn: "A yes or no answer about the payment.",
+      talksTo: ["handler"], change: "same", flowSteps: [{ flow: 0, step: 1 }], graphNodes: [],
+      detail: "<p>The handler waits for an answer before it shows the orders.</p>",
+      terms: [{ term: "payment", explain: "Money sent for an order." }],
+      untraced: ["The payment service itself was not traced."],
+    },
+  ];
+  const manifestWith = (extra: Record<string, unknown> = {}) => manifest({
+    lang: "en",
+    graph,
+    endToEndFlows: flows,
+    components,
+    ...extra,
+  });
+
+  test("shows each component in plain words with links, expandable detail, external tag, and untraced notes", () => {
+    const r = render(manifestWith({ plainTerms: "<p>Someone opens the orders page.</p>" }), files);
+    expect(r.exitCode).toBe(0);
+    expect(r.warnings).toEqual([]);
+    expect(r.html).toContain('id="sec-components"');
+    expect(r.html).toContain(">Components<");
+    expect(r.html).toContain('id="nsx-comp-page"');
+    expect(r.html).toContain('id="nsx-comp-bank"');
+    expect(r.html).toContain('data-nsx-field="components[0]"');
+    expect(r.html).toContain('data-nsx-field="components[3]"');
+    expect(r.html).toContain("orders page");
+    expect(r.html).toContain("What it is and does");
+    expect(r.html).toContain("Receives");
+    expect(r.html).toContain("Hands on");
+    expect(r.html).toContain("Talks to");
+    expect(r.html).toContain("External");
+    expect(r.html).toContain('href="#nsx-comp-handler"');
+    expect(r.html).toContain('href="#nsx-flow-0-step-1"');
+    expect(r.html).toContain('id="nsx-flow-0-step-1"');
+    expect(r.html).toContain('data-graph-node="hasMore"');
+    expect(r.html).toContain("nsx-j-step-components");
+    expect(r.html).toContain('href="#nsx-comp-page"');
+    expect(r.html).toContain("Before:</span> Before, the handler kept ten orders per page.");
+    expect(r.html).toContain("Changed · Modified");
+    expect(r.html).toContain("Not traced:");
+    expect(r.html).toContain("The code that draws each order row was not traced.");
+    expect(r.html).toContain('<details class="nsx-j-detail nsx-comp-detail">');
+    expect(r.html).toContain("Technical detail");
+    expect(r.html).toContain("<dt>hasMore</dt><dd>A yes or no value that tells whether another page is waiting.</dd>");
+    const store = jsonBlock(r.html, "file-store") as Record<string, string>;
+    expect(store["orders/page.ts"]).toBe(files["orders/page.ts"]);
+    expect(store["orders/filter.ts"]).toBe(files["orders/filter.ts"]);
+    expect(r.html.indexOf('id="sec-endToEndFlows"')).toBeLessThan(r.html.indexOf('id="sec-components"'));
+    expect(r.html.indexOf('id="sec-components"')).toBeLessThan(r.html.indexOf('data-nsx-group="code-readers"'));
+  });
+
+  test("warns on missing, invalid, and leaky component fields and keeps them out of other cases", () => {
+    const r = render(manifest({
+      lang: "en",
+      endToEndFlows: flows,
+      graph: { nodes: [], edges: [], flows: [] },
+      components: [{
+        id: "x", name: "OrderFilter", what: "", receives: "", handsOn: "",
+        external: "yes", talksTo: ["nope"], change: "modified",
+        flowSteps: [{ flow: 0, step: 9 }], graphNodes: ["missing"],
+        detail: "<p>Does a thing.</p>", untraced: ["Calls loadOrders next."],
+      }],
+    }), files);
+    expect(r.exitCode).toBe(0);
+    const warnings = r.warnings.join("\n");
+    expect(warnings).toContain("components[0]: missing what");
+    expect(warnings).toContain("components[0]: missing receives");
+    expect(warnings).toContain("components[0]: missing handsOn");
+    expect(warnings).toContain("components[0]: external must be true or false");
+    expect(warnings).toContain('components[0].talksTo: "nope" is not a component id');
+    expect(warnings).toContain("components[0]: touched component needs before");
+    expect(warnings).toContain("components[0]: detail needs terms");
+    expect(warnings).toContain('components[0].flowSteps[0]: step 9 is out of range in flow 0');
+    expect(warnings).toContain('components[0].graphNodes[0]: "missing" is not a graph node');
+    expect(warnings).toContain("components[0].name: \"OrderFilter\" looks like a PascalCase identifier");
+    expect(warnings).toContain("components[0].untraced[0]: \"loadOrders\" looks like a camelCase identifier");
+
+    const fault = render(manifest({
+      case: "fault",
+      lang: "en",
+      plainTerms: "<p>Save fails.</p>",
+      lenses: { structural: "<p>The button calls the server.</p>", behavioral: "<p>The save fails.</p>" },
+      components,
+    }), files);
+    expect(fault.warnings.join("\n")).toContain("components is not in this case");
+    expect(fault.html).not.toContain('id="sec-components"');
+  });
+});
+
 describe("Lavish review integration", () => {
   test("the page allows its same-origin SDK, stays a single annotation layer, and carries the send labels", () => {
     const r = render(manifest({ lang: "en" }));

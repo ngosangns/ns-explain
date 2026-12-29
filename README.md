@@ -5,12 +5,16 @@ then export one HTML file. This repository is both the user-level skill and the
 `ns-explain` package.
 
 The skill (`SKILL.md`) tells an agent how to read a commit, branch, or diff and
-answer through three lenses (creational, structural, behavioral), or how to
-research a request and write a plan. After the chat reply, the agent writes a
-JSON manifest and this CLI renders it into a fixed HTML page, then serves that
-page and opens it in the browser. The agent never writes the HTML itself. The
-manifest field `template` picks the page type: `reviewer` (default) or
-`planner`.
+answer in chat with four plain items: who does what and what the user sees,
+before and after, how it differs from other changes in the same story, and a
+short retelling in everyday words. The feature tree, the three lenses
+(creational, structural, behavioral), the pseudocode flows, and the diagram
+live only in the HTML export, under the heading "Phần cho người đọc code"
+("For readers of code"). Or it researches a request and writes a plan. After
+the chat reply, the agent writes a JSON manifest and this CLI renders it into a
+fixed HTML page, then serves that page and opens it in the browser. The agent
+never writes the HTML itself. The manifest field `template` picks the page
+type: `reviewer` (default) or `planner`.
 
 ## Install the skill
 
@@ -85,12 +89,12 @@ Pin terms that the agent must not translate, such as product or editor names:
 - stdout is one JSON line: `{"html": "...", "filesEmbedded": N, "serve": "..."}`.
 - Problems are printed to stderr as `warning:` lines (dangling graph ids,
   missing node or edge `path`/`line`, `.ref` spans without `data-desc`, bare
-  `<code>` identifiers, identifiers in features-only fields, hand-written
-  `.term` spans, concepts that never appear in the prose, pinned glossary terms
-  with different letter case, a line number or a name that does not match the
-  code, a hunk line that is not in the change, a changed file that the page does
-  not name). The file is still written; fix the warnings and
-  render again.
+  `<code>` identifiers, identifier, status-code, and hidden-measurement leaks
+  into features-only fields, hand-written `.term` spans, concepts that never
+  appear in the prose, pinned glossary terms with different letter case, a line
+  number or a name that does not match the code, a hunk line that is not in the
+  change, a changed file that the page does not name). The file is still
+  written; fix the warnings and render again.
 - A missing `title`, `oneLiner`, or `graph` exits with code 2. The `wording`
   case needs no `graph`. A `target` that git cannot find also exits with code 2.
 
@@ -115,11 +119,11 @@ marked `*` are required.
 | `lang` | `"vi"` (default) or `"en"`. Sets section labels and the diagram legend. |
 | `target` | `{head, base, ref?}`: the commit ids of the explained version. Without `head`, the change ends in the working tree. Without `target`, the page reads the files on disk. |
 | `title`* | Document title. |
-| `oneLiner`* | One-sentence summary. HTML fragment; may contain `.ref` spans. |
-| `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, hunks: [{path, line, diff, explain}]}`. Features only, no identifiers. |
-| `plainTerms` | HTML paragraphs in plain language. Features only. |
-| `lenses` | `{creational, structural, behavioral}` HTML fragments. Components are named with `<span class="ref" data-path data-line data-desc>`. |
-| `pseudocode` | `[{title, code}]`, one per flow. `code` is plain text. |
+| `oneLiner`* | First chat sentence: who does what, then what the user sees. Plain, no function or file names, status codes, or unseen numbers. |
+| `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, hunks: [{path, line, diff, explain}]}`. Features only: no identifiers, file names, status codes, or unseen measurements. |
+| `plainTerms` | HTML paragraphs in plain language, the chat retelling. Features only, with the same number rule. |
+| `lenses` | `{creational, structural, behavioral}` HTML fragments. Components are named with `<span class="ref" data-path data-line data-desc>`, and technical names, status codes, retry counts, buffer times, and internal measurements live here and in the diagram. |
+| `pseudocode` | `[{title, code}]`, one per flow, HTML only. |
 | `concepts` | `[{term, explain}]`. `render` wraps each term in the prose with a click popover. |
 | `graph`* | The diagram, see below. |
 | `theme` | `"system"` (default, follows the OS) `"light"`, or `"dark"`. |
@@ -151,12 +155,15 @@ playbook. Run `node scripts/ns-explain.ts templates` to list them.
 
 ### Reviewer
 
-Explains a code change. The manifest field `case` picks the sections. Omit
-`case` and the page is `change`: summary, feature tree, plain terms, the three
-lenses, interactive diagram, pseudocode flows, and test results. `fault` drops
-the feature tree and the creational lens. `map` explains existing code and does
-not need a diff. `wording` shows plain terms and before-and-after edits, and
-does not need a diagram. A manifest without `template` is a reviewer manifest.
+Explains a code change. The chat reply has the four plain items the skill lists.
+The HTML page opens with plain terms, then renders the feature tree, the three
+lenses, the interactive diagram, and the pseudocode flows under the heading
+"Phần cho người đọc code" ("For readers of code"). The manifest field `case`
+picks the sections. Omit `case` and the page is `change`; `fault` drops
+the feature tree and the creational lens, `map` explains existing code and does
+not need a diff, `wording` shows plain terms and before-and-after edits, and
+`review` shows findings and what to do before merge. A manifest without
+`template` is a reviewer manifest.
 The optional `plan` field holds the path of a planner manifest that the change
 implements. The `change` case shows that link.
 
@@ -259,7 +266,8 @@ Rendered from the example above in Chrome at 1440 px wide.
 
 The exported page, scrolled to the end of the lenses, the interactive diagram
 (changed nodes and edges are coloured; the legend is below it), and the Flows
-section. The page above these also holds the feature tree and plain-terms text.
+section. The page above these holds plain terms first, then the feature tree
+under the "Phần cho người đọc code" heading.
 
 ![Feature popover showing a diff and its explanation](docs/screenshots/feature-popover.png)
 

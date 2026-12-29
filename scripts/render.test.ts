@@ -728,8 +728,8 @@ describe("data-nsx-field hooks", () => {
       .text();
     expect(seen).toEqual([
       "p:oneLiner",
-      "section:featureTree",
       "section:plainTerms",
+      "section:featureTree",
       "section:lenses.creational",
       "section:lenses.structural",
       "section:lenses.behavioral",
@@ -738,6 +738,72 @@ describe("data-nsx-field hooks", () => {
       "figure:pseudocode[1]",
       "section:testResults",
     ]);
+  });
+});
+
+describe("features-only fields stay plain", () => {
+  test("warns on identifiers, status codes, and hidden measurements", () => {
+    const r = render(manifest({
+      lang: "en",
+      oneLiner: "OrderFilter returns HTTP 503 after 3 retries.",
+      plainTerms: "<p>OrderFilter reads filter.go, gets HTTP 503, and retries 3 times with a 300ms buffer.</p>",
+      featureTree: [{
+        label: "rows per page",
+        changes: [{ kind: "added", text: "Update OrderFilter", hunks: [{ path: "a.ts", diff: "+ x", explain: "Adds a filter." }] }],
+      }],
+    }), { "a.ts": "x" });
+    expect(r.exitCode).toBe(0);
+    const warnings = r.warnings.join("\n");
+    expect(warnings).toContain('oneLiner: "OrderFilter" looks like a PascalCase identifier');
+    expect(warnings).toContain('oneLiner: "HTTP 503" looks like a status code');
+    expect(warnings).toContain('oneLiner: "3 retries" looks like an internal count or duration');
+    expect(warnings).toContain('plainTerms: "filter.go" looks like a file name');
+    expect(warnings).toContain('plainTerms: "OrderFilter" looks like a PascalCase identifier');
+    expect(warnings).toContain('plainTerms: "HTTP 503" looks like a status code');
+    expect(warnings).toContain('plainTerms: "503" looks like a status code');
+    expect(warnings).toContain('plainTerms: "retries 3" looks like an internal count or duration');
+    expect(warnings).toContain('plainTerms: "300ms" looks like an internal duration');
+    expect(warnings).toContain('featureTree: "OrderFilter" looks like a PascalCase identifier');
+  });
+
+  test("allows a number shown on screen or a wait with a message", () => {
+    const r = render(manifest({
+      lang: "en",
+      plainTerms: "<p>The page shows 50 orders. While the page waits, the screen says it will take at most 30 seconds.</p>",
+    }));
+    expect(r.warnings).toEqual([]);
+  });
+});
+
+describe("code-reader part", () => {
+  const page = (lang: string) => render(manifest({
+    lang,
+    plainTerms: "<p>The page now shows more rows.</p>",
+    featureTree: [{
+      label: "orders page",
+      changes: [{ kind: "added", text: "more rows", hunks: [{ path: "a.ts", diff: "+ const rows = 1;", explain: "Shows more rows." }] }],
+    }],
+    lenses: { structural: "<p><span class=\"ref\" data-path=\"a.ts\" data-line=\"1\" data-desc=\"Shows rows.\">rows</span> asks the list.</p>" },
+    pseudocode: [{ title: "Load", code: "show rows" }],
+  }), { "a.ts": "const rows = 1;\n" });
+
+  test("groups the feature tree, lenses, diagram, and flows under the Vietnamese heading", () => {
+    const r = page("vi");
+    expect(r.warnings).toEqual([]);
+    expect(r.html).toContain("Phần cho người đọc code");
+    const start = r.html.indexOf('data-nsx-group="code-readers"');
+    const group = r.html.slice(start, r.html.indexOf("</main>", start));
+    expect(group).toContain("Tính năng bị ảnh hưởng");
+    expect(group).toContain(">Cấu trúc<");
+    expect(group).toContain(">Sơ đồ<");
+    expect(group).toContain(">Luồng chạy<");
+    expect(r.html.indexOf(">Nói cho dễ hiểu<")).toBeLessThan(start);
+  });
+
+  test("uses the English heading when the page is in English", () => {
+    const r = page("en");
+    expect(r.warnings).toEqual([]);
+    expect(r.html).toContain("For readers of code");
   });
 });
 

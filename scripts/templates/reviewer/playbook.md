@@ -4,6 +4,31 @@ Use `"template": "reviewer"` (or leave `template` out) to explain a code change.
 The shared rules above (workflow, glossary, review comments, `.ref` contract,
 concepts, graph DSL) apply to every field here.
 
+## Chat reply and the code-reader part
+
+The chat reply of a `change` has exactly four items and no others:
+
+1. One sentence: who does what, then what they see. This goes in `oneLiner`.
+2. Before and after: one sentence for each side, only what is visible on the
+   screen.
+3. How this change differs from other changes in the same story. Omit this
+   item when there is no other change in that story.
+4. Two or three short sentences that retell the story in everyday words. This
+   goes in `plainTerms`.
+
+In all four items name no function, no file or path, no status code, no retry
+count, no buffer time, and no measurement the user cannot see. Write a number
+only when it appears on the screen, or when the user waits and the screen shows
+a message with that wait. Never put the feature tree, the three lenses, the
+pseudocode flows, or the diagram in chat. They are HTML only and render under
+the heading "Phần cho người đọc code" ("For readers of code"). A person who
+never opens the HTML must still learn what the user sees from the chat reply.
+
+For `fault` and `map`, the chat reply is one sentence naming the subject plus
+two or three short plain sentences of what the user sees; the structural and
+behavioral detail is HTML only. For `review` and `wording`, use the rules of
+that case below.
+
 ## Field mapping for review comments
 
 When a pasted comment has no `Field:` line, find the manifest field from the
@@ -22,7 +47,7 @@ with `data-nsx-field`, so a comment normally carries the `Field:` line already.
   "lang": "vi",
   "target": { "base": "1f0c2d3e4b", "head": "9a8b7c6d5e", "ref": "feature/page-size" },
   "title": "Phân trang đơn hàng tăng lên 50",
-  "oneLiner": "Change này tăng giới hạn phân trang mỗi trang từ 10 lên 50.",
+  "oneLiner": "Người mở trang đơn hàng giờ thấy 50 đơn mỗi trang thay vì 10.",
   "featureTree": [
     {
       "label": "trang đơn hàng",
@@ -166,24 +191,34 @@ Fields:
   `fault` warns when `lenses.behavioral` is empty. `map` warns when
   `lenses.structural` is empty. `wording` warns when `edits` is missing, and
   when `lenses.creational` is filled. A filled field that the case does not
-  list is a warning. The page omits that field.
-- `title`, `oneLiner` — required. `graph` — required for `change`, `fault`,
-  and `map`. `review` and `wording` do not use `graph`.
+  list is a warning. The page omits that field. Every section in this table is
+  an HTML section. The page puts `featureTree`, the lenses, `graph`, and `flows`
+  under the heading "Phần cho người đọc code" ("For readers of code"); chat
+  never repeats them.
+- `title`, `oneLiner` — required. `oneLiner` is item 1 of the chat reply:
+  who does what, then what the user sees. Keep it plain: no function or file
+  names, no status codes, no unseen numbers. `graph` — required for `change`,
+  `fault`, and `map`. `review` and `wording` do not use `graph`.
 - `edits` — `wording` only. A list of `{before, after, rule}`. `before` is the
   old words. `after` is the new words. `rule` is the rule that pair follows.
 - `featureTree` — a nested tree, not a list grouped by added/modified/removed.
-  Split until each leaf is the smallest thing a person can point at. The chat
-  line that shows the change becomes `changes` on that node, not an extra
-  child. Each node is `{label, children, changes}`. `changes` entries are
+  It shows in the HTML under "Phần cho người đọc code". Split until each leaf
+  is the smallest thing a person can point at. The visible change becomes
+  `changes` on that node, not an extra child. Each node is
+  `{label, children, changes}`. `changes` entries are
   `{kind:"added", text, hunks}`, `{kind:"modified", old, new, hunks}`, or
   `{kind:"removed", text, hunks}`. Features only — what the user sees and does.
-  **No identifiers of any kind**: a config flag becomes its user-visible
-  effect (`theo cờ cấu hình dịch vụ preview: tắt thì chụp ngay trên máy`),
-  never `previewService`; a file is "ảnh preview", never `preview-utils.ts`.
-  Text is plain (the renderer escapes it) — `render` warns when an item looks
-  like code (camelCase, snake_case, `file.ext`, `a/b/c`, `foo()`, `data-*`),
-  when the tree is flat or still grouped by change type, or when a leaf has
-  no `changes`.
+  **No identifiers or hidden values of any kind**: a config flag becomes its
+  user-visible effect (`theo cờ cấu hình dịch vụ preview: tắt thì chụp ngay trên máy`),
+  never `previewService`; a file is "ảnh preview", never `preview-utils.ts`;
+  a status code, retry count, buffer time, or measurement the user cannot see
+  never appears in `label`, `text`, `old`, `new`, or `explain`. A number is
+  allowed only when the screen shows it, or when the user waits and the screen
+  shows a message with that wait. Text is plain (the renderer escapes it) —
+  `render` warns when an item looks like code (camelCase, snake_case,
+  `SCREAMING_SNAKE`, `file.ext`, `a/b/c`, `foo()`, `data-*`) or like a status
+  code, internal count, or internal duration, when the tree is flat or still
+  grouped by change type, or when a leaf has no `changes`.
   `hunks` is `[{path, line, diff, explain}]`. `path` is repo-relative.
   `line` is the line in the file after the change, when the hunk still has
   one. `diff` is the unified-diff body (` `, `+`, `-` lines) for that
@@ -193,13 +228,18 @@ Fields:
   has no `explain`. Path and diff are code; they are not feature prose, so
   they do not count as identifier leaks. `explain` is feature prose, so it
   does.
-- `plainTerms`, `lenses.*` — **HTML fragments**. `plainTerms` stays
-  features-only like the feature tree — no `.ref` spans, no identifiers;
-  technical naming (components with `.ref` spans) belongs to the lenses and
-  the graph. `render` warns on identifier leaks in both fields.
-- `pseudocode` — one entry per flow block from the chat reply; `code` is plain
-  text rendered into a `<pre>`, comments in the document language, real
-  condition values and names verbatim.
+- `plainTerms`, `lenses.*` — **HTML fragments**. `plainTerms` is item 4 of the
+  chat reply: two or three short sentences that retell the story in everyday
+  words. It stays features-only like the feature tree — no `.ref` spans, no
+  function or file names, no status codes, and no measurement the user cannot
+  see; the same number rule applies. Technical naming (components with `.ref`
+  spans), status codes, retry counts, buffer times, and internal measurements
+  belong to the lenses and the graph. `render` warns on identifier,
+  status-code, and hidden-measurement leaks in both fields.
+- `pseudocode` — HTML only; never paste it into chat. One entry per flow the
+  change touches; `code` is plain text rendered into a `<pre>`, comments in the
+  document language, real condition values and names verbatim. It ships under
+  "Phần cho người đọc code" together with the graph.
 - `concepts` — words the user asked about. See "Concepts the user asked about" in the shared rules.
 - `theme` — omit or `"system"` to follow `prefers-color-scheme`; set
   `light` or `dark` only when the user asked
@@ -301,8 +341,9 @@ in `plainTerms`.
 ## Fit the page to the change
 
 - Small change (about 30 changed code lines or fewer, one behavior): write the
-  one-liner, one feature-tree branch, one paragraph of plain terms, and a graph
-  of two or three nodes. Write only the lens that has something to say.
+  four chat items in short sentences, then in the HTML write one feature-tree
+  branch, a short plain-terms paragraph, and a graph of two or three nodes.
+  Write only the lens that has something to say.
 - Do not write a lens to fill the page. If nothing is built or discarded, leave
   `lenses.creational` empty.
 - Change with no screen (a back-end service, a build file, a test): the leaves
@@ -311,13 +352,21 @@ in `plainTerms`.
 - The same edit in many modules: explain it once. Then list the modules and
   name each one that differs.
 
-## Content rules (same as the chat reply)
+## Content rules
 
-- Reuse the chat content; do not re-derive from the diff.
-- One concept per section; feature tree and plain terms name no files, no
-  identifiers — the technical naming lives in the lenses and the graph.
-  A change's `hunks` carry the path, the diff, and a plain `explain` of
-  what that diff does. Path and diff are the one place code sits on the
-  feature tree. `explain` names no files and no identifiers.
-- Every flow from the reply ships as a `pseudocode` entry; the behavioral
-  outcomes live in `graph.flows`.
+- The chat reply and the HTML come from one reading of the diff. `oneLiner` and
+  `plainTerms` carry the plain chat content; the feature tree, the lenses, the
+  pseudocode flows, and the graph are written for the HTML only. Do not read the
+  diff a second time to re-derive them.
+- One concept per section. The chat reply, feature tree, and plain terms name
+  no function names, no files, no paths, no status codes, and no measurement the
+  user cannot see. Write a number only when it is on the screen, or when the
+  user waits and the screen shows a message with that wait. Technical naming
+  (components with `.ref` spans), status codes, retry counts, buffer times, and
+  internal measurements live only in the lenses and the graph.
+- A change's `hunks` carry the path, the diff, and a plain `explain` of what
+  that diff does. Path and diff are the code shown in the popover under the
+  code-reader heading. `explain` is feature prose, so it names no files, no
+  identifiers, no status codes, and no hidden measurement.
+- Every flow the change touches ships as a `pseudocode` entry in the HTML; this
+  flow list never appears in chat. The behavioral outcomes live in `graph.flows`.

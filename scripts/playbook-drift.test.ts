@@ -141,6 +141,37 @@ describe("playbook schema matches the renderer", () => {
     expect(md).not.toContain("feature-tree group labels");
     expect(md).not.toContain("Added/Modified/Removed");
   });
+
+  test("reviewer code-reader heading has both languages and drives the page", () => {
+    expect(REVIEWER_L10N.vi.codeReaders).toBe("Phần cho người đọc code");
+    expect(REVIEWER_L10N.en.codeReaders).toBe("For readers of code");
+    const src = read("templates/reviewer/index.ts");
+    expect(src).toContain("t.codeReaders");
+  });
+
+  test("skill and playbooks state the four chat items and keep code-reader sections in HTML only", () => {
+    const skill = read("../SKILL.md");
+    for (const text of [
+      "exactly these\nfour items",
+      "One sentence",
+      "Before and after",
+      "differs from other changes in the same story",
+      "Plain retelling",
+      "Phần cho người đọc code",
+      "never contains the feature tree, the three lenses",
+    ]) expect(skill).toContain(text);
+    expect(skill).not.toContain("pseudocode flows in chat");
+    const reviewerMd = read("templates/reviewer/playbook.md");
+    const sharedMd = read("playbook-shared.md");
+    for (const md of [reviewerMd, sharedMd]) {
+      expect(md).toContain("Phần cho người đọc code");
+      expect(md).toContain("four");
+      expect(md).not.toContain("Reuse the chat content");
+    }
+    expect(reviewerMd).not.toContain("one entry per flow block from the chat reply");
+    expect(reviewerMd).toContain("HTML only; never paste it into chat");
+    expect(sharedMd).not.toContain("reuse the chat content");
+  });
 });
 
 describe("reviewer cases are named the same everywhere", () => {

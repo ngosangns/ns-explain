@@ -1,4 +1,5 @@
-// Reviewer template: explains a code change. Feature tree, plain terms, three lenses, diagram, flows, tests.
+// Reviewer template: explains a code change. Plain terms for readers, then the code-reader part:
+// feature tree, three lenses, diagram, flows, tests.
 
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -295,14 +296,25 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
 }
 
 // Tokens that mean "code", not "what the user sees" — features-only fields
-// (featureTree, plainTerms) must describe behavior, never name identifiers.
+// (featureTree, plainTerms) must describe behavior, never name identifiers,
+// status codes, or internal measurements.
 const IDENT_LIKE = [
   { re: /[\w-]+\.(ts|tsx|js|jsx|mjs|cjs|go|rs|py|java|kt|kts|swift|rb|php|cs|cpp|c|h|vue|svelte|proto|sql|css|scss|less|ya?ml|toml|sh|md)\b/, why: "file name" },
   { re: /\b[\w-]+\/[\w-]+\/[\w/-]+/, why: "path" },
   { re: /\b\w+\(\)/, why: "call" },
   { re: /\b[a-z]{2,}[A-Z][A-Za-z]*[a-z]\b/, why: "camelCase identifier" },
+  { re: /\b[A-Z][a-z]+[A-Z][A-Za-z]*\b/, why: "PascalCase identifier" },
   { re: /\b[a-z]+_[a-z0-9_]+\b/, why: "snake_case identifier" },
+  { re: /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/, why: "SCREAMING_SNAKE identifier" },
   { re: /\b[a-z]+(-[a-z0-9]+){2,}\b/, why: "kebab-case identifier" },
+];
+
+const HIDDEN_LIKE = [
+  { re: /\b(?:HTTP|status|mã(?:\s+trạng\s+thái)?|mã\s+lỗi|code|lỗi|trả\s+về|báo|nhận)\s*[:=]?\s*[1-5]\d{2}\b/i, why: "status code" },
+  { re: /\b[45]\d{2}\b(?!\s*[A-Za-zÀ-ỹ])/, why: "status code" },
+  { re: /\b\d+(?:[.,]\d+)?\s*(?:ms|msec|milliseconds?|microseconds?|µs|ns|mili\s*giây)\b/i, why: "internal duration" },
+  { re: /\b(?:retry|retries|attempts?|thử(?:\s+lại)?|lần\s+thử|bộ\s+đệm|buffer|timeout|cache)\b\s*(?:[:=]|tối\s+đa|max|up\s+to)?\s*\d+(?:[.,]\d+)?/i, why: "internal count or duration" },
+  { re: /\b\d+(?:[.,]\d+)?\s*(?:lần\s+)?(?:retries?|attempts?|thử(?:\s+lại)?|bộ\s+đệm|buffer|timeout)\b/i, why: "internal count or duration" },
 ];
 
 function checkFeaturesOnly(field: string, texts: unknown[], warnings: string[]) {
@@ -312,6 +324,13 @@ function checkFeaturesOnly(field: string, texts: unknown[], warnings: string[]) 
       if (m)
         warnings.push(
           `${field}: "${m[0]}" looks like a ${why} — features-only prose names no identifiers/paths`,
+        );
+    }
+    for (const { re, why } of HIDDEN_LIKE) {
+      const m = String(text).match(re);
+      if (m)
+        warnings.push(
+          `${field}: "${m[0]}" looks like ${/^[aeiou]/i.test(why) ? "an" : "a"} ${why} — feature prose keeps no internal values; write a number only when it is on screen or the user waits with a message, and move status codes, retry counts, and buffer times to the lenses and diagram`,
         );
     }
   }
@@ -839,23 +858,36 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const prose = (html: string) => `<div class="typography-prose nsx-prose">${html}</div>`;
   const lensEntry = (key: "creational" | "structural" | "behavioral", title: string, text: string): [string, string, string] =>
     [`lenses-${key}`, title, lensOn(key) ? block(`lenses.${key}`, escHtml(title), prose(text)) : ""];
-  const listed: [string, string, string][] = [
+  const plainEntry: [string, string, string] =
+    ["plainTerms", t.plain, show("plainTerms") ? block("plainTerms", t.plain, prose(plain)) : ""];
+  const codeEntries: [string, string, string][] = ([
     ["featureTree", t.features, show("featureTree") ? block("featureTree", t.features, featureTree) : ""],
-    ["plainTerms", t.plain, show("plainTerms") ? block("plainTerms", t.plain, prose(plain)) : ""],
     lensEntry("creational", t.lenses.creational, creational),
     lensEntry("structural", t.lenses.structural, structural),
     lensEntry("behavioral", t.lenses.behavioral, behavioral),
-    ["review", t.review.title, reviewSection],
-    ["edits", t.edits, editsSection],
     ["graph", t.diagram, show("graph") ? block("graph", t.diagram, `<div class="lens-diagram rounded-2xl"><script class="graph-model" type="application/json">${escJson(graph)}</script></div>`) : ""],
     ["flows", t.flows, flowsSection],
+  ] as [string, string, string][]).filter((entry) => Boolean(entry[2]));
+  const tailEntries: [string, string, string][] = ([
+    ["review", t.review.title, reviewSection],
+    ["edits", t.edits, editsSection],
     ["skipped", t.skipped, skippedSection],
     ["plan", t.plan.title, planSection ?? ""],
     ["testResults", t.tests.title, testsSection],
-  ];
-  for (const [id, title, html] of listed) if (html) nav.push({ id: `sec-${id}`, title });
-  const sections = listed.map(([, , html]) => html).filter(Boolean).join("\n  ");
+  ] as [string, string, string][]).filter((entry) => Boolean(entry[2]));
+  const codeGroup = codeEntries.length
+    ? `<div class="nsx-code-readers flex flex-col gap-4 md:gap-6" data-nsx-group="code-readers">
+  <h2 class="card__title text-lg font-semibold">${escHtml(t.codeReaders)}</h2>
+  ${codeEntries.map(([, , html]) => html).join("\n  ")}
+</div>`
+    : "";
+  for (const [id, title, html] of [plainEntry, ...codeEntries, ...tailEntries])
+    if (html) nav.push({ id: `sec-${id}`, title });
+  const sections = [plainEntry[2], codeGroup, ...tailEntries.map(([, , html]) => html)]
+    .filter(Boolean)
+    .join("\n  ");
 
+  checkFeaturesOnly("oneLiner", [stripTags(manifest.oneLiner || "")], warnings);
   if (show("featureTree")) checkFeaturesOnly("featureTree", treeTexts(manifest.featureTree), warnings);
   if (show("plainTerms")) {
     checkFeaturesOnly("plainTerms", [stripTags(manifest.plainTerms || "")], warnings);
@@ -903,8 +935,8 @@ export const reviewer: Template = {
   id: "reviewer",
   required: ["title", "oneLiner", "graph"],
   summary: {
-    vi: "Giải thích một change: cây tính năng, ba góc nhìn, sơ đồ, luồng chạy, kết quả test.",
-    en: "Explain a code change: feature tree, three lenses, diagram, flows, test results.",
+    vi: "Giải thích một change: lời thường, rồi phần cho người đọc code: cây tính năng, ba góc nhìn, sơ đồ, luồng chạy, kết quả test.",
+    en: "Explain a code change: plain terms, then the code-reader part: feature tree, three lenses, diagram, flows, test results.",
   },
   playbook: join(dirname(fileURLToPath(import.meta.url)), "playbook.md"),
   render,

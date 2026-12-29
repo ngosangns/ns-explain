@@ -1,6 +1,6 @@
 ---
 name: ns-explain
-description: Two jobs with one CLI. (1) Explain a commit, a branch, or uncommitted changes like the reader is five, through creational, structural, and behavioral lenses, with pseudocode flows in chat and an interactive Cytoscape diagram in the HTML export, replying in whatever language the user asked in (Vietnamese by default when ambiguous). Use when the user runs /ns-explain, or asks to explain or review a commit, a branch, a diff, or uncommitted changes, including eli5, explain like I'm 5, giải thích cho dễ hiểu, tiếng Việt, creational, structural, behavioral, vẽ diagram. When the user asks what a concept means (giải thích khái niệm, từ này là gì), explain it in plain language and, in the HTML export, attach a click popover to each of those words. Every explain renders one HTML file and serves it on a local URL. Use this skill for xuất file, export html, lưu lại, tạo file để xem lại, and send this as a doc. (2) Plan work before coding: research the code base, docs, web, and history, then propose options, a decision, ordered steps, risks, and open questions, with sources cited. Use when the user asks for a plan, planning, lên kế hoạch, kế hoạch, design doc, spec, roadmap, "how should we build", or research then propose. Every plan renders one HTML file and serves it. That page has answer boxes and an Approve / Request changes button. This skill does not open merge requests and is not tied to a forge; the HTML export is a standalone document, not a live browser review session.
+description: Two jobs with one CLI. (1) Explain a commit, a branch, or uncommitted changes like the reader is five. The chat reply gives only four plain items: one sentence of who does what and then sees what, before and after in one screen-visible sentence each, how this change differs from other changes in the same story, and two or three short sentences that retell it in everyday words. The feature tree, three lenses, pseudocode flows, and interactive Cytoscape diagram live only in the HTML export under the heading "Phần cho người đọc code" ("For readers of code"), replying in whatever language the user asked in (Vietnamese by default when ambiguous). Use when the user runs /ns-explain, or asks to explain or review a commit, a branch, a diff, or uncommitted changes, including eli5, explain like I'm 5, giải thích cho dễ hiểu, tiếng Việt, creational, structural, behavioral, vẽ diagram. When the user asks what a concept means (giải thích khái niệm, từ này là gì), explain it in plain language and, in the HTML export, attach a click popover to each of those words. Every explain renders one HTML file and serves it on a local URL. Use this skill for xuất file, export html, lưu lại, tạo file để xem lại, and send this as a doc. (2) Plan work before coding: research the code base, docs, web, and history, then propose options, a decision, ordered steps, risks, and open questions, with sources cited. Use when the user asks for a plan, planning, lên kế hoạch, kế hoạch, design doc, spec, roadmap, "how should we build", or research then propose. Every plan renders one HTML file and serves it. That page has answer boxes and an Approve / Request changes button. This skill does not open merge requests and is not tied to a forge; the HTML export is a standalone document, not a live browser review session.
 ---
 
 # ns-explain
@@ -9,6 +9,13 @@ Two jobs: explain a code change so a newcomer understands it, and plan work
 with sourced research. Reply simply enough for a five-year-old, in the
 language the user asked in (default Vietnamese when ambiguous or when they
 wrote in Vietnamese).
+
+An explanation has two parts. The chat reply is only for a person who does not
+read code: four plain items that say what the user sees. The HTML export holds
+that same plain part and, below it, a section headed "Phần cho người đọc code"
+("For readers of code") with the feature tree, the three lenses, the
+pseudocode flows, and the interactive diagram. Never mix the code-reader
+material into the chat reply.
 
 Do not push, commit, or open a review on a forge.
 
@@ -28,13 +35,18 @@ it exists. The reviewer manifest field `plan` links the two.
 Set `case` on the reviewer manifest. Omit `case` for `change`. An unknown
 `case` is an error. Do not invent a template id for these rows.
 
-| Reader question | case | Sections to write |
+| Reader question | case | HTML sections |
 | --- | --- | --- |
-| The user asks to review a change, or asks if it is safe to merge. | `review` | What was read, claims checked, findings, what to do before merge |
-| The user names a commit, a branch, a diff, or uncommitted changes and wants it explained. | `change` | Feature tree, plain terms, three lenses, flows, diagram |
-| The user names a wrong outcome, or asks for the cause. | `fault` | Plain terms, structural, behavioral, flows, diagram. No feature tree. No creational lens. |
-| The user asks how existing code works and names no diff. | `map` | Plain terms, structural, flows, diagram. A clean git tree does not stop this case. |
+| The user asks to review a change, or asks if it is safe to merge. | `review` | Plain terms, review, test results |
+| The user names a commit, a branch, a diff, or uncommitted changes and wants it explained. | `change` | Plain terms, then the code-reader part: feature tree, three lenses, diagram, flows |
+| The user names a wrong outcome, or asks for the cause. | `fault` | Plain terms, then the code-reader part: structural and behavioral lenses, diagram, flows. No feature tree. No creational lens. |
+| The user asks how existing code works and names no diff. | `map` | Plain terms, then the code-reader part: structural lens, diagram, flows. A clean git tree does not stop this case. |
 | The user asks to rewrite prose, a translation, copy, or skill text. | `wording` | Plain terms, then each edit as the old words, the new words, and the rule. No lenses. No diagram. |
+
+The feature tree, the three lenses, the pseudocode flows, and the diagram are
+HTML only. The chat reply of a change has the four items under "Chat reply"
+below. The HTML page renders the code-reader sections under the heading "Phần
+cho người đọc code" ("For readers of code").
 
 ## Reply
 
@@ -49,9 +61,17 @@ Write every reply to the ASD-STE100 Simplified Technical English standard. When 
 - No idioms, slang, jokes, or figurative language. No long noun clusters (more than 3 nouns); break them up.
 - Use a vertical list for a sequence or for parallel items.
 
-Short sentences in the reply language. Say what a person sees and does. Use the real names and numbers from the code. Do not turn the answer into a file list. Do not invent a Factory, Builder, or singleton the code does not have.
+Short sentences in the reply language. Say what a person sees and does. In the
+chat reply of an explanation, use only words a user would use: no function
+names, no file names or paths, no status codes, no retry counts, no buffer
+times, and no measurement the user cannot see. Write a number only when it
+appears on the screen, or when the user waits and the screen shows a message
+with that wait. The code-reader part of the HTML uses the real names and
+numbers from the code: put technical names, conditions, and internal values in
+the lenses and the diagram only. Do not turn the answer into a file list. Do
+not invent a Factory, Builder, or singleton the code does not have.
 
-Do not invent abbreviations. Write every term in full — expand acronyms and shorthand in the explanation prose, even ones common in the codebase (`auth` → xác thực / authentication, `cfg` → configuration). Only code identifiers keep their exact spelling, since they are real names. Standard short forms in the keep list below (`ID` and the other words in that sentence) are not inventions.
+Do not invent abbreviations. Write every term in full — expand acronyms and shorthand in the explanation prose, even ones common in the codebase (`auth` → xác thực / authentication, `cfg` → configuration). Only code identifiers in the code-reader HTML keep their exact spelling, since they are real names. Standard short forms in the keep list below (`ID` and the other words in that sentence) are not inventions.
 
 Respect ubiquitous language — both the domain's and the industry's. Words the codebase and its business use as shared vocabulary — entities, statuses, domain events, business terms — keep untranslated even when replying in another language, e.g. `Order`, `Settlement`, `PendingPayout` stay `Order`, `Settlement`, `PendingPayout`. The same holds for industry-common words — `ID`, `code`, `spinner`, `singleton`, `row`, `column`, `cache`, `token` — do not translate them either. Translate only the connective prose around them.
 
@@ -62,9 +82,11 @@ Respect ubiquitous language — both the domain's and the industry's. Words the 
 
 ## Template: reviewer
 
-Explain the sections of the chosen case so a newcomer understands them.
-`change` can include the three lenses and the pseudocode flows. `review`, `fault`,
-`map`, and `wording` include only the sections in the case table.
+An explanation has a plain chat reply and, in the HTML export, a code-reader
+part under the heading "Phần cho người đọc code" ("For readers of code").
+The code-reader part holds the feature tree, the three lenses, the pseudocode
+flows, and the diagram. It never appears in chat. `review`, `fault`, `map`,
+and `wording` use only the HTML sections in the case table.
 
 ### What to read
 
@@ -91,23 +113,80 @@ Before you explain a diff, check these three things:
 1. **The real base.** If the change stands on another open change, read only the difference from that parent. If the diff repeats lines of the parent, say which lines are new.
 2. **Noise.** Compare the diff size with `git diff -w --stat`. If most lines differ only in spaces or line endings, say so and explain only the rest. Do the same for lock files and generated files.
 3. **The description is a claim.** Compare it with the diff. Say what the diff does not do, and what it does that the description does not mention.
+4. **Other changes in the same story.** Look for another change about the same feature or user result: another commit in the branch, a parent or child change, a sibling pull request, or an adjacent change in the log. If one exists, note what it changes and how this change differs. If none exists, omit item 3 of the chat reply.
 
 Read the changed files when the diff is truncated. Explain only what that diff shows. For the case `review`, also read the callers, the newest base, and changes that touch the same files. If the case is `change` and nothing changed, say so and stop. If the case is `map`, explain the code the user named. Do not stop because the git tree is clean.
 
 Learn the repo layout enough to know each component's package path (module or import path, e.g. `github.com/acme/internal/orders`, `packages/web`) and its path inside that package — use workspace manifests, package.json/go.mod names, and directory layout.
 
+### Code references in the HTML
+
+Whenever you name a component from the code — a type, function, class,
+interface, variable, endpoint, table — also name its package path, its path
+inside that package, and the line it is defined on when you know it, e.g.
+`OrderFilter` (`github.com/acme/internal/orders`, `filter.go:42`). This applies
+wherever a component is named in a lens or a diagram node — never in the chat
+reply, the feature tree, "Nói cho dễ hiểu", or a wording edit, which stay free
+of identifiers.
+
 ### Chat reply
 
-Write only the sections the case lists. Skip the rest. Whenever you name a component from the code — a type, function, class, interface, variable, endpoint, table — also name its package path, its path inside that package, and the line it is defined on when you know it, e.g. `OrderFilter` (`github.com/acme/internal/orders`, `filter.go:42`). This applies wherever a component is named in a lens or a diagram node — not in the feature tree, "Nói cho dễ hiểu", or a wording edit, which stay free of identifiers.
+The chat reply never contains the feature tree, the three lenses, pseudocode
+flows, or the diagram. Those live only in the HTML export, under the heading
+"Phần cho người đọc code" ("For readers of code"). A person who never opens
+the HTML must still understand what the user sees.
 
-For a small change (about 30 changed code lines or fewer, one behavior), write one short paragraph in each section and skip a lens that has nothing to say.
+For a change explanation (`case: change`), the chat reply has exactly these
+four items and nothing else:
 
-For `review`, the chat reply is the one sentence, the plain terms, the findings, what to do before merge, and what you did not read or check. The playbook has the rules.
+1. **One sentence:** who does what, then what they see.
+2. **Before and after:** one sentence for each side. Only what is visible on
+   the screen.
+3. **How this change differs from other changes in the same story.** Name each
+   other change the reader might confuse it with and say what this change does
+   that the other does not. Omit this item when there is no other change in the
+   same story.
+4. **Plain retelling:** two or three short sentences that tell the story again
+   in everyday words.
 
-For `wording`, the chat reply is the old words, the new words, and the rule for each edit. Do not write the three lenses.
+In all four items, name no function, no file or path, no status code, and no
+measurement the user cannot see. Write a number only when it appears on the
+screen, or when the user waits and the screen shows a message with that wait.
+Say what the user sees and does, not how the code is built. Technical names,
+status codes, retry counts, buffer times, and internal measurements belong
+only to the lenses and the diagram in the HTML.
 
-1. One sentence: what the change is. For `fault`, name the wrong outcome. For `map`, name the part the user asked about. For `wording`, name the text being rewritten.
-2. **Feature tree.** A nested tree of the features this change touches. Split it until each leaf is the smallest thing a person can point at — a screen, then the part of that screen, then the control, then the behavior. Do not group the tree by Thêm / Sửa / Xóa. Talk about features only — what the user can see or do — no technical details, no file names, no identifiers. The change sits on the smallest node: strike what was removed, and for a modification write `~~old behavior~~ → new behavior`. An added leaf is the new behavior itself. Example:
+For the other cases:
+
+- `fault`: one sentence naming the wrong outcome, then two or three short plain
+  sentences of who sees what. The structural and behavioral story goes only in
+  the HTML.
+- `map`: one sentence naming the part the user asked about, then two or three
+  short plain sentences of what a person does and sees. The structural story
+  goes only in the HTML.
+- `review`: the one sentence, the plain terms, the findings, what to do before
+  merge, and what you did not read or check. The playbook has the rules.
+- `wording`: the old words, the new words, and the rule for each edit.
+
+For a small change (about 30 changed code lines or fewer, one behavior), keep
+the four chat items short. In the HTML, write one short paragraph in each
+section and skip a lens that has nothing to say.
+
+### HTML sections for code readers
+
+Write these only in the manifest. They are rendered under the heading "Phần
+cho người đọc code" ("For readers of code") and never repeated in chat.
+
+1. **Feature tree.** A nested tree of the features this change touches. Split
+   it until each leaf is the smallest thing a person can point at — a screen,
+   then the part of that screen, then the control, then the behavior. Do not
+   group the tree by Thêm / Sửa / Xóa. Talk about features only — what the user
+   can see or do. The tree and its `explain` text contain no function names,
+   no file names, no status codes, and no measurement the user cannot see; the
+   number rule from the chat reply applies here too. The change sits on the
+   smallest node: strike what was removed, and for a modification write
+   `~~old behavior~~ → new behavior`. An added leaf is the new behavior
+   itself. Example:
 
    ```
    Tính năng bị ảnh hưởng
@@ -121,18 +200,39 @@ For `wording`, the chat reply is the old words, the new words, and the rule for 
            └── ~~nút xuất CSV cũ~~
    ```
 
-3. **In plain terms** (label this "Nói cho dễ hiểu" when replying in Vietnamese). Two or three short paragraphs. Who does something, what appears, what happens next. Features only — no technical details, no file names, no identifiers; the technical naming belongs to the lenses below.
-4. **Creational.** What is constructed, who constructs it, how many, the job it is given at birth, and when it is discarded. If the change only reuses an existing object, say so and name it.
-5. **Structural.** Who talks to whom after the change. Name each hop and what that hop decides.
-6. **Behavioral.** One short story per outcome the code can produce. Use the thresholds from the code. Describe states when the code has timers, pending ids, or explicit states. Then name who outside the diff sees a difference, as the playbook says under "Who is affected".
-7. **Flows.** No diagrams in chat — no Mermaid, no ASCII diagrams, no images; the interactive diagram lives only in the exported HTML document. For each flow the change touches, write a short `pseudocode` block that walks it step by step — plain-language steps and comments in the reply language, real condition values and names from the code:
+2. **Creational.** What is constructed, who constructs it, how many, the job
+   it is given at birth, and when it is discarded. If the change only reuses
+   an existing object, say so and name it with its package path and a `.ref`
+   span.
+3. **Structural.** Who talks to whom after the change. Name each hop and what
+   that hop decides.
+4. **Behavioral.** One short story per outcome the code can produce. Use the
+   thresholds from the code. Describe states when the code has timers, pending
+   ids, or explicit states. Then name who outside the diff sees a difference,
+   as the playbook says under "Who is affected".
+5. **Flows.** No diagrams in chat — no Mermaid, no ASCII diagrams, no images;
+   the interactive diagram and the pseudocode flows live only in the exported
+   HTML document. For each flow the change touches, write a short `pseudocode`
+   block in the manifest that walks it step by step — plain-language steps and
+   comments in the reply language, real condition values and names from the
+   code:
    - Structural: one pseudocode pass over the path, one line per hop and what that hop decides.
    - Behavioral: one pseudocode block per outcome the code can produce.
    - Creational: describe birth and destroy in prose; no pseudocode needed.
-8. **Edits** (`wording` only). One item per change of words. Each item has the old words, the new words, and the rule. Put that list in manifest field `edits` as `{before, after, rule}`. Do not put it in a lens.
-9. **Concepts** — only when the user asks what a word or idea means (giải thích khái niệm, từ này là gì, explain this term). Do not invent concepts they did not name. Label the block "Khái niệm" when replying in Vietnamese, "Concepts" in English. For each word, two or three short sentences a newcomer can picture: what it is, and what a person sees. Those sentences are the popover body.
+6. **Edits** (`wording` only). One item per change of words. Each item has the
+   old words, the new words, and the rule. Put that list in manifest field
+   `edits` as `{before, after, rule}`. Do not put it in a lens.
+7. **Concepts** — only when the user asks what a word or idea means (giải
+   thích khái niệm, từ này là gì, explain this term). Do not invent concepts
+   they did not name. Label the block "Khái niệm" when replying in Vietnamese,
+   "Concepts" in English. For each word, two or three short sentences a
+   newcomer can picture: what it is, and what a person sees. Those sentences
+   are the popover body.
 
-If this conversation already explained the change and the user only asks for the flows, the diagram, or a concept, produce just that and do not repeat the essay.
+If this conversation already explained the change and the user only asks for
+the flows or the diagram, update the HTML and do not repeat the four chat
+items. If they ask for a concept, answer it in plain words and add it to the
+HTML.
 
 ### Serve the HTML page
 
@@ -141,7 +241,7 @@ Do these steps after every chat reply that explains something. If there is nothi
 The exported document comes from a fixed template rendered by the skill's own CLI — never hand-write the HTML document, its CSS, or its wiring; you author only a JSON manifest. This is what keeps every export structurally identical. Do not invoke any other skill for this — the export workflow lives here.
 
 1. Run `node <this skill's dir>/scripts/ns-explain.ts playbook reviewer` and read it end to end — it prints the shared rules, the manifest schema, the `.ref` component-reference contract, the diagram's JSON DSL, and the render/serve commands. Follow it.
-2. Write the manifest to `.ns-explain/<short-kebab-name>.json` under the current working directory. Set `case` to the row you chose. For a commit, a branch, or a pull request, set `target` to the two commit ids. Reuse the sections that case lists. Do not re-derive them from the diff a second time. Put each requested concept in `concepts`. If an export of this explanation already exists, add the concepts to its manifest and render again. If that export has no manifest, explain in chat and leave the HTML alone.
+2. Write the manifest to `.ns-explain/<short-kebab-name>.json` under the current working directory. Set `case` to the row you chose. For a commit, a branch, or a pull request, set `target` to the two commit ids. Put the first chat sentence in `oneLiner` and the plain retelling in `plainTerms`. Write the feature tree, lenses, flows, and graph for the HTML only, from the same reading of the diff — do not re-read the diff a second time. Put each requested concept in `concepts`. If an export of this explanation already exists, add the concepts to its manifest and render again. If that export has no manifest, explain in chat and leave the HTML alone.
 3. Run `node <this skill's dir>/scripts/ns-explain.ts render .ns-explain/<name>.json` — it builds the TypeScript diagram viewer and page runtime, packs that bundle into `.ns-explain/<name>.html`, and embeds every referenced file's body. The export is one HTML file. Fix anything it warns about and re-render.
 4. Serve it: run `node <this skill's dir>/scripts/ns-explain.ts serve .ns-explain/<name>.html` as a background process. It serves the file's directory over a local HTTP server and opens the browser. Give the user the URL it prints. Stop it when the session ends.
 5. Stop there. Deliver a finished exported document — no polling. When the user pastes review comments back, change the manifest, render again, and keep the server running. The playbook has the format.

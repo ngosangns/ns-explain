@@ -2,7 +2,7 @@
   "name": "page-size",
   "lang": "en",
   "title": "Orders page shows 50 rows instead of 10",
-  "oneLiner": "The orders page now lists 50 orders per page instead of 10, using <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cuts one page out of the full list of orders.\">pageOfOrders</span>.",
+  "oneLiner": "Orders page shows 50 rows per page instead of 10.",
   "featureTree": [
     {
       "label": "orders page",

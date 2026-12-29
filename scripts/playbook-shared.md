@@ -13,9 +13,14 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
 
 1. Write `.ns-explain/<short-kebab-name>.json` under the current working
    directory (schema in the template playbook below). Set `"template"` to the
-   template id; leave it out for `reviewer`. For a reviewer report, reuse the
-   chat content — one-liner, feature tree, plain terms, the three lenses, the
-   pseudocode flows, the graph model. Do not re-derive it from the diff.
+   template id; leave it out for `reviewer`. For a reviewer report, the chat
+   reply has the four plain items the skill lists (`oneLiner`, before/after,
+   difference from other changes in the same story, plain retelling). Put
+   `oneLiner` and `plainTerms` from that reply into the manifest. Write the
+   feature tree, the three lenses, the pseudocode flows, and the graph model
+   only for the HTML export, from the same reading of the diff; they are shown
+   under the heading "Phần cho người đọc code" ("For readers of code") and
+   never go in chat. Do not re-derive them from the diff.
 2. `node <this skill's dir>/scripts/ns-explain.ts render .ns-explain/<name>.json`
    — builds the TypeScript viewer, writes one `.ns-explain/<name>.html` with
    that bundle inlined, and embeds every referenced file's body into the file
@@ -25,7 +30,8 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    label that looks like a path), a line number or a diff line that does not
    match the code (see "Places must match the code"), a bare `<code>identifier</code>` that should
    be a `.ref`, and the checks of the template (the reviewer warns on
-   identifier leaks into features-only fields); `missing file` lines mean a
+   identifier, status-code, and hidden-measurement leaks into features-only
+   fields); `missing file` lines mean a
    referenced file could not be read. A missing required field, an unknown
    `template`, an unknown reviewer `case`, or a template that is not available
    stops `render` with exit code 2 and writes no HTML.
@@ -134,10 +140,12 @@ Do not edit the rendered HTML; change the manifest and render again.
 
 ## Naming components in prose — the `.ref` contract
 
-In fragment fields (reviewer: `oneLiner`, `lenses.*`; planner: the HTML fields), **every named component — variable,
-function, class, interface, constant, field, parameter — is a `.ref` span**,
-never a bare `<code>` (the renderer warns on `<code>identifier</code>`). The
-path stays out of the sentence:
+In the code-reader fragment fields (reviewer: `lenses.*`; planner: the HTML
+fields), **every named component — variable, function, class, interface,
+constant, field, parameter — is a `.ref` span**, never a bare `<code>` (the
+renderer warns on `<code>identifier</code>`). The reviewer's chat reply, its
+`oneLiner`, its feature tree, and its plain terms stay plain: no `.ref` spans
+and no code component names there. The path stays out of the sentence:
 
 ```html
 <span class="ref" tabindex="0"

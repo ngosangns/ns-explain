@@ -61,7 +61,7 @@ reviewer manifest[15]{field,required}:
   target       {head, base, ref} — commit ids of the explained version. Write it for a commit, a branch, or a pull request. Without it the page reads the working tree
   case         "change" (default) | "review" | "fault" | "map" | "wording" — which sections the page shows
   title*       document title
-  oneLiner*    one-sentence summary (HTML fragment, may hold .ref spans)
+  oneLiner*    one-sentence summary from chat (plain; no identifiers, status codes, or unseen numbers)
   graph*       lens-diagram JSON DSL (labels, nodes, edges, flows). Required for change, fault, and map. review and wording omit it.
   review       review only: {read:{full, partly, notRead}, claims:[{claim, holds, proof, path, line}], findings:[{title, severity, status, path, line, scenario, evidence, fix}], beforeMerge:[text]} — see playbook
   edits        wording only: [{before, after, rule}] — old words, new words, and the rule for that pair

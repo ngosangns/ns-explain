@@ -26,6 +26,7 @@ export interface Copy {
   review: ReviewCopy;
   features: string;
   plain: string;
+  codeReaders: string;
   lenses: Record<"creational" | "structural" | "behavioral", string>;
   edits: string;
   diagram: string;
@@ -55,6 +56,7 @@ export const L10N: Record<Lang, Copy> = {
       findingDesc: "Chỗ có lỗi này.", claimDesc: "Chỗ dùng để kiểm tra lời hứa này.",
     },
     features: "Tính năng bị ảnh hưởng", plain: "Nói cho dễ hiểu",
+    codeReaders: "Phần cho người đọc code",
     lenses: { creational: "Khởi tạo", structural: "Cấu trúc", behavioral: "Hành vi" },
     edits: "Sửa câu chữ",
     tests: {
@@ -98,6 +100,7 @@ export const L10N: Record<Lang, Copy> = {
       findingDesc: "Where this fault is.", claimDesc: "The place that checks this claim.",
     },
     features: "Features affected", plain: "In plain terms",
+    codeReaders: "For readers of code",
     lenses: { creational: "Creational", structural: "Structural", behavioral: "Behavioral" },
     edits: "Edits",
     diagram: "Diagram", flows: "Flows",

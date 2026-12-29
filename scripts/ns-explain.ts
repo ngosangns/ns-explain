@@ -17,7 +17,7 @@
 
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname, join, basename } from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { checkGlossary, formatGlossary, loadGlossary } from "./glossary.ts";
 import { repoRulesBlock } from "./rules.ts";
@@ -44,7 +44,7 @@ commands:
   templates                list templates
   glossary                 terms the agent must keep untranslated (~/.ns-explain/glossary.json + .ns-explain/glossary.json)
   render <manifest.json>   build the viewer and pack it into .ns-explain/<name>.html (--check-sources: planner also checks source URLs)
-  serve <file.html>        serve the file's dir over HTTP and open the browser
+  serve <file.html>        open a Lavish Editor review session when lavish-axi is installed; --plain or --port uses the plain local server
   tasks <manifest.json>    planner only: steps in dependency order, one per line, for a todo list
   help                     this index
 
@@ -288,14 +288,46 @@ async function tasks(manifestPath: string) {
   for (const line of model.taskLines(plan, lang)) console.log(line);
 }
 
-function serve(file: string): Promise<void> {
-  const child = spawn(process.execPath, [join(DIR, "serve.ts"), file, ...rest.slice(1)], {
+function staticServe(file: string, args: string[]): Promise<void> {
+  const pass = args.filter((a) => a !== "--plain" && a !== "--static");
+  const child = spawn(process.execPath, [join(DIR, "serve.ts"), file, ...pass], {
     stdio: "inherit",
   });
   for (const sig of ["SIGINT", "SIGTERM"])
     process.on(sig, () => child.kill(sig));
   child.on("exit", (code) => process.exit(code ?? 0));
   return new Promise(() => {});
+}
+
+function lavishBin(): string | null {
+  const bin = process.env.LAVISH_AXI_BIN || "lavish-axi";
+  try {
+    const probe = spawnSync(bin, ["--version"], { stdio: "ignore" });
+    return probe.status === 0 ? bin : null;
+  } catch {
+    return null;
+  }
+}
+
+async function serve(file: string, args: string[]): Promise<void> {
+  const plain = args.includes("--plain") || args.includes("--static") || args.includes("--port");
+  if (!plain) {
+    const bin = lavishBin();
+    if (bin) {
+      const flags = ["--no-gate", ...args.filter((a) => ["--no-open", "--reopen"].includes(a))];
+      const code = await new Promise<number>((resolveCode) => {
+        const child = spawn(bin, [resolve(file), ...flags], { stdio: "inherit" });
+        child.on("error", () => resolveCode(1));
+        child.on("exit", (status) => resolveCode(status ?? 0));
+      });
+      if (code !== 0) process.exitCode = code;
+      return;
+    }
+    console.error(
+      "notice: lavish-axi not found — using the plain local server; Copy comments still works, but live agent replies need Lavish Editor.",
+    );
+  }
+  await staticServe(file, args);
 }
 
 try {
@@ -305,8 +337,8 @@ try {
     if (!file) throw new Error("usage: render <manifest.json> [--check-sources]");
     await render(file, flags);
   } else if (cmd === "serve") {
-    if (!rest[0]) throw new Error("usage: serve <file.html>");
-    await serve(rest[0]);
+    if (!rest[0]) throw new Error("usage: serve <file.html> [--plain] [--no-open]");
+    await serve(rest[0], rest.slice(1));
   } else if (cmd === "tasks") {
     if (!rest[0]) throw new Error("usage: tasks <manifest.json>");
     await tasks(rest[0]);

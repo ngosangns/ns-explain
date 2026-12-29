@@ -937,6 +937,39 @@ describe("end-to-end flow", () => {
   });
 });
 
+describe("Lavish review integration", () => {
+  test("the page allows its same-origin SDK, stays a single annotation layer, and carries the send labels", () => {
+    const r = render(manifest({ lang: "en" }));
+    expect(r.exitCode).toBe(0);
+    expect(r.html).toContain("script-src 'unsafe-inline' 'self'");
+    expect(r.html).toContain('data-lavish-ui="ns-explain"');
+    const ui = jsonBlock(r.html, "nsx-ui") as { comments: Record<string, string> };
+    expect(ui.comments.send).toBe("Send to agent");
+    expect(ui.comments.sent).toBe("Sent");
+  });
+
+  test("serve delegates to LAVISH_AXI_BIN with the file and review flags", () => {
+    const dir = join(work, `case-${++n}`);
+    mkdirSync(join(dir, ".ns-explain"), { recursive: true });
+    const fake = join(dir, "fake-lavish");
+    writeFileSync(fake, `#!/bin/sh
+if [ "$1" = "--version" ]; then echo 0.1.66; exit 0; fi
+printf '%s\\n' "$@"
+`, { mode: 0o755 });
+    const run = Bun.spawnSync(["bun", CLI, "serve", "doc.html", "--no-open"], {
+      cwd: dir,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { ...process.env, LAVISH_AXI_BIN: fake },
+    });
+    expect(run.exitCode).toBe(0);
+    const out = run.stdout.toString();
+    expect(out).toContain(join(dir, "doc.html"));
+    expect(out).toContain("--no-gate");
+    expect(out).toContain("--no-open");
+  });
+});
+
 describe("reviewer plan link", () => {
   const step = (id: string, title: string, files: string[], extra: Record<string, unknown> = {}) => ({
     id, title, detail: "", files, dependsOn: [], verify: "bun test", owner: "agent", state: "todo", ...extra,

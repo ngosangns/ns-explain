@@ -2,6 +2,7 @@
 // @types/node; `node ns-explain.ts` type-strips these imports at runtime.
 declare const process: {
   argv: string[];
+  env: Record<string, string | undefined>;
   execPath: string;
   platform: string;
   cwd(): string;
@@ -58,11 +59,12 @@ declare module "node:child_process" {
   export function spawnSync(
     command: string,
     args: string[],
-    opts: { encoding: "utf8"; maxBuffer?: number },
+    opts: { encoding?: "utf8"; stdio?: "ignore" | "inherit"; maxBuffer?: number } = {},
   ): SpawnSyncResult;
   export interface Child {
     kill(signal: string): void;
     on(event: "exit", handler: (code: number | null) => void): void;
+    on(event: "error", handler: (error: unknown) => void): void;
   }
   export function spawn(
     command: string,

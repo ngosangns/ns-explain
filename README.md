@@ -31,6 +31,7 @@ Requirements:
 
 - Node 22.18 or newer. It runs the TypeScript directly, no build step.
 - `bun` on `PATH` for `render`. It bundles the diagram viewer into the page.
+- Optional: `lavish-axi` on `PATH` (MIT, local server, no cloud) for live review comments and agent replies. Without it, comments still work with `Copy comments`.
 - No network when you open an export: the page carries its styles (HeroUI),
   fonts, and libraries. To change them, run `bun install` and
   `bun run build:assets`, then commit `scripts/vendor`.
@@ -54,7 +55,7 @@ node scripts/ns-explain.ts serve .ns-explain/<name>.html
 | `playbook [template]` | Without a template: lists the templates. With a template: prints the glossary, the shared rules (`scripts/playbook-shared.md`), that template's `playbook.md` (manifest schema, authoring rules), and, when the repository has one, `.ns-explain/rules.md`. Read it before writing a manifest. |
 | `render <manifest.json> [--check-sources]` | Validates the manifest, bundles the viewer with `bun build`, and writes one self-contained HTML file. `--check-sources` also requests every `web` source URL of a planner manifest and warns about failures. |
 | `tasks <manifest.json>` | Planner only. Prints the steps in dependency order, one per line, for a todo list. |
-| `serve <file.html> [--port <n>] [--no-open]` | Serves the file's directory over HTTP and opens the browser. |
+| `serve <file.html> [--no-open] [--plain] [--port <n>]` | Opens a Lavish Editor review session (using `lavish-axi` on `PATH`, or `LAVISH_AXI_BIN`) so comments are sent to the agent and replies show in the page; `--plain` or `--port` serves the directory with the plain local server and keeps comments copy-only. |
 | `glossary` | Prints the terms to keep untranslated, merged from `~/.ns-explain/glossary.json` and `.ns-explain/glossary.json`, and the files they came from. |
 
 ### glossary
@@ -104,13 +105,21 @@ Pin terms that the agent must not translate, such as product or editor names:
 
 ### serve
 
-- Binds to `127.0.0.1` only. The port is random unless you pass `--port`.
-- The web root is the HTML file's directory; paths outside it return 403.
-- Prints `serving <dir>` and the URL. Responses send `cache-control: no-store`,
-  so a re-render shows up on reload.
-- Opens the URL with `open` (macOS), `xdg-open` (Linux), or `start` (Windows)
-  unless `--no-open` is set. Runs until you stop it (Ctrl-C or SIGTERM).
-- There is no authentication; it is a local preview server.
+- With `lavish-axi` on `PATH` (or `LAVISH_AXI_BIN` pointing at it),
+  `serve <file.html>` opens a Lavish Editor review session through
+  `lavish-axi <file.html> --no-gate` and returns; Lavish keeps its local server
+  running and live-reloads the page when it is re-rendered. Use
+  `lavish-axi poll <file.html>` to receive queued comments and
+  `lavish-axi poll <file.html> --agent-reply "<text>"` to show a reply and keep
+  listening. `--no-open` is passed through; `--reopen` reopens a user-ended
+  Lavish session.
+- If `lavish-axi` is missing, or with `--plain`, `--static`, or `--port`, it
+  falls back to `serve.ts`: binds to `127.0.0.1` only, uses a random port unless
+  `--port` is passed, serves the HTML file's directory as the web root (paths
+  outside it return 403), prints `serving <dir>` and the URL, sends
+  `cache-control: no-store`, opens the browser unless `--no-open` is set, and
+  runs until stopped (Ctrl-C or SIGTERM). There is no authentication; it is a
+  local preview server. Comments in that mode stay copy-only.
 
 ## Manifest
 
@@ -305,7 +314,7 @@ tool:
 - A commented block gets a bar on its left edge. The row or underlined word that
   opens a commented popover gets a dot, so you can see where comments are
   without opening anything.
-- Comments live in memory only. Reloading the page drops them.
+- The comment cards live in memory only. Reloading the page drops them; in Lavish Editor the queued prompts, agent replies, and any sent feedback stay in the Conversation panel.
 - The `Comments (n)` button, bottom right (a bottom bar on a phone), opens the list in document order. Each
   entry shows its place, an excerpt, and the note, with `Jump to`, `Edit` and
   `Delete`. `Jump to` scrolls to the block, or reopens the popover or file that
@@ -315,6 +324,21 @@ tool:
   path, popover, or file and line), an excerpt, the selected text, the files the
   block refers to, and the comment. Paste it into the agent, which edits the
   manifest and renders again.
+- With Lavish Editor (`ns-explain serve` when `lavish-axi` is installed), a
+  `Send to agent` button appears beside `Copy comments`. It sends every new or
+  edited comment, plus answers and the decision when present, to Lavish's
+  queue; the page is wrapped in Lavish Editor's chrome with its Conversation
+  panel. The agent runs `lavish-axi poll <file.html>` and receives one prompt
+  per comment, with `tag: "ns-explain-comment"` and `Context data` JSON carrying
+  `title`, `report`, `where`, `field`, `excerpt`, `quote`, `files`, and
+  `comment`. Answers and the decision arrive as a `ns-explain-report` prompt.
+  After editing the manifest and re-rendering, the agent runs
+  `lavish-axi poll <file.html> --agent-reply "<text>"`; the reply appears in the
+  Conversation panel and the poll keeps listening. Lavish's own annotation
+  layer is disabled in favor of ns-explain's precise targets (flow steps, lens
+  lines, diagram, feature hunks, reference popovers, and file lines). On a
+  shared or exported copy opened without Lavish, the same comment layer stays
+  in memory and `Copy comments` works as before.
 
 Button and dialog text follow the manifest `lang` (`vi` or `en`). The buttons
 move into an open dialog or popover, because those sit above the page.

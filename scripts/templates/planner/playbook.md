@@ -213,8 +213,13 @@ sources.
 
 ## Review loop
 
-The user pastes a block back with comments, `## Answers`, and `## Decision`. The
-shared rules describe its format.
+The user pastes a block back with comments, `## Answers`, and `## Decision`, or
+— when the page is opened through Lavish Editor — those arrive as queued
+prompts from `lavish-axi poll .ns-explain/<name>.html` (comment prompts carry
+`Context data` with `field`, `where`, and the note; the planner report arrives
+as an `ns-explain-report` prompt). The shared rules describe the format. Reply
+with `lavish-axi poll .ns-explain/<name>.html --agent-reply "<text>"` after
+rendering when Lavish is in use.
 
 Do this for each part:
 
@@ -224,7 +229,7 @@ Do this for each part:
 3. Set `status: "approved"` only after a `Verdict: approve` and when no blocking
    question lacks an answer. After `request-changes`, keep `draft`.
 4. Run `render` again. The page now shows `Changes since the last render` with
-   every id that changed. Keep the server running.
+   every id that changed. Keep the review server running.
 
 ## Execution
 

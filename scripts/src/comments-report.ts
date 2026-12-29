@@ -55,6 +55,63 @@ export function countLine(commentCount: number, answerCount: number, decision: R
   return parts.join(", ");
 }
 
+export interface LavishPromptPayload {
+  prompt: string;
+  tag: string;
+  text: string;
+  data: Record<string, unknown>;
+}
+
+/**
+ * One Lavish Editor prompt for one ns-explain comment. The prompt text is readable
+ * on its own; `data` carries the exact manifest-field anchor so the agent can apply it.
+ */
+export function buildLavishCommentPrompt(
+  report: { title: string; name?: string },
+  comment: ReportComment,
+): LavishPromptPayload {
+  const lines = [`Comment on ${comment.where || "this page"}`];
+  if (comment.field) lines.push(`Field: ${comment.field}`);
+  if (comment.quote) lines.push(`Selected: "${comment.quote}"`);
+  lines.push(comment.text);
+  return {
+    prompt: lines.join("\n"),
+    tag: "ns-explain-comment",
+    text: comment.where || comment.excerpt || report.title,
+    data: {
+      kind: "ns-explain-comment",
+      title: report.title,
+      report: report.name ?? "",
+      where: comment.where,
+      field: comment.field,
+      excerpt: comment.excerpt,
+      quote: comment.quote,
+      files: comment.files,
+      comment: comment.text,
+    },
+  };
+}
+
+/** Answers and the decision, when present, as one extra prompt alongside comments. */
+export function buildLavishReportPrompt(input: ReportInput): LavishPromptPayload | null {
+  const answers = nonEmptyAnswers(input.answers);
+  if (!answers.length && !hasDecision(input.decision)) return null;
+  const prompt = buildReportText({ ...input, comments: [], answers, decision: input.decision });
+  if (!prompt) return null;
+  return {
+    prompt,
+    tag: "ns-explain-report",
+    text: input.title,
+    data: {
+      kind: "ns-explain-report",
+      title: input.title,
+      report: input.name ?? "",
+      answers,
+      decision: input.decision,
+    },
+  };
+}
+
 /** The text to copy, or null when there is nothing to report. */
 export function buildReportText(input: ReportInput): string | null {
   const answers = nonEmptyAnswers(input.answers);

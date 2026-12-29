@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { buildReportText, countLine, type ReportInput } from "./src/comments-report.ts";
+import {
+  buildLavishCommentPrompt,
+  buildLavishReportPrompt,
+  buildReportText,
+  countLine,
+  type ReportInput,
+} from "./src/comments-report.ts";
 
 const base: ReportInput = {
   title: "Plan",
@@ -66,6 +72,57 @@ describe("buildReportText", () => {
     expect(out).toContain("decision: note only.");
     expect(out).toContain("## Decision\nNote: Later");
     expect(out).not.toContain("Verdict:");
+  });
+});
+
+describe("Lavish prompt payloads", () => {
+  test("one comment becomes a prompt with its field, quote, files and note", () => {
+    const payload = buildLavishCommentPrompt(
+      { title: "Orders page", name: "orders-page" },
+      {
+        where: "Feature tree › orders page › rows",
+        field: "featureTree",
+        excerpt: "The page shows more rows.",
+        quote: "more rows",
+        files: ["orders/filter.ts:7"],
+        text: "Make this sentence shorter.",
+      },
+    );
+    expect(payload.tag).toBe("ns-explain-comment");
+    expect(payload.text).toBe("Feature tree › orders page › rows");
+    expect(payload.prompt).toContain("Comment on Feature tree › orders page › rows");
+    expect(payload.prompt).toContain("Field: featureTree");
+    expect(payload.prompt).toContain('Selected: "more rows"');
+    expect(payload.prompt).toContain("Make this sentence shorter.");
+    expect(payload.data).toMatchObject({
+      kind: "ns-explain-comment",
+      title: "Orders page",
+      report: "orders-page",
+      where: "Feature tree › orders page › rows",
+      field: "featureTree",
+      quote: "more rows",
+      files: ["orders/filter.ts:7"],
+      comment: "Make this sentence shorter.",
+    });
+  });
+
+  test("answers and decision become one extra prompt, and nothing is sent when they are empty", () => {
+    expect(buildLavishReportPrompt(base)).toBeNull();
+    const payload = buildLavishReportPrompt({
+      ...base,
+      answers: [{ label: "Which DB?", field: "questions[Q1]", value: "Postgres" }],
+      decision: { verdict: "approve", note: "Ship it" },
+    });
+    expect(payload).not.toBeNull();
+    expect(payload!.tag).toBe("ns-explain-report");
+    expect(payload!.prompt).toContain("Postgres");
+    expect(payload!.prompt).toContain("approve");
+    expect(payload!.prompt).toContain("Ship it");
+    expect(payload!.data).toMatchObject({
+      kind: "ns-explain-report",
+      answers: [{ label: "Which DB?", field: "questions[Q1]", value: "Postgres" }],
+      decision: { verdict: "approve", note: "Ship it" },
+    });
   });
 });
 

@@ -2,14 +2,24 @@
 // comment icon. That works on the page itself and inside the boxes it opens: the
 // diff popover behind a feature, the popover behind a dotted/dashed underline or a
 // diagram element, the full-screen diagram, and the "View file" dialog.
-// Every comment stays in memory (a reload drops them); answers and the decision persist (see comments-inputs.ts). The dock at the bottom right
-// lists them (jump, edit, delete, clear) and copies them all, with where each one
-// sits, so they can be pasted straight into the agent that owns the manifest.
+// Comments live in memory in the page; answers and the decision persist (see
+// comments-inputs.ts). Inside a Lavish Editor review session, `Send to agent`
+// queues each new comment through Lavish's injected SDK, which carries it to the
+// agent's `lavish-axi poll` with its manifest-field anchor and shows replies in
+// the Conversation panel. Without Lavish, the dock's Copy comments button still
+// copies every comment as plain text for pasting back to the agent.
 import { ICONS } from "../core/icons.ts";
 import { copy } from "../vendor/ui-libs.js";
 import { place } from "./place.ts";
 import { createInputs } from "./comments-inputs.ts";
-import { buildReportText, hasDecision, nonEmptyAnswers } from "./comments-report.ts";
+import {
+  buildLavishCommentPrompt,
+  buildLavishReportPrompt,
+  buildReportText,
+  hasDecision,
+  nonEmptyAnswers,
+} from "./comments-report.ts";
+import type { ReportInput } from "./comments-report.ts";
 import { createTargets, cut, squash } from "./comments-targets.ts";
 import { DEFAULT_STRINGS, type Anchor, type CommentStrings, type Target } from "./comments-types.ts";
 
@@ -25,6 +35,31 @@ interface ReviewComment {
   /** Selected text the comment was made on; empty for a whole-block comment. */
   quote: string;
   text: string;
+  /** Increments on edit so an edited comment can be sent again without resending others. */
+  revision: number;
+  /** Last revision handed to Lavish Editor. */
+  sentRevision?: number;
+}
+
+/** The small surface of Lavish Editor's injected SDK that the page uses. */
+interface LavishSdk {
+  queuePrompt: (
+    prompt: string,
+    options?: {
+      tag?: string;
+      text?: string;
+      selector?: string;
+      element?: Element;
+      data?: unknown;
+      queueKey?: string;
+    },
+  ) => void;
+  sendQueuedPrompts?: () => void;
+}
+
+function lavishSdk(): LavishSdk | null {
+  const sdk = (window as unknown as { lavish?: LavishSdk }).lavish;
+  return sdk && typeof sdk.queuePrompt === "function" ? sdk : null;
 }
 
 interface Draft {
@@ -92,6 +127,7 @@ export function mountComments(): void {
   let panelEditing: number | null = null;
   let clearArmed = false;
   let clearTimer = 0;
+  let sentExtraFingerprint = "";
   const blockMarks = new Set<Element>();
   const dotMarks = new Set<Element>();
 
@@ -122,7 +158,10 @@ export function mountComments(): void {
   listBtn.setAttribute("aria-expanded", "false");
   const copyBtn = el("button", "nsx-c-copy button button--primary shadow-overlay");
   copyBtn.type = "button";
-  dock.append(listBtn, copyBtn);
+  const sendBtn = el("button", "nsx-c-send button button--primary shadow-overlay");
+  sendBtn.type = "button";
+  sendBtn.style.display = "none";
+  dock.append(listBtn, copyBtn, sendBtn);
 
   const panel = el("div", "nsx-c-ui nsx-c-panel popover flex-col overflow-hidden text-sm");
   panel.setAttribute("role", "dialog");
@@ -156,8 +195,8 @@ export function mountComments(): void {
     return { answers, decision, total: comments.length + answers.length + (hasDecision(decision) ? 1 : 0) };
   }
 
-  function buildReport(): string {
-    return buildReportText({
+  function reportInput(): ReportInput {
+    return {
       title: ui.title ?? document.title,
       name: ui.name,
       comments: inOrder().map((c) => ({
@@ -170,7 +209,76 @@ export function mountComments(): void {
       })),
       answers: inputs.answers(),
       decision: inputs.decision(),
-    }) ?? "";
+    };
+  }
+
+  function buildReport(): string {
+    return buildReportText(reportInput()) ?? "";
+  }
+
+  function extraFingerprint(): string {
+    const answers = nonEmptyAnswers(inputs.answers());
+    const decision = inputs.decision();
+    const extra = buildLavishReportPrompt({
+      title: ui.title ?? document.title,
+      name: ui.name,
+      comments: [],
+      answers,
+      decision,
+    });
+    return extra ? JSON.stringify({ answers, decision }) : "";
+  }
+
+  function sendToAgent(): void {
+    const sdk = lavishSdk();
+    if (!sdk) return;
+    const title = ui.title ?? document.title;
+    const name = ui.name;
+    const pending = inOrder().filter((c) => c.sentRevision !== c.revision);
+    const extra = buildLavishReportPrompt({
+      title,
+      name,
+      comments: [],
+      answers: inputs.answers(),
+      decision: inputs.decision(),
+    });
+    const extraFp = extraFingerprint();
+    const sendExtra = !!extra && extraFp !== "" && extraFp !== sentExtraFingerprint;
+    if (!pending.length && !sendExtra) return;
+    for (const c of pending) {
+      const payload = buildLavishCommentPrompt({ title, name }, {
+        where: whereOf(c.anchor),
+        field: c.anchor.field,
+        excerpt: c.anchor.excerpt,
+        quote: c.quote,
+        files: c.anchor.files,
+        text: c.text,
+      });
+      const element = c.anchor.sortEl instanceof Element && c.anchor.sortEl.isConnected ? c.anchor.sortEl : main;
+      sdk.queuePrompt(payload.prompt, {
+        tag: payload.tag,
+        text: payload.text,
+        element,
+        queueKey: `nsx-comment-${c.id}-${c.revision}`,
+        data: payload.data,
+      });
+      c.sentRevision = c.revision;
+    }
+    if (extra && sendExtra) {
+      sdk.queuePrompt(extra.prompt, {
+        tag: extra.tag,
+        text: extra.text,
+        element: main,
+        queueKey: `nsx-report-${extraFp}`,
+        data: extra.data,
+      });
+      sentExtraFingerprint = extraFp;
+    }
+    sdk.sendQueuedPrompts?.();
+    const sentCount = pending.length + (sendExtra ? 1 : 0);
+    sendBtn.textContent = `${t.sent} (${sentCount})`;
+    sendBtn.disabled = true;
+    window.setTimeout(() => refresh(), 1600);
   }
 
   /** Viewport coordinates in, either fixed (top layer, dialogs) or page-absolute out. */
@@ -213,6 +321,15 @@ export function mountComments(): void {
     copyBtn.textContent = `${t.copy} (${total})`;
     copyBtn.disabled = total === 0;
     copyBtn.title = total === 0 ? t.copyEmpty : "";
+    const bridge = lavishSdk();
+    const pendingComments = comments.filter((c) => c.sentRevision !== c.revision).length;
+    const extra = extraFingerprint();
+    const extraPending = extra !== "" && extra !== sentExtraFingerprint;
+    const pendingSend = pendingComments + (extraPending ? 1 : 0);
+    sendBtn.style.display = bridge ? "" : "none";
+    sendBtn.textContent = `${t.send} (${pendingSend})`;
+    sendBtn.disabled = !bridge || pendingSend === 0;
+    sendBtn.title = pendingSend === 0 ? t.copyEmpty : "";
     listBtn.textContent = `${t.list} (${total})`;
     if (hoverTarget) badge.textContent = String(commentsAt(hoverTarget.key).length || "");
     if (panelOpen && panelEditing === null) renderPanel();
@@ -390,8 +507,10 @@ export function mountComments(): void {
       const text = ta.value.trim();
       if (!text || !draft) return;
       const current = comments.find((c) => c.id === editingId);
-      if (current) current.text = text;
-      else comments.push({ id: nextId++, anchor: draft.anchor, quote: draft.quote, text });
+      if (current) {
+        current.text = text;
+        current.revision += 1;
+      } else comments.push({ id: nextId++, anchor: draft.anchor, quote: draft.quote, text, revision: 0 });
       const hadQuote = !!draft.quote;
       closeComposer(hadQuote);
       refresh();
@@ -481,6 +600,7 @@ export function mountComments(): void {
         const text = ta.value.trim();
         if (!text) return;
         c.text = text;
+        c.revision += 1;
         panelEditing = null;
         refresh();
         renderPanel();
@@ -610,6 +730,10 @@ export function mountComments(): void {
     setPanel(false);
     listBtn.focus();
   });
+
+  // --- send button (Lavish Editor review session) --------------------------
+
+  sendBtn.addEventListener("click", () => sendToAgent());
 
   // --- copy button ---------------------------------------------------------
 

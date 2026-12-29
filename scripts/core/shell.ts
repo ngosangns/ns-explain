@@ -33,7 +33,8 @@ const DARK_THEMES = new Set([
 ]);
 
 // The page asks no server for anything. A manifest with its own `extraHead` may load its own fonts, so it has no policy.
-const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; base-uri 'none'; form-action 'none'">
+// `'self'` lets a local review server (Lavish Editor) inject its same-origin annotation SDK; standalone copies still load nothing remote.
+const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; base-uri 'none'; form-action 'none'">
 `;
 
 // Same words as diagram.ts LABELS, drawn in the skeleton so the graph box has its

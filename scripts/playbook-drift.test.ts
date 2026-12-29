@@ -175,7 +175,11 @@ describe("playbook schema matches the renderer", () => {
     expect(reviewerMd).toContain("HTML only; never paste it into chat");
     expect(reviewerMd).toContain("`endToEndFlows`");
     expect(sharedMd).not.toContain("reuse the chat content");
+    expect(sharedMd).toContain("lavish-axi poll");
+    expect(skill).toContain("lavish-axi poll");
+    expect(skill).toContain("Send to agent");
     expect(read("../README.md")).toContain("`endToEndFlows`");
+    expect(read("../README.md")).toContain("lavish-axi poll");
   });
 });
 

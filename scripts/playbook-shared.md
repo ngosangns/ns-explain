@@ -43,10 +43,18 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    previous manifest of the same name in `.ns-explain/.history/` so a template
    can show what changed since the last render.
 3. `node <this skill's dir>/scripts/ns-explain.ts serve .ns-explain/<name>.html`
-   as a background process — serves the directory and opens the browser. Give
-   the user the URL it prints. Stop it when the session ends. No polling.
-4. When the user pastes review comments back (see "Review comments"), apply
-   each to the manifest and run step 2 again.
+   — with `lavish-axi` installed this opens a Lavish Editor review session at a
+   local URL and returns; without it, it serves the directory over the plain
+   local HTTP server. Give the user the URL it prints.
+4. When Lavish Editor is used, run `lavish-axi poll .ns-explain/<name>.html` to
+   receive queued comments (each prompt carries `Context data` with `where`,
+   `field`, `excerpt`, `quote`, `files`, and `comment`, or the planner answers
+   and decision). Apply each to the manifest, run step 2 again (Lavish
+   live-reloads the page), and answer with
+   `lavish-axi poll .ns-explain/<name>.html --agent-reply "<your answer>"`; the
+   reply shows in the Conversation panel and the poll keeps listening. When the
+   page is plain-served or exported, the user pastes the copied review comments
+   back instead; apply each to the manifest and run step 2 again.
 
 ## Terms to keep untranslated — the glossary
 
@@ -87,11 +95,24 @@ not change the manifest schema. Keep it under 40 lines.
 
 Every export includes a comment layer; it needs no manifest field. The reader
 hovers a block (or selects text) and clicks the comment icon, writes a note, and
-copies all notes with the bottom-right button. Comments can also be made inside a
-feature's diff popover, a reference popover, and the "View file" dialog. Some
-templates add inputs to the page (a planner answer box, a decision with a
-verdict). The copy button also works when the reader has only answers or a
-verdict and no comment. The pasted block looks like:
+either sends new notes to the agent with `Send to agent` when the page is served
+through Lavish Editor (`ns-explain serve` with `lavish-axi` installed), or copies
+all notes with `Copy comments` with the bottom-right button. Comments can also be
+made inside a feature's diff popover, a reference popover, and the "View file"
+dialog. Some templates add inputs to the page (a planner answer box, a decision
+with a verdict). The copy button also works when the reader has only answers or a
+verdict and no comment.
+
+When Lavish Editor is in use, queued comments arrive through
+`lavish-axi poll <file.html>` as one prompt per comment: its text names the place
+and note, and its `Context data` JSON carries `kind: "ns-explain-comment"`,
+`title`, `report`, `where`, `field`, `excerpt`, `quote`, `files`, and `comment`.
+Answers and the decision arrive as one `kind: "ns-explain-report"` prompt. Apply
+each to the manifest, render again (Lavish live-reloads the page), then answer
+with `lavish-axi poll <file.html> --agent-reply "<text>"`; the reply appears in
+the Conversation panel and the poll keeps listening.
+
+The copied block looks like:
 
 ```
 # Review comments on "<title>"

@@ -181,8 +181,8 @@
   .nsx-c-dock { position: fixed; inset-block-end: max(1rem, env(safe-area-inset-bottom)); inset-inline-end: 1rem; z-index: 65; max-inline-size: calc(100vw - 2rem); }
   /* Phones: the two buttons are a bottom bar, as the shared AppShell has. */
   @media (width < 48rem) {
-    .nsx-c-dock { inset-inline: 0; inset-block-end: 0; max-inline-size: none; flex-wrap: nowrap; padding: 0.5rem 1rem max(0.5rem, env(safe-area-inset-bottom)); background: var(--surface); border-block-start: 1px solid var(--border); }
-    .nsx-c-dock > .button { flex: 1 1 0; min-inline-size: 0; }
+    .nsx-c-dock { inset-inline: 0; inset-block-end: 0; max-inline-size: none; flex-wrap: wrap; padding: 0.5rem 1rem max(0.5rem, env(safe-area-inset-bottom)); background: var(--surface); border-block-start: 1px solid var(--border); }
+    .nsx-c-dock > .button { flex: 1 1 8rem; min-inline-size: 0; }
     /* Full-screen boxes end above the bar, so their own controls stay reachable. */
     dialog.cy-fs-dialog[open] { padding-block-end: 3.75rem; }
     dialog.file-dialog[open] { max-block-size: calc(100dvh - 8rem); }

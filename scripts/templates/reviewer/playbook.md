@@ -36,7 +36,7 @@ that case below.
 When a pasted comment has no `Field:` line, find the manifest field from the
 section: `Tóm tắt`/`Summary` is `oneLiner`, the feature section is `featureTree`,
 background is `background`, the problem is `problem`, the fix is `fix`, the
-code changes section is `codeChanges`, plain terms is `plainTerms`,
+code changes section is `codeChanges`, evidence is `evidence`, plain terms is `plainTerms`,
 `Hành vi trước và sau`/`Behaviour before and after` is
 `behavior`, `Luồng từ đầu đến cuối`/`End-to-end flow` is
 `endToEndFlows`, `Các thành phần`/`Components` is `components`, the review
@@ -82,6 +82,16 @@ carries the `Field:` line already.
       "path": "internal/orders/filter.go",
       "what": "Đổi giới hạn trang từ 10 thành 50 đơn.",
       "why": "Để trang đơn hàng lấy 50 đơn mỗi lần."
+    }
+  ],
+  "evidence": [
+    {
+      "kind": "log",
+      "title": "Kết quả chạy test",
+      "supports": "fix",
+      "source": "chạy trên máy: go test ./internal/orders/...",
+      "when": "2026-03-01 10:15 +07:00",
+      "text": "ok internal/orders 0.12s"
     }
   ],
   "featureTree": [
@@ -322,18 +332,19 @@ Fields:
 
   | case | sections |
   | --- | --- |
-  | `change` | `background`, `problem`, `fix`, `codeChanges`, `plainTerms`, `behavior`, `endToEndFlows`, `components`, `featureTree`, `coverage` (generated), `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
-  | `review` | `background`, `problem`, `fix`, `plainTerms`, `review`, `testResults` |
-  | `fault` | `background`, `problem`, `fix`, `plainTerms`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
-  | `map` | `background`, `problem`, `fix`, `plainTerms`, `lenses.structural`, `graph`, `flows` |
-  | `wording` | `background`, `problem`, `fix`, `plainTerms`, `edits` |
+  | `change` | `background`, `problem`, `fix`, `codeChanges`, `evidence`, `plainTerms`, `behavior`, `endToEndFlows`, `components`, `featureTree`, `coverage` (generated), `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
+  | `review` | `background`, `problem`, `fix`, `evidence`, `plainTerms`, `review`, `testResults` |
+  | `fault` | `background`, `problem`, `fix`, `evidence`, `plainTerms`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
+  | `map` | `background`, `problem`, `fix`, `evidence`, `plainTerms`, `lenses.structural`, `graph`, `flows` |
+  | `wording` | `background`, `problem`, `fix`, `evidence`, `plainTerms`, `edits` |
 
   `fault` warns when `lenses.behavioral` is empty. `map` warns when
   `lenses.structural` is empty. `wording` warns when `edits` is missing, and
   when `lenses.creational` is filled. A filled field that the case does not
   list is a warning. The page omits that field. Every section in this table is
   an HTML section. The page puts `background` first, then `problem`, `fix`,
-  and `codeChanges`, then `plainTerms`, then `behavior`, `endToEndFlows`, and
+  and `codeChanges`, then `evidence`, then `plainTerms`, then `behavior`,
+  `endToEndFlows`, and
   `components` before the code-reader heading; `featureTree`,
   the coverage list, the lenses, `graph`, and `flows` go under the heading
   "Phần cho người đọc code" ("For readers of code"). Chat never repeats them.
@@ -427,6 +438,23 @@ Fields:
   what changed in that file and why; code names belong here. It is tied to the
   coverage rule: each entry shows the file's real changed hunks from
   `featureTree`, each real unified diff beside the hunk's plain `explain`.
+- `evidence` — shown after the code changes and before the plain terms on every
+  reviewer page. With a `target`, a missing field warns; use `evidence: []` when
+  none was found and the page states that. Each item is
+  `{kind, title, supports, source, when, stage?, url?, file?, text?, alt?}`:
+  `kind` is `screenshot`, `video`, `log`, `console`, or `file`; `title` labels
+  it; `supports` is `problem`, `fix`, `endToEndFlows[i].steps[j]`, or
+  `hunk:path:line` and links to that place (an unknown target warns); `source`
+  says where it came from and `when` says when (missing warns); `stage` is
+  `before` or `after` when known. Use a public `url` when one exists, otherwise
+  a local `file` (copied into `.ns-explain/artifacts/<name>/` and linked by
+  relative path) or inline `text`. Gather real attachments, CI runs, logs,
+  commit links, files, or what the agent honestly produced by running the
+  thing; never fabricate or stage evidence. Text is cleaned of secrets,
+  tokens, cookies, credential URLs, emails, phones, and home-directory names;
+  credential or token URLs, environment/login files, uncheckable binary files,
+  and files over the caps (5 MB each, 20 MB total, 20,000 characters inline)
+  are left out with a visible reason. Never upload anything.
 - `behavior` — `change` only. Required for the whole change, and required as
   `behavior` on every `featureTree` change and as the before/after pair of every
   touched `endToEndFlows` step. With a `target`, a missing top-level `behavior`
@@ -672,9 +700,9 @@ answer in its own words:
 Pass only when the reader answers all four questions correctly from the HTML
 alone and lists no unexplained term. If it cannot, guesses, or lists a term,
 fix the manifest — `background` fields/terms, `problem`, `fix`,
-`codeChanges`, `plainTerms`, `behavior`, technical detail `terms`/`.ref`
-descriptions, or hunk `explain` — and render again; repeat until the fresh
-reader passes. The four-item chat reply stays
+`codeChanges`, `evidence`, `plainTerms`, `behavior`, technical detail
+`terms`/`.ref` descriptions, or hunk `explain` — and render again; repeat until
+the fresh reader passes. The four-item chat reply stays
 unchanged; this check adds no chat item.
 
 ## Content rules
@@ -706,6 +734,12 @@ unchanged; this check adds no chat item.
   hunk of a main source file has such a hunk; uncovered hunks stop `render`
   with exit code 2 and a line naming the file and line range. A catch-all
   feature item never counts.
+- Evidence is gathered from what exists or honestly produced, never fabricated
+  or staged. Each item is tied to `problem`, `fix`, a flow step, or a hunk,
+  labelled with its source and when, marked before/after where known, and
+  cleaned or left out under the caps. Public links are used when present;
+  local files are copied beside the HTML with relative paths. Nothing is
+  uploaded, and no evidence is stated when the list is empty.
 - Every flow the change touches ships as a `pseudocode` entry in the HTML; this
   flow list never appears in chat. The behavioral outcomes live in `graph.flows`.
 - The end-to-end flow section uses facts from reading callers and callees. Mark

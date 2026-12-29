@@ -22,6 +22,9 @@ export interface CoveredHunk {
   explain: string;
   /** The feature-tree path/label where that hunk sits. */
   where: string;
+  /** The file path and manifest line of the covering feature-tree hunk. */
+  path: string;
+  line?: number;
 }
 
 export interface CoverageFile extends ClassifiedFile {
@@ -39,6 +42,7 @@ export interface CoverageResult {
 
 export interface ManifestHunk {
   path: string;
+  line?: number;
   diff: string;
   explain: string;
   where: string;
@@ -124,11 +128,13 @@ export function collectManifestHunks(raw: unknown): ManifestHunk[] {
       hunks.forEach((hunk, hi) => {
         if (!isObj(hunk)) return;
         const path = String(hunk.path ?? "").trim();
+        const line = typeof hunk.line === "number" && Number.isFinite(hunk.line) ? hunk.line : undefined;
         const diff = hunk.diff == null ? "" : String(hunk.diff).replace(/\n$/, "");
         const explain = String(hunk.explain ?? "").replace(/\s+/g, " ").trim();
         if (!path || !diff) return;
         out.push({
           path,
+          ...(line != null ? { line } : {}),
           diff,
           explain,
           where: [...labels, `changes[${ci}]`, `hunks[${hi}]`].join(" › "),
@@ -258,7 +264,13 @@ export function checkFeatureCoverage(target: Target, featureTree: unknown, code:
       const covering = pathMatches.find((m) => hunkCoveredBy(m, hunk));
       if (covering) {
         file.covered += 1;
-        file.items.push({ diff: realDiff(hunk), explain: covering.explain, where: covering.where });
+        file.items.push({
+          diff: realDiff(hunk),
+          explain: covering.explain,
+          where: covering.where,
+          path: covering.path,
+          ...(covering.line != null ? { line: covering.line } : {}),
+        });
         continue;
       }
       const catchAll = pathMatches.some((m) => m.catchAll);

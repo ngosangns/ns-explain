@@ -73,6 +73,7 @@ reviewer manifest[15]{field,required}:
   problem      required with a target: {what, who, when, cause?, causeState?: known|unknown} — what was wrong or missing, who saw it, when, cause from code/commit/issue or causeState unknown; plain words
   fix          required with a target: {what, why} — what was done and why this way; plain words
   codeChanges  required with coverage: [{path, what, why}] — one per main source file; code names allowed here; real covered diffs show beside hunk explanations
+  evidence     shown after code changes: [{kind: screenshot|video|log|console|file, title, supports, source, when, stage?, url?, file?, text?, alt?}] — supports is problem, fix, endToEndFlows[i].steps[j], or hunk:path:line; public url or local file copied to .ns-explain/artifacts/<name>/ or text; secrets/cookies/credential URLs/personal data scrubbed, unsafe/oversized left out with reason; [] states none found; never fabricate or upload
   plainTerms   HTML paragraphs (features only, no identifiers)
   behavior     change only: {cases:[{trigger, kind?, beforeState?, afterState?, before?, after?, evidence?, untraced?}], untraced?} — required with a target; whole-change before/after side by side with base/current evidence; new feature says beforeState none, unknown old behavior says beforeState unknown
   endToEndFlows change only: [{title, steps:[{plain, detail?, terms?, change?, trigger?, beforeState?, before?, after?, afterState?, evidence?, branch?, untraced?}], untraced?}] — whole journey with expandable technical detail and before/after pair on touched steps; plain fields have no code names/status codes/unseen numbers
@@ -198,6 +199,7 @@ async function render(manifestPath: string, flags: string[]) {
   const result = await template.render({
     manifest,
     manifestPath: mp,
+    outDir,
     name,
     lang,
     concepts,

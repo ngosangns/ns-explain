@@ -736,6 +736,7 @@ describe("data-nsx-field hooks", () => {
       .text();
     expect(seen).toEqual([
       "p:oneLiner",
+      "section:evidence",
       "section:plainTerms",
       "section:featureTree",
       "article:featureTree[0].changes[0].behavior.cases[0]",

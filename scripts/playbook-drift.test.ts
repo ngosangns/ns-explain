@@ -178,8 +178,11 @@ describe("playbook schema matches the renderer", () => {
       "### Background for a reader who knows nothing",
       "### Problem and fix",
       "### Code changes in main source files",
+      "### Evidence in the HTML",
       "`codeChanges`",
+      "`evidence`",
       "causeState",
+      "Never upload anything anywhere",
       "Never use a project term",
       "Newcomer check",
       "fresh reader subagent with only the exported HTML",
@@ -206,6 +209,8 @@ describe("playbook schema matches the renderer", () => {
     expect(reviewerMd).toContain("Credentials are stripped");
     expect(reviewerMd).toContain("`background`");
     expect(reviewerMd).toContain("`codeChanges`");
+    expect(reviewerMd).toContain("`evidence`");
+    expect(reviewerMd).toContain("Never upload anything");
     expect(reviewerMd).toContain("causeState");
     expect(reviewerMd).toContain("Newcomer check");
     expect(sharedMd).not.toContain("reuse the chat content");
@@ -229,6 +234,7 @@ describe("playbook schema matches the renderer", () => {
     expect(readme).toContain("| `problem` |");
     expect(readme).toContain("| `fix` |");
     expect(readme).toContain("| `codeChanges` |");
+    expect(readme).toContain("| `evidence` |");
     expect(readme).toContain("fresh-reader check");
     expect(readme).toContain("coverage: <path>:<range>");
     for (const text of [

@@ -93,6 +93,7 @@ const baseManifest = (extra: Record<string, unknown> = {}) => ({
   problem,
   fix,
   codeChanges,
+  evidence: [],
   featureTree: tree,
   behavior,
   ...extra,
@@ -126,10 +127,10 @@ describe("problem, fix, and per-file code changes", () => {
     const page = r.render(baseManifest({ target: { base: r.base, head: r.head } }));
     expect(page.exitCode).toBe(0);
     expect(page.warnings).toEqual([]);
-    for (const id of ["background", "problem", "fix", "codeChanges", "plainTerms", "behavior"]) {
+    for (const id of ["background", "problem", "fix", "codeChanges", "evidence", "plainTerms", "behavior"]) {
       expect(page.html).toContain(`id="sec-${id}"`);
     }
-    const order = ["background", "problem", "fix", "codeChanges", "plainTerms", "behavior"].map((id) => page.html.indexOf(`id="sec-${id}"`));
+    const order = ["background", "problem", "fix", "codeChanges", "evidence", "plainTerms", "behavior"].map((id) => page.html.indexOf(`id="sec-${id}"`));
     for (let i = 1; i < order.length; i++) expect(order[i - 1]).toBeLessThan(order[i]);
 
     expect(page.html).toContain(">Problem<");

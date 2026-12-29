@@ -1,7 +1,7 @@
 // Reviewer template: explains a code change. Plain terms for readers, then the code-reader part:
 // feature tree, three lenses, diagram, flows, tests.
 
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { GraphModel } from "../../src/types.ts";
@@ -23,6 +23,17 @@ import { BEHAVIOR_CSS } from "./behavior-css.ts";
 import { BACKGROUND_CSS } from "./background-css.ts";
 import { PROBLEM_FIX_CSS } from "./problem-fix-css.ts";
 import { CODE_CHANGES_CSS } from "./code-changes-css.ts";
+import { EVIDENCE_CSS } from "./evidence-css.ts";
+import {
+  EVIDENCE_MAX_TOTAL_BYTES,
+  capEvidenceText,
+  checkEvidenceUrl,
+  prepareLocalArtifact,
+  resetArtifactDir,
+  safeArtifactName,
+  sanitizeEvidenceText,
+} from "../../core/evidence.ts";
+import type { EvidenceKind } from "../../core/evidence.ts";
 import { chipClass, chipSpan, sectionCard } from "../../core/ui.ts";
 import type { Color } from "../../core/ui.ts";
 import type { Copy, PlanCopy, ReviewCopy, TestCopy } from "./l10n.ts";
@@ -85,6 +96,26 @@ interface CodeChangeEntry {
   what: string;
   why: string;
   index: number;
+}
+interface EvidenceHunkRef { path: string; line?: number }
+interface EvidenceItem {
+  index: number;
+  kind: EvidenceKind;
+  title: string;
+  supportLabel: string;
+  supportHref?: string;
+  source: string;
+  when: string;
+  stage?: "before" | "after";
+  url?: string;
+  relPath?: string;
+  text?: string;
+  alt?: string;
+  size?: number;
+  redacted: boolean;
+  truncated: boolean;
+  isRemote: boolean;
+  leftOut?: string;
 }
 interface FeatureHunk { path: string; line?: number; diff: string; explain: string }
 interface FeatureChange {
@@ -366,14 +397,14 @@ function renderCodeChanges(
   const text = (value: string) => wrapConcepts(escHtml(value), concepts);
   const toneFor = (status: string): Color =>
     status === "added" ? "success" : status === "deleted" ? "danger" : status === "modified" ? "warning" : "default";
-  const cards = coverage.main.map((file) => {
+  const cards = coverage.main.map((file, fileIndex) => {
     const entry = codeChangeEntry(entries, file);
     if (!entry) return "";
     const path = file.from
       ? `${escHtml(file.from)} → <code class="font-mono wrap-anywhere">${escHtml(file.path)}</code>`
       : `<code class="font-mono wrap-anywhere">${escHtml(file.path)}</code>`;
     const hunks = file.items.map((item, j) =>
-      `<div class="nsx-cc-hunk">` +
+      `<div class="nsx-cc-hunk" id="nsx-cc-hunk-${fileIndex}-${j}" data-path="${escAttr(item.path)}"${item.line != null ? ` data-line="${item.line}"` : ""}>` +
         `<div class="nsx-cc-explain"><span class="nsx-cc-explain-k">${escHtml(t.codeChanges.hunkExplain)} ${j + 1}</span>` +
         `<p class="nsx-cc-explain-text">${text(item.explain)}</p>` +
         (item.where ? `<p class="nsx-cc-where">${escHtml(item.where)}</p>` : "") +
@@ -392,6 +423,357 @@ function renderCodeChanges(
     );
   }).join("");
   return sectionCard("codeChanges", escHtml(t.codeChanges.title), `<div class="nsx-cc">${cards}</div>`, ' data-nsx-field="codeChanges"');
+}
+
+function featureHunks(raw: unknown): EvidenceHunkRef[] {
+  const out: EvidenceHunkRef[] = [];
+  const seen = new Set<string>();
+  const add = (h: unknown) => {
+    if (!isObject(h)) return;
+    const hr = h as Record<string, unknown>;
+    const path = flatText(hr.path);
+    if (!path) return;
+    const line = typeof hr.line === "number" && Number.isFinite(hr.line) ? hr.line : undefined;
+    const key = `${normPath(path)}\0${line ?? ""}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ path: normPath(path), ...(line != null ? { line } : {}) });
+  };
+  const walk = (value: unknown) => {
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item);
+      return;
+    }
+    if (!isObject(value)) return;
+    const rec = value as Record<string, unknown>;
+    if (Array.isArray(rec.hunks)) for (const h of rec.hunks) add(h);
+    for (const child of Object.values(rec)) walk(child);
+  };
+  walk(raw);
+  return out;
+}
+
+interface EvidenceSupport {
+  ok: boolean;
+  label: string;
+  href?: string;
+}
+
+function resolveEvidenceSupport(raw: unknown, t: Copy, opts: {
+  hasProblem: boolean;
+  hasFix: boolean;
+  flows: EndToEndFlow[];
+  hunkRefs: EvidenceHunkRef[];
+  coverage: CoverageResult | null;
+}): EvidenceSupport {
+  const value = flatText(raw);
+  if (!value) return { ok: false, label: "" };
+  if (value === "problem")
+    return { ok: opts.hasProblem, label: t.evidence.supportProblem, href: opts.hasProblem ? "#sec-problem" : undefined };
+  if (value === "fix")
+    return { ok: opts.hasFix, label: t.evidence.supportFix, href: opts.hasFix ? "#sec-fix" : undefined };
+  const step = value.match(/^endToEndFlows\[(\d+)\]\.steps\[(\d+)\]$/);
+  if (step) {
+    const fi = Number(step[1]);
+    const si = Number(step[2]);
+    const flow = opts.flows[fi];
+    if (flow && flow.steps[si])
+      return {
+        ok: true,
+        label: t.evidence.supportStep(fi, flow.title, si),
+        href: `#nsx-flow-${fi}-step-${si}`,
+      };
+    return { ok: false, label: value };
+  }
+  if (value.startsWith("hunk:")) {
+    let rest = value.slice(5);
+    let line: number | undefined;
+    const lm = rest.match(/^(.*):(\d+)$/);
+    if (lm) {
+      rest = lm[1];
+      line = Number(lm[2]);
+    }
+    const path = normPath(rest);
+    if (!path) return { ok: false, label: value };
+    const matches = opts.hunkRefs.filter((h) =>
+      normPath(h.path) === path && (line == null || h.line == null || h.line === line));
+    const label = t.evidence.supportHunk(path, line);
+    if (!matches.length) return { ok: false, label };
+    let href = "#sec-featureTree";
+    if (opts.coverage) {
+      outer: for (let fi = 0; fi < opts.coverage.main.length; fi++) {
+        const file = opts.coverage.main[fi];
+        for (let j = 0; j < file.items.length; j++) {
+          const item = file.items[j];
+          if (normPath(item.path) === path && (line == null || item.line == null || item.line === line)) {
+            href = `#nsx-cc-hunk-${fi}-${j}`;
+            break outer;
+          }
+        }
+      }
+    }
+    return { ok: true, label, href };
+  }
+  return { ok: false, label: value };
+}
+
+function uniqueArtifactName(file: string, used: Set<string>): string {
+  const safe = safeArtifactName(file);
+  const dot = safe.lastIndexOf(".");
+  const stem = dot > 0 ? safe.slice(0, dot) : safe;
+  const ext = dot > 0 ? safe.slice(dot) : "";
+  let name = safe;
+  let n = 2;
+  while (used.has(name.toLowerCase())) name = `${stem}-${n++}${ext}`;
+  used.add(name.toLowerCase());
+  return name;
+}
+
+function looksLikeMediaUrl(url: string, kind: EvidenceKind): boolean {
+  if (kind === "screenshot") return /\.(?:png|jpe?g|gif|webp)(?:[?#]|$)/i.test(url);
+  if (kind === "video") return /\.(?:mp4|webm|mov|m4v|ogv)(?:[?#]|$)/i.test(url);
+  return false;
+}
+
+async function normalizeEvidenceItems(raw: unknown, warnings: string[], t: Copy, opts: {
+  coverage: CoverageResult | null;
+  flows: EndToEndFlow[];
+  hunkRefs: EvidenceHunkRef[];
+  hasProblem: boolean;
+  hasFix: boolean;
+  outDir: string;
+  name: string;
+}): Promise<EvidenceItem[]> {
+  const artifactDir = join(opts.outDir, "artifacts", opts.name);
+  await resetArtifactDir(artifactDir);
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) {
+    warnings.push("evidence: expected a list of evidence items");
+    return [];
+  }
+  const itemsOut: EvidenceItem[] = [];
+  const usedNames = new Set<string>();
+  let totalBytes = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const where = `evidence[${i}]`;
+    if (!isObject(raw[i])) {
+      warnings.push(`${where}: entry is not an object`);
+      continue;
+    }
+    const rec = raw[i] as Record<string, unknown>;
+    const rawKind = flatText(rec.kind).toLowerCase();
+    const kindValue = rawKind === "image" ? "screenshot" : rawKind;
+    const kinds = new Set<EvidenceKind>(["screenshot", "video", "log", "console", "file"]);
+    if (!kinds.has(kindValue as EvidenceKind)) {
+      warnings.push(`${where}: kind must be screenshot, video, log, console, or file (got "${rawKind || "empty"}")`);
+      continue;
+    }
+    const kind = kindValue as EvidenceKind;
+    const title = flatText(rec.title);
+    const source = flatText(rec.source);
+    const when = flatText(rec.when);
+    if (!title) warnings.push(`${where}: missing title — label what this evidence shows`);
+    if (!source) warnings.push(`${where}: missing source — say where it came from`);
+    if (!when) warnings.push(`${where}: missing when — say when it was captured or produced`);
+    let stage: "before" | "after" | undefined;
+    if (rec.stage != null && rec.stage !== "") {
+      const st = flatText(rec.stage).toLowerCase();
+      if (st === "before" || st === "after") stage = st;
+      else warnings.push(`${where}: stage must be before or after`);
+    }
+    const supportRaw = flatText(rec.supports);
+    if (!supportRaw)
+      warnings.push(`${where}: missing supports — tie it to problem, fix, endToEndFlows[i].steps[j], or hunk:path:line`);
+    const support = resolveEvidenceSupport(supportRaw, t, {
+      hasProblem: opts.hasProblem,
+      hasFix: opts.hasFix,
+      flows: opts.flows,
+      hunkRefs: opts.hunkRefs,
+      coverage: opts.coverage,
+    });
+    if (supportRaw && !support.ok)
+      warnings.push(`${where}.supports: "${supportRaw}" does not point to problem, fix, an end-to-end step, or a feature hunk`);
+
+    const rawUrl = flatText(rec.url);
+    const rawFile = flatText(rec.file);
+    const rawText = typeof rec.text === "string" ? rec.text : "";
+    const alt = flatText(rec.alt) || title;
+    let url: string | undefined;
+    let relPath: string | undefined;
+    let text: string | undefined;
+    let size: number | undefined;
+    let redacted = false;
+    let truncated = false;
+    let isRemote = false;
+    let leftOut: string | undefined;
+
+    if (kind === "screenshot" || kind === "video") {
+      if (rawUrl) {
+        const checked = checkEvidenceUrl(rawUrl);
+        if (checked.ok) {
+          url = checked.url;
+          isRemote = true;
+        } else {
+          leftOut = checked.reason;
+          warnings.push(`${where}: left out — ${leftOut}`);
+        }
+      } else if (rawFile) {
+        const sourcePath = resolve(rawFile);
+        const info = await stat(sourcePath).catch(() => null);
+        if (info && totalBytes + info.size > EVIDENCE_MAX_TOTAL_BYTES) {
+          leftOut = "total evidence size would pass the 20 MB cap";
+          warnings.push(`${where}: left out — ${leftOut}`);
+        } else {
+          const fileName = uniqueArtifactName(rawFile, usedNames);
+          const prepared = await prepareLocalArtifact(sourcePath, artifactDir, fileName, kind);
+          if (!prepared.ok) {
+            leftOut = prepared.reason;
+            warnings.push(`${where}: left out — ${leftOut}`);
+          } else {
+            relPath = `artifacts/${opts.name}/${fileName}`;
+            size = prepared.size;
+            totalBytes += prepared.size ?? 0;
+          }
+        }
+      } else if (rawText) {
+        leftOut = "screenshot or video needs a public URL or a local file, not text";
+        warnings.push(`${where}: left out — ${leftOut}`);
+      } else {
+        leftOut = "missing url or file — attach a public link or a local file";
+        warnings.push(`${where}: ${leftOut}`);
+      }
+    } else {
+      if (rawUrl) {
+        const checked = checkEvidenceUrl(rawUrl);
+        if (checked.ok) {
+          url = checked.url;
+          isRemote = true;
+        } else {
+          leftOut = checked.reason;
+          warnings.push(`${where}: left out — ${leftOut}`);
+        }
+      } else if (rawFile) {
+        const sourcePath = resolve(rawFile);
+        const info = await stat(sourcePath).catch(() => null);
+        if (!info) {
+          leftOut = `file could not be read: ${rawFile}`;
+          warnings.push(`${where}: left out — ${leftOut}`);
+        } else if (totalBytes + info.size > EVIDENCE_MAX_TOTAL_BYTES) {
+          leftOut = "total evidence size would pass the 20 MB cap";
+          warnings.push(`${where}: left out — ${leftOut}`);
+        } else {
+          const fileName = uniqueArtifactName(rawFile, usedNames);
+          const prepared = await prepareLocalArtifact(sourcePath, artifactDir, fileName, kind);
+          if (!prepared.ok) {
+            leftOut = prepared.reason;
+            warnings.push(`${where}: left out — ${leftOut}`);
+          } else {
+            relPath = `artifacts/${opts.name}/${fileName}`;
+            size = prepared.size;
+            totalBytes += prepared.size ?? 0;
+            redacted = Boolean(prepared.redacted);
+            truncated = Boolean(prepared.truncated);
+            text = prepared.text;
+          }
+        }
+      } else if (rawText) {
+        const cleaned = sanitizeEvidenceText(rawText);
+        const capped = capEvidenceText(cleaned.text);
+        text = capped.text;
+        redacted = cleaned.redacted;
+        truncated = capped.truncated;
+      } else {
+        leftOut = "missing url, file, or text — attach a link, a local file, or text";
+        warnings.push(`${where}: ${leftOut}`);
+      }
+    }
+
+    itemsOut.push({
+      index: i,
+      kind,
+      title,
+      supportLabel: support.label,
+      supportHref: support.href,
+      source,
+      when,
+      ...(stage ? { stage } : {}),
+      ...(url ? { url } : {}),
+      ...(relPath ? { relPath } : {}),
+      ...(text != null ? { text } : {}),
+      ...(alt ? { alt } : {}),
+      ...(size != null ? { size } : {}),
+      redacted,
+      truncated,
+      isRemote,
+      ...(leftOut ? { leftOut } : {}),
+    });
+  }
+  return itemsOut;
+}
+
+function renderEvidenceSection(items: EvidenceItem[], t: Copy): string {
+  if (!items.length) {
+    return sectionCard(
+      "evidence",
+      escHtml(t.evidence.title),
+      `<div class="nsx-ev"><p class="nsx-ev-none">${escHtml(t.evidence.none)}</p></div>`,
+      ' data-nsx-field="evidence"',
+    );
+  }
+  const cards = items.map((item) => {
+    const chips = [
+      chipSpan(`tr-chip ${chipClass("default")}`, t.evidence.kinds[item.kind]),
+      item.stage
+        ? `<span class="nsx-ev-chip-stage">${escHtml(item.stage === "before" ? t.evidence.before : t.evidence.after)}</span>`
+        : "",
+    ].filter(Boolean).join("");
+    const support = item.supportHref
+      ? `<a class="nsx-comp-link" href="${escAttr(item.supportHref)}">${escHtml(item.supportLabel)}</a>`
+      : escHtml(item.supportLabel || "—");
+    const meta =
+      `<dl class="nsx-ev-meta">` +
+        `<div class="nsx-ev-field"><dt>${escHtml(t.evidence.supports)}</dt><dd>${support}</dd></div>` +
+        `<div class="nsx-ev-field"><dt>${escHtml(t.evidence.source)}</dt><dd>${escHtml(item.source || "—")}</dd></div>` +
+        `<div class="nsx-ev-field"><dt>${escHtml(t.evidence.when)}</dt><dd>${escHtml(item.when || "—")}</dd></div>` +
+      `</dl>`;
+    const body: string[] = [];
+    if (item.leftOut) {
+      body.push(`<p class="nsx-ev-note nsx-ev-note--leftout">${escHtml(t.evidence.leftOut)}: ${escHtml(item.leftOut)}</p>`);
+    } else {
+      const mediaSrc = item.relPath ?? (item.isRemote && item.url && looksLikeMediaUrl(item.url, item.kind) ? item.url : undefined);
+      if ((item.kind === "screenshot" || item.kind === "video") && mediaSrc) {
+        if (item.kind === "screenshot")
+          body.push(
+            `<a class="nsx-ev-media" href="${escAttr(mediaSrc)}" target="_blank" rel="noopener noreferrer">` +
+              `<img src="${escAttr(mediaSrc)}" alt="${escAttr(item.alt || item.title)}" loading="lazy" referrerpolicy="no-referrer"></a>`,
+          );
+        else
+          body.push(
+            `<video class="nsx-ev-media" controls preload="metadata" src="${escAttr(mediaSrc)}"></video>`,
+          );
+      }
+      if (item.text != null && item.kind !== "screenshot" && item.kind !== "video")
+        body.push(`<pre tabindex="0" class="nsx-ev-pre">${escHtml(item.text)}</pre>`);
+      if (item.url)
+        body.push(
+          `<p class="nsx-ev-note"><a class="nsx-ev-link" href="${escAttr(item.url)}" target="_blank" rel="noopener noreferrer">${escHtml(t.evidence.remote)}: ${escHtml(item.url)}</a></p>`,
+        );
+      if (item.relPath) {
+        const size = item.size != null ? ` · ${t.evidence.size(item.size)}` : "";
+        body.push(
+          `<p class="nsx-ev-note"><a class="nsx-ev-link" href="${escAttr(item.relPath)}" target="_blank" rel="noopener">${escHtml(t.evidence.local)}: ${escHtml(item.relPath)}</a>${escHtml(size)}</p>`,
+        );
+      }
+      if (item.redacted) body.push(`<p class="nsx-ev-note">${escHtml(t.evidence.redacted)}</p>`);
+      if (item.truncated) body.push(`<p class="nsx-ev-note">${escHtml(t.evidence.truncated)}</p>`);
+    }
+    return (
+      `<article class="nsx-ev-item" data-nsx-field="evidence[${item.index}]" data-kind="${escAttr(item.kind)}">` +
+        `<div class="nsx-ev-head">${chips}<h3 class="nsx-ev-title">${escHtml(item.title || "—")}</h3></div>` +
+        `${meta}${body.join("")}</article>`
+    );
+  }).join("");
+  return sectionCard("evidence", escHtml(t.evidence.title), `<div class="nsx-ev">${cards}</div>`, ' data-nsx-field="evidence"');
 }
 
 function checkUnexplainedTerms(
@@ -1197,6 +1579,7 @@ interface Manifest {
   problem?: unknown;
   fix?: unknown;
   codeChanges?: unknown;
+  evidence?: unknown;
   behavior?: unknown;
   endToEndFlows?: unknown;
   components?: unknown;
@@ -1985,6 +2368,10 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     );
     process.exit(2);
   }
+  if (spec && code.target && show("evidence") && manifest.evidence == null)
+    warnings.push(
+      "evidence: missing — add screenshots, video, logs, console output, or files tied to problem, fix, a step, or a hunk, or use [] when none was found",
+    );
   const background = show("background") ? normalizeBackground(manifest.background, warnings) : null;
   const problem = show("problem") ? normalizeProblem(manifest.problem, warnings) : null;
   const fix = show("fix") ? normalizeFix(manifest.fix, warnings) : null;
@@ -2018,6 +2405,17 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   }
 
   const endToEndFlows = show("endToEndFlows") ? normalizeEndToEnd(manifest.endToEndFlows, code, warnings) : [];
+  const evidenceItems = show("evidence")
+    ? await normalizeEvidenceItems(manifest.evidence, warnings, t, {
+        coverage,
+        flows: endToEndFlows,
+        hunkRefs: featureHunks(manifest.featureTree),
+        hasProblem: Boolean(problem),
+        hasFix: Boolean(fix),
+        outDir: ctx.outDir,
+        name: ctx.name,
+      })
+    : [];
   const endToEndDetails: { field: string; html: string }[] = [];
   endToEndFlows.forEach((flow, i) =>
     flow.steps.forEach((step, j) => {
@@ -2155,6 +2553,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const problemSection = show("problem") && problem ? renderProblem(problem, t, concepts) : "";
   const fixSection = show("fix") && fix ? renderFix(fix, t, concepts) : "";
   const codeChangesSection = show("codeChanges") && coverage ? renderCodeChanges(codeChanges, coverage, t, concepts) : "";
+  const evidenceSection = show("evidence") ? renderEvidenceSection(evidenceItems, t) : "";
   const behaviorSection = show("behavior") ? renderBehaviorSection(behaviorSet, t, concepts) : "";
   const endToEndSection = show("endToEndFlows") && endToEndFlows.length
     ? renderEndToEnd(endToEndFlows, t, concepts, stepComponents)
@@ -2185,6 +2584,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const problemEntry: [string, string, string] = ["problem", t.problem.title, problemSection];
   const fixEntry: [string, string, string] = ["fix", t.fix.title, fixSection];
   const codeChangesEntry: [string, string, string] = ["codeChanges", t.codeChanges.title, codeChangesSection];
+  const evidenceEntry: [string, string, string] = ["evidence", t.evidence.title, evidenceSection];
   const plainEntry: [string, string, string] =
     ["plainTerms", t.plain, show("plainTerms") ? block("plainTerms", t.plain, prose(plain)) : ""];
   const behaviorEntry: [string, string, string] = ["behavior", t.behavior.title, behaviorSection];
@@ -2212,10 +2612,10 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   ${codeEntries.map(([, , html]) => html).join("\n  ")}
 </div>`
     : "";
-  for (const [id, title, html] of [backgroundEntry, problemEntry, fixEntry, codeChangesEntry, plainEntry, behaviorEntry, endToEndEntry, componentsEntry, ...codeEntries, ...tailEntries])
+  for (const [id, title, html] of [backgroundEntry, problemEntry, fixEntry, codeChangesEntry, evidenceEntry, plainEntry, behaviorEntry, endToEndEntry, componentsEntry, ...codeEntries, ...tailEntries])
     if (html) nav.push({ id: `sec-${id}`, title });
   const sections = [
-    backgroundEntry[2], problemEntry[2], fixEntry[2], codeChangesEntry[2], plainEntry[2], behaviorEntry[2], endToEndEntry[2], componentsEntry[2], codeGroup,
+    backgroundEntry[2], problemEntry[2], fixEntry[2], codeChangesEntry[2], evidenceEntry[2], plainEntry[2], behaviorEntry[2], endToEndEntry[2], componentsEntry[2], codeGroup,
     ...tailEntries.map(([, , html]) => html),
   ]
     .filter(Boolean)
@@ -2263,6 +2663,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     css: [
       backgroundSection || problemSection || fixSection ? BACKGROUND_CSS + PROBLEM_FIX_CSS : "",
       codeChangesSection ? CODE_CHANGES_CSS : "",
+      evidenceSection ? EVIDENCE_CSS : "",
       endToEndSection || componentsSection ? END_TO_END_CSS + COMPONENT_CSS : "",
       behaviorSection || featureTree || endToEndSection ? BEHAVIOR_CSS : "",
     ].filter(Boolean).join("") || undefined,

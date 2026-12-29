@@ -67,6 +67,7 @@ function repo() {
         };
         if (body.target && !("problem" in manifest)) body.problem = { what: "The old result was wrong.", who: "The people who use the page.", when: "When they open the page.", cause: "The old code chose the old result." };
         if (body.target && !("fix" in manifest)) body.fix = { what: "The new result is shown.", why: "This fixes the problem on the page." };
+if (body.target && !("evidence" in manifest)) body.evidence = [];
         return body;
       })()),
     );

@@ -47,6 +47,28 @@ export interface CodeChangesCopy {
   fileWhy: string;
   hunkExplain: string;
 }
+export interface EvidenceCopy {
+  title: string;
+  supports: string;
+  source: string;
+  when: string;
+  stage: string;
+  before: string;
+  after: string;
+  none: string;
+  leftOut: string;
+  redacted: string;
+  truncated: string;
+  local: string;
+  remote: string;
+  open: string;
+  supportProblem: string;
+  supportFix: string;
+  supportStep: (flow: number, flowTitle: string, step: number) => string;
+  supportHunk: (path: string, line?: number) => string;
+  kinds: Record<"screenshot" | "video" | "log" | "console" | "file", string>;
+  size: (bytes: number) => string;
+}
 export interface BackgroundCopy {
   title: string;
   product: string;
@@ -108,6 +130,7 @@ export interface Copy {
   target: (to: string | null, from: string, ref: string) => string;
   codeHint: string;
   background: BackgroundCopy;
+  evidence: EvidenceCopy;
   problem: ProblemCopy;
   fix: FixCopy;
   codeChanges: CodeChangesCopy;
@@ -147,6 +170,34 @@ export const L10N: Record<Lang, Copy> = {
       title: "Cách sửa",
       what: "Đã làm gì",
       why: "Vì sao làm cách này",
+    },
+    evidence: {
+      title: "Bằng chứng",
+      supports: "Hỗ trợ",
+      source: "Nguồn",
+      when: "Khi nào",
+      stage: "Giai đoạn",
+      before: "Trước",
+      after: "Sau",
+      none: "Không tìm thấy hoặc không tạo được bằng chứng nào cho thay đổi này.",
+      leftOut: "Không đưa vào được",
+      redacted: "Đã che thông tin nhạy cảm",
+      truncated: "Đã cắt bớt vì quá dài",
+      local: "Bản sao cạnh trang",
+      remote: "Liên kết công khai",
+      open: "Mở",
+      supportProblem: "Vấn đề",
+      supportFix: "Cách sửa",
+      supportStep: (flow, flowTitle, step) => `Luồng ${flow + 1} “${flowTitle}” › bước ${step + 1}`,
+      supportHunk: (path, line) => `Đoạn mã ${path}${line != null ? `:${line}` : ""}`,
+      kinds: {
+        screenshot: "Ảnh chụp màn hình",
+        video: "Video",
+        log: "Log",
+        console: "Kết quả console",
+        file: "Tệp",
+      },
+      size: (bytes) => `${Math.max(1, Math.round(bytes / 1024))} KB`,
     },
     codeChanges: {
       title: "Thay đổi mã trong các file chính",
@@ -260,6 +311,34 @@ export const L10N: Record<Lang, Copy> = {
       title: "Fix",
       what: "What was done",
       why: "Why this way",
+    },
+    evidence: {
+      title: "Evidence",
+      supports: "Supports",
+      source: "Source",
+      when: "When",
+      stage: "Stage",
+      before: "Before",
+      after: "After",
+      none: "No evidence was found or produced for this change.",
+      leftOut: "Left out",
+      redacted: "Sensitive details removed",
+      truncated: "Truncated to the size cap",
+      local: "Local copy beside the page",
+      remote: "Public link",
+      open: "Open",
+      supportProblem: "Problem",
+      supportFix: "Fix",
+      supportStep: (flow, flowTitle, step) => `Flow ${flow + 1} “${flowTitle}” › step ${step + 1}`,
+      supportHunk: (path, line) => `Hunk ${path}${line != null ? `:${line}` : ""}`,
+      kinds: {
+        screenshot: "Screenshot",
+        video: "Video",
+        log: "Log",
+        console: "Console output",
+        file: "File",
+      },
+      size: (bytes) => `${Math.max(1, Math.round(bytes / 1024))} KB`,
     },
     codeChanges: {
       title: "Code changes in main source files",

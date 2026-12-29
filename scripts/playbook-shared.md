@@ -18,10 +18,11 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    difference from other changes in the same story, plain retelling). Put
    `oneLiner` and `plainTerms` from that reply into the manifest. Write the
    newcomer background (`background`), the problem and fix (`problem`, `fix`),
-   the per-file code changes (`codeChanges`), before/after behaviour
-   (`behavior`), end-to-end flow, the feature tree, the three lenses, the
-   pseudocode flows, and the graph model only for the HTML export, from the
-   same reading of the diff and its callers and callees. Background facts come
+   the per-file code changes (`codeChanges`), evidence tied to what it supports
+   (`evidence`), before/after behaviour (`behavior`), end-to-end flow, the
+   feature tree, the three lenses, the pseudocode flows, and the graph model
+   only for the HTML export, from the same reading of the diff and its callers
+   and callees. Background facts come
    from the project README, docs, and code, not guesses. Say in `problem.cause`
    what the code, commit message, or issue shows; when the cause cannot be
    established, set `causeState: "unknown"` and do not invent one.
@@ -44,7 +45,8 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    touched step, and `terms` beside technical detail, plus behaviour
    before/after cases, base/current evidence mismatches, missing feature
    behaviour, missing background fields/terms, missing problem/fix fields or a
-   known cause text, missing or incomplete code changes, identifier leaks in
+   known cause text, missing or incomplete code changes, missing evidence or
+   bad evidence ties, left-out evidence (`evidence:`), identifier leaks in
    background and problem/fix, and unexplained uppercase abbreviations
    (`reader:`)); `missing file` lines
    mean a referenced file could not be read. For a reviewer explanation, run
@@ -282,6 +284,17 @@ page for warnings.
   main source file needs a `codeChanges` entry `{path, what, why}`, and every
   covered hunk's real diff shows beside its plain `explain`; a missing entry or
   file stops `render` with exit code 2.
+- **Evidence.** Each top-level `evidence` item names the place it supports
+  (`problem`, `fix`, `endToEndFlows[i].steps[j]`, or `hunk:path:line`), where
+  it came from (`source`), when (`when`), and a public `url`, local `file`, or
+  inline `text`. Record only what really exists or what the agent honestly
+  produced by running the thing; never fabricate or stage evidence. Public
+  links win; otherwise `render` copies the local file into
+  `.ns-explain/artifacts/<name>/` and links it by relative path. Text is
+  cleaned of secrets, tokens, cookies, credential URLs, emails, phone numbers,
+  and home-directory names; environment/login files, uncheckable binary files,
+  and items over the size caps are left out with a visible reason. Nothing is
+  uploaded. When none was found, write `evidence: []` and the page states so.
 - The `quote` of a `code` or `doc` source must be in the file while the plan is a
   draft.
 

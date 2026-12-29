@@ -13,6 +13,7 @@ export type Lang = "vi" | "en";
 export interface RenderContext {
   manifest: Record<string, unknown>;
   manifestPath: string;            // absolute
+  outDir: string;                  // absolute .ns-explain output directory
   name: string;                    // kebab output name
   lang: Lang;
   concepts: Concept[];             // normalized

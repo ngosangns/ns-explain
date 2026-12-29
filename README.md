@@ -31,7 +31,7 @@ Requirements:
 
 - Node 22.18 or newer. It runs the TypeScript directly, no build step.
 - `bun` on `PATH` for `render`. It bundles the diagram viewer into the page.
-- Optional: `lavish-axi` on `PATH` (MIT, local server, no cloud) for live review comments and agent replies. Without it, comments still work with `Copy comments`.
+- No extra dependency for the review round trip: `serve` runs ns-explain's own loopback review server and comment layer. Lavish Editor is kept only as the written reference for future updates (see "Review server reference" below); `lavish-axi` is not required at runtime.
 - No network when you open an export: the page carries its styles (HeroUI),
   fonts, and libraries. To change them, run `bun install` and
   `bun run build:assets`, then commit `scripts/vendor`.
@@ -55,7 +55,8 @@ node scripts/ns-explain.ts serve .ns-explain/<name>.html
 | `playbook [template]` | Without a template: lists the templates. With a template: prints the glossary, the shared rules (`scripts/playbook-shared.md`), that template's `playbook.md` (manifest schema, authoring rules), and, when the repository has one, `.ns-explain/rules.md`. Read it before writing a manifest. |
 | `render <manifest.json> [--check-sources]` | Validates the manifest, bundles the viewer with `bun build`, and writes one self-contained HTML file. `--check-sources` also requests every `web` source URL of a planner manifest and warns about failures. |
 | `tasks <manifest.json>` | Planner only. Prints the steps in dependency order, one per line, for a todo list. |
-| `serve <file.html> [--no-open] [--plain] [--port <n>]` | Opens a Lavish Editor review session (using `lavish-axi` on `PATH`, or `LAVISH_AXI_BIN`) so comments are sent to the agent and replies show in the page; `--plain` or `--port` serves the directory with the plain local server and keeps comments copy-only. |
+| `serve <file.html> [--no-open] [--plain\|--static] [--port <n>]` | Starts ns-explain's own loopback review server (token/origin checked), injects a per-session token into the served page, and opens it. Comments go to the agent through `Send to agent`, replies show in the page, and the page live-reloads when `render` writes the file again. `--plain`/`--static` serves the directory copy-only without the review API. |
+| `poll <file.html> [--agent-reply <text>] [--timeout-ms <ms>]` | Long-polls the review server for queued comments/answers/decision. `--agent-reply` posts an agent reply (shown on the page) and keeps listening; `--timeout-ms` ends a test wait. |
 | `glossary` | Prints the terms to keep untranslated, merged from `~/.ns-explain/glossary.json` and `.ns-explain/glossary.json`, and the files they came from. |
 
 ### glossary
@@ -105,21 +106,10 @@ Pin terms that the agent must not translate, such as product or editor names:
 
 ### serve
 
-- With `lavish-axi` on `PATH` (or `LAVISH_AXI_BIN` pointing at it),
-  `serve <file.html>` opens a Lavish Editor review session through
-  `lavish-axi <file.html> --no-gate` and returns; Lavish keeps its local server
-  running and live-reloads the page when it is re-rendered. Use
-  `lavish-axi poll <file.html>` to receive queued comments and
-  `lavish-axi poll <file.html> --agent-reply "<text>"` to show a reply and keep
-  listening. `--no-open` is passed through; `--reopen` reopens a user-ended
-  Lavish session.
-- If `lavish-axi` is missing, or with `--plain`, `--static`, or `--port`, it
-  falls back to `serve.ts`: binds to `127.0.0.1` only, uses a random port unless
-  `--port` is passed, serves the HTML file's directory as the web root (paths
-  outside it return 403), prints `serving <dir>` and the URL, sends
-  `cache-control: no-store`, opens the browser unless `--no-open` is set, and
-  runs until stopped (Ctrl-C or SIGTERM). There is no authentication; it is a
-  local preview server. Comments in that mode stay copy-only.
+- `serve <file.html>` starts ns-explain's own review server in `scripts/serve.ts` and opens the page at a local URL; the process runs until Ctrl-C or SIGTERM. It binds to `127.0.0.1` only and uses a random port unless `--port <n>` is given. The HTML file's directory is the web root; paths outside it return 403, malformed escapes return 400, and responses carry `cache-control: no-store`.
+- In review mode (the default) the server generates a random per-session token, injects `<meta name="nsx-review-token">` into the served artifact only (never into the file on disk or a standalone copy), and writes session metadata to a `0600` file in the temp dir for `poll`. `/api/*` requires that token, rejects cross-site requests and bad `Origin`, and requires JSON for POST bodies. The `/api/send`, `/api/poll`, `/api/reply`, and `/api/state` endpoints carry the round trip: `Send to agent` queues comments, `poll` long-polls for them, `--agent-reply` posts a reply that the page shows, and the page polls `/api/state` for replies and for the artifact file version so it reloads itself when `render` writes a new file.
+- Comments (unsent and sent) persist in the page's `localStorage` per report, so a reload keeps them, their sent state, and their marks. The agent runs `node <skill>/scripts/ns-explain.ts poll <file.html>` to receive queued prompts and `node <skill>/scripts/ns-explain.ts poll <file.html> --agent-reply "<text>"` to show its reply and keep listening.
+- `--plain` or `--static` serves without the token or review API; comments stay copy-only and `Copy comments` still works. `--no-open` skips opening the browser. Standalone/exported HTML copies opened without the server have no token meta, so `Send to agent` stays hidden and `Copy comments` works as before.
 
 ## Manifest
 
@@ -320,7 +310,7 @@ tool:
 - A commented block gets a bar on its left edge. The row or underlined word that
   opens a commented popover gets a dot, so you can see where comments are
   without opening anything.
-- The comment cards live in memory only. Reloading the page drops them; in Lavish Editor the queued prompts, agent replies, and any sent feedback stay in the Conversation panel.
+- Comments persist in `localStorage` per report, so unsent and sent notes survive a reload (as do their marks and sent state). Agent replies and queued prompts stay in the running review server; reloading the page fetches the replies again. `Clear all` clears the saved notes.
 - The `Comments (n)` button, bottom right (a bottom bar on a phone), opens the list in document order. Each
   entry shows its place, an excerpt, and the note, with `Jump to`, `Edit` and
   `Delete`. `Jump to` scrolls to the block, or reopens the popover or file that
@@ -330,38 +320,83 @@ tool:
   path, popover, or file and line), an excerpt, the selected text, the files the
   block refers to, and the comment. Paste it into the agent, which edits the
   manifest and renders again.
-- With Lavish Editor (`ns-explain serve` when `lavish-axi` is installed), a
-  `Send to agent` button appears beside `Copy comments`. It sends every new or
-  edited comment, plus answers and the decision when present, to Lavish's
-  queue; the page is wrapped in Lavish Editor's chrome with its Conversation
-  panel. The agent runs `lavish-axi poll <file.html>` and receives one prompt
-  per comment, with `tag: "ns-explain-comment"` and `Context data` JSON carrying
-  `title`, `report`, `where`, `field`, `excerpt`, `quote`, `files`, and
-  `comment`. Answers and the decision arrive as a `ns-explain-report` prompt.
-  After editing the manifest and re-rendering, the agent runs
-  `lavish-axi poll <file.html> --agent-reply "<text>"`; the reply appears in the
-  Conversation panel and the poll keeps listening. Lavish's own annotation
-  layer is disabled in favor of ns-explain's precise targets (flow steps, lens
-  lines, diagram, feature hunks, reference popovers, and file lines). On a
-  shared or exported copy opened without Lavish, the same comment layer stays
-  in memory and `Copy comments` works as before.
+- With ns-explain's own review server (`ns-explain serve`), a `Send to agent`
+  button appears beside `Copy comments`. It sends every new or edited comment,
+  plus answers and the decision when present, to `/api/send`; the page has its
+  own `Agent replies` panel instead of a wrapper. The agent runs
+  `ns-explain poll <file.html>` and receives one prompt per comment, with
+  `tag: "ns-explain-comment"` and `Context data` JSON carrying `title`,
+  `report`, `where`, `field`, `excerpt`, `quote`, `files`, and `comment`.
+  Answers and the decision arrive as a `ns-explain-report` prompt. After
+  editing the manifest and re-rendering, the page live-reloads and the agent
+  runs `ns-explain poll <file.html> --agent-reply "<text>"`; the reply appears
+  in the Agent replies panel and the poll keeps listening. The comment layer
+  keeps ns-explain's precise targets (flow steps, lens lines, diagram, feature
+  hunks, reference popovers, and file lines). On a standalone or exported copy
+  opened without the server, `Send to agent` is hidden and `Copy comments`
+  works as before.
 
 Button and dialog text follow the manifest `lang` (`vi` or `en`). The buttons
 move into an open dialog or popover, because those sit above the page.
+
+## Review server reference: Lavish Editor
+
+The review round trip is ns-explain's own code; Lavish Editor is the written
+reference kept here and in the headers of `scripts/serve.ts` and
+`scripts/src/comments.ts` so a future update can be followed.
+
+- Upstream: <https://github.com/kunchenguid/lavish-axi>
+- Licence: MIT, Copyright (c) 2026 Kun Chen.
+- Version studied: `lavish-axi` 0.1.66, tag `lavish-axi-v0.1.66`, commit
+  `9bba09e2adb9b00fd2e8e60cf2c197584d789f29`.
+- Part mapping:
+  - Own review server, `/api/send`, `/api/poll`, `/api/reply`, `/api/state`,
+    token/origin/host guard, session metadata, file-version live reload, and
+    browser open in `scripts/serve.ts` ↔ Lavish's detached local session server
+    in `dist/cli.mjs` (HTTP `/api/send`, `/api/poll`, `/api/end`, event
+    WebSocket, and `watchSession` file watcher).
+  - `poll` and `--agent-reply` in `scripts/ns-explain.ts` ↔ `lavish-axi poll`
+    and `lavish-axi poll --agent-reply`.
+  - `scripts/src/comments.ts` bridge, `Send to agent`, agent-reply polling,
+    conversation panel, and `localStorage` note persistence ↔ Lavish's injected
+    `window.lavish.queuePrompt` / `sendQueuedPrompts` SDK and Conversation panel
+    in `dist/chrome-client.js` (sessionStorage unsent annotation/queued prompt
+    persistence).
+  - Prompt payload builders in `scripts/src/comments-report.ts` ↔ Lavish
+    prompt/tag/Context data queue payloads.
+  - Precise comment targets stay ns-explain's existing `comments-targets.ts`
+    layer; Lavish's separate annotation layer is not used.
+- Deliberately left out: sandboxed wrapper/chrome page, open-time layout gate,
+  Mermaid/Excalidraw whiteboards, image attachments, multi-session shared
+  background server with upgrade banners and idle timeout, end-session controls,
+  hooks/plugins/skills, publish/sharing/export, TOON output, explore/annotate
+  mode shortcuts, and the unsent annotation card recovery UI when its element
+  disappears.
+- No Lavish code is copied. If future work adapts any Lavish code, keep this
+  MIT notice: "MIT License — Copyright (c) 2026 Kun Chen. Permission is hereby
+  granted, free of charge, to any person obtaining a copy of this software and
+  associated documentation files (the "Software"), to deal in the Software
+  without restriction, including without limitation the rights to use, copy,
+  modify, merge, publish, distribute, sublicense, and/or sell copies of the
+  Software, and to permit persons to whom the Software is furnished to do so,
+  subject to the inclusion of this notice. THE SOFTWARE IS PROVIDED "AS IS",
+  WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO
+  THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+  NONINFRINGEMENT."
 
 ## Layout
 
 ```
 SKILL.md                         skill instructions for the agent (router)
-scripts/ns-explain.ts            CLI dispatch: playbook, templates, render, serve, tasks, glossary
-scripts/serve.ts                 local HTTP server used by `serve`
+scripts/ns-explain.ts            CLI dispatch: playbook, templates, render, serve, poll, tasks, glossary
+scripts/serve.ts                 loopback review server used by `serve`: token/origin guard, send/poll/reply/state, live reload
 scripts/rules.ts                 rules of one repository (.ns-explain/rules.md)
 scripts/playbook-shared.md       shared rules, printed first by `playbook <template>`
-scripts/core/                    shared code: html, concepts, refs, target, locate, graph, charts, revision, l10n, shell
+scripts/core/                    shared code: html, concepts, refs, target, locate, graph, charts, revision, l10n, shell, review session meta
 scripts/core/shell.html          fixed HTML shell filled in by `render`
 scripts/templates/reviewer/      reviewer render, case table, copy, playbook.md
 scripts/templates/planner/       planner model, source check, render, copy, playbook.md
-scripts/src/                     TypeScript viewer and page runtime, bundled by bun
+scripts/src/                     TypeScript viewer and page runtime (comments bridge, persistence, replies), bundled by bun
 scripts/styles/, scripts/vendor/ stylesheet source; built CSS, fonts, libraries, licenses
 scripts/*.test.ts                tests (run with `bun test`)
 docs/                            example manifests and screenshots

@@ -32,9 +32,10 @@ const DARK_THEMES = new Set([
   "night", "sunset", "synthwave",
 ]);
 
-// The page asks no server for anything. A manifest with its own `extraHead` may load its own fonts, so it has no policy.
-// `'self'` lets a local review server (Lavish Editor) inject its same-origin annotation SDK; standalone copies still load nothing remote.
-const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; base-uri 'none'; form-action 'none'">
+// The page loads nothing remote. A manifest with its own `extraHead` may load its own fonts, so it has no policy.
+// `connect-src 'self'` lets a page served by ns-explain's own loopback review server poll/reply to that same origin;
+// standalone copies make no request.
+const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; base-uri 'none'; form-action 'none'">
 `;
 
 // Same words as diagram.ts LABELS, drawn in the skeleton so the graph box has its

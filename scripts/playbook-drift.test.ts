@@ -184,15 +184,34 @@ describe("playbook schema matches the renderer", () => {
     expect(reviewerMd).toContain("catch-all");
     expect(reviewerMd).toContain("exits with code 2");
     expect(sharedMd).not.toContain("reuse the chat content");
-    expect(sharedMd).toContain("lavish-axi poll");
+    expect(sharedMd).toContain("ns-explain poll");
     expect(sharedMd).toContain("components[].detail");
     expect(sharedMd).toContain("Coverage of a real change");
-    expect(skill).toContain("lavish-axi poll");
+    expect(sharedMd).toContain("Review server reference");
+    expect(skill).toContain("ns-explain.ts poll");
+    expect(skill).toContain("Agent replies panel");
     expect(skill).toContain("Send to agent");
-    expect(read("../README.md")).toContain("`endToEndFlows`");
-    expect(read("../README.md")).toContain("`components`");
-    expect(read("../README.md")).toContain("coverage: <path>:<range>");
-    expect(read("../README.md")).toContain("lavish-axi poll");
+    const readme = read("../README.md");
+    expect(readme).toContain("`endToEndFlows`");
+    expect(readme).toContain("`components`");
+    expect(readme).toContain("coverage: <path>:<range>");
+    for (const text of [
+      "https://github.com/kunchenguid/lavish-axi",
+      "MIT",
+      "0.1.66",
+      "lavish-axi-v0.1.66",
+      "9bba09e2adb9b00fd2e8e60cf2c197584d789f29",
+      "Deliberately left out",
+      "scripts/serve.ts",
+      "scripts/src/comments.ts",
+    ]) expect(readme).toContain(text);
+    for (const src of [read("serve.ts"), read("src/comments.ts")]) {
+      expect(src).toContain("https://github.com/kunchenguid/lavish-axi");
+      expect(src).toContain("MIT");
+      expect(src).toContain("0.1.66");
+      expect(src).toContain("9bba09e2adb9b00fd2e8e60cf2c197584d789f29");
+      expect(src).toContain("Deliberately left out");
+    }
   });
 });
 

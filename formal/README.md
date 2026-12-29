@@ -67,6 +67,7 @@ names the rules that are only covered by examples, or by nothing.
 | File view rows: `highlightedLines` closes and reopens spans at every newline so each row is balanced; trailing empty row dropped; indent guides from detected unit 2/4/8 | `src/page.ts` (`highlightedLines`, `indentCols`) | `page.test.ts` examples (3); no property test (layout math only checked by examples) | examples only |
 | Popover/dialog state: click toggle key, one open layer at a time on Escape, file dialog replaced content and focus line, closed popover on pointerdown outside, fullscreen diagram moves popover and restores it; flow steps wrap modulo length, play timer stops on manual step | `src/page.ts`, `src/diagram.ts` | nothing: DOM/browser only; existing UAT/browser checks are outside this repo | **not checked** |
 | Static server permission: only files under the served artifact's directory are readable; path traversal (plain or percent-encoded) gets 403/404; malformed `%` escape answers 400 without stopping the server; `cache-control: no-store`; binds 127.0.0.1 | `serve.ts` | `formal/serve.formal.test.ts` (real child process + raw HTTP paths) | test on real process |
+| Review server guard + round trip: token injected only in the served page, `/api/*` needs the token, rejects bad Origin/cross-site/content-type and loopback Host mismatch, plain mode has no token/API, send -> poll -> reply -> state/live-reload version change, session metadata cleanup; runs with a PATH without lavish-axi | `serve.ts`, `core/review.ts`, `ns-explain.ts` (`poll`) | `review-server.test.ts` (real child processes) | integration test |
 | Assets drift: committed `scripts/vendor/page.css` and `ui-libs.js` match `build-assets.ts` output | `build-assets.ts` | `assets.test.ts` (runs the build and compares) | test |
 | `--check-sources` warns for failed URLs without failing the render | `ns-explain.ts`, `templates/planner/sources.ts` | `sources.test.ts`, `render.test.ts` | examples only |
 
@@ -97,7 +98,9 @@ names the rules that are only covered by examples, or by nothing.
 - `formal/serve.formal.test.ts` covers traversal and bad escapes. Symlinks inside the served
   directory are followed to their target (a symlink placed there by hand still serves its target);
   this is left as is because the server is local, reads only the folder the user chose and the
-  user may link sibling assets. No authentication exists because it binds 127.0.0.1 only.
+  user may link sibling assets. Static artifact files need no token because the server binds
+  127.0.0.1 only; the review API additionally requires the per-session token and checks Origin
+  and Host (tested in `review-server.test.ts`).
 - DOM-driven state (`comments.ts`, `comments-inputs.ts`, `comments-targets.ts`, `page.ts` mount,
   `diagram.ts`) is not modelled or property-tested. It needs a browser; this repo has no browser
   test harness.

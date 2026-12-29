@@ -13,7 +13,10 @@ export interface CommentStrings {
   copyFailed: string;
   copyEmpty: string;
   send: string;
+  sending: string;
   sent: string;
+  sendFailed: string;
+  replies: string;
   list: string;
   jump: string;
   clear: string;
@@ -47,7 +50,10 @@ export const DEFAULT_STRINGS: CommentStrings = {
   copyFailed: "Copy failed",
   copyEmpty: "No comments yet. Hover a block, or select text, to add one.",
   send: "Send to agent",
+  sending: "Sending…",
   sent: "Sent",
+  sendFailed: "Send failed",
+  replies: "Agent replies",
   list: "Comments",
   jump: "Jump to",
   clear: "Clear all",
@@ -79,18 +85,24 @@ export interface Marks {
  * for a reference and the file dialog are re-rendered on every open, so an anchor
  * keeps text, never a pointer into that DOM.
  */
-export interface Anchor {
+export type AnchorKind = "block" | "hunk" | "ref" | "file";
+
+export interface StoredAnchor {
   key: string;
+  kind: AnchorKind;
+  /** CSS selector for the element that places this anchor in the document, for restore after reload. */
+  locator: string;
   section: string;
-  /** Manifest path from the nearest `data-nsx-field` (innermost wins); empty when none. */
   field: string;
   where: string;
   excerpt: string;
   files: string[];
+  sub: number;
+}
+
+export interface Anchor extends StoredAnchor {
   /** Element that fixes this anchor's place in the document, for ordering. */
   sortEl: Element;
-  /** Order among anchors that share a `sortEl` (hunk index, line number). */
-  sub: number;
   marks(): Marks;
   /** Bring the place back on screen: scroll to it, or reopen the popover or file that held it. */
   reveal(): void;

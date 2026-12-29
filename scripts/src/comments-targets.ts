@@ -1,7 +1,14 @@
 // Where a comment can attach in the exported page, and how to describe, mark and
 // reveal that place again. A target is what the pointer is over; an anchor is the
 // snapshot a comment keeps.
-import type { Anchor, CommentStrings, Target } from "./comments-types.ts";
+//
+// The precise comment targets are ns-explain's own layer, not adapted from Lavish
+// Editor (https://github.com/kunchenguid/lavish-axi, MIT, Copyright (c) 2026 Kun
+// Chen; version studied: lavish-axi 0.1.66, tag lavish-axi-v0.1.66, commit
+// 9bba09e2adb9b00fd2e8e60cf2c197584d789f29). Stabilized locators make saved notes
+// find their place after a reload. The full part mapping and deliberately omitted
+// Lavish features are in scripts/serve.ts, scripts/src/comments.ts, and README.md.
+import type { Anchor, CommentStrings, StoredAnchor, Target } from "./comments-types.ts";
 
 const EXCERPT_LIMIT = 200;
 const FLASH_MS = 1600;
@@ -30,6 +37,11 @@ export function elementOf(node: Node | null): Element | null {
 }
 
 const hostOf = (node: Element): HTMLElement => node.closest<HTMLElement>("dialog") ?? document.body;
+
+const cssEscape = (value: string): string =>
+  typeof CSS !== "undefined" && typeof CSS.escape === "function"
+    ? CSS.escape(value)
+    : value.replace(/[^a-zA-Z0-9_-]/g, "\\$&");
 
 /** Text of `node` without the parts matching `drop` (popover bodies, buttons, scripts). */
 function textWithout(node: Element, drop: string): string {
@@ -70,19 +82,27 @@ function triggerKey(node: HTMLElement): string {
 }
 
 export function createTargets(t: CommentStrings, main: HTMLElement) {
-  const ids = new WeakMap<Element, string>();
-  let nextId = 1;
-  const idOf = (node: Element): string => {
-    let id = ids.get(node);
-    if (!id) {
-      id = `block:${nextId++}`;
-      ids.set(node, id);
-    }
-    return id;
-  };
-
   const popEl = document.getElementById("ref-popover");
   const diagramEl = (): Element => main.querySelector(".lens-diagram") ?? main;
+
+  /** A stable CSS path for an element the page keeps, so a saved comment finds its place after a reload. */
+  function locatorOf(el: Element): string {
+    if (el === main) return "main";
+    const parts: string[] = [];
+    let node: Element | null = el;
+    while (node && node !== main) {
+      if (node.id) return `#${cssEscape(node.id)}`;
+      const up: Element | null = node.parentElement;
+      if (!up) break;
+      const tag = node.tagName.toLowerCase();
+      const current: Element = node;
+      const siblings = [...up.children].filter((child) => child.tagName === current.tagName);
+      parts.unshift(`${tag}:nth-of-type(${siblings.indexOf(current) + 1})`);
+      node = up;
+    }
+    if (node === main) parts.unshift("main");
+    return parts.join(" > ");
+  }
 
   function featurePath(from: Element): string {
     const names: string[] = [];
@@ -157,7 +177,8 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
   // --- a plain block of the page (or the diagram, also while full screen) ----
 
   function blockTarget(block: HTMLElement): Target {
-    const key = idOf(block);
+    const locator = locatorOf(block);
+    const key = `block:${locator}`;
     const host = hostOf(block);
     const rect = () => block.getBoundingClientRect();
     return {
@@ -173,6 +194,8 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
         const where = describeBlock(block);
         return {
           key,
+          kind: "block",
+          locator,
           section: where.section,
           field: fieldOf(block, main),
           where: where.where,
@@ -192,7 +215,8 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
   function hunkTarget(li: HTMLElement, panel: HTMLElement): Target {
     const trigger = document.getElementById(panel.getAttribute("aria-labelledby") ?? "");
     const rect = () => li.getBoundingClientRect();
-    const key = idOf(li);
+    const key = `hunk:${locatorOf(li)}`;
+    const locator = trigger ? locatorOf(trigger) : "";
     return {
       key,
       host: panel,
@@ -209,6 +233,8 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
         const route = trigger ? featurePath(trigger) : "";
         return {
           key,
+          kind: "hunk",
+          locator,
           section: sectionHeading(trigger),
           field: fieldOf(trigger, main),
           where: [route, place].filter(Boolean).join(" › "),
@@ -259,6 +285,8 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
         const sortEl = refTriggers(popKey)[0] ?? diagramEl();
         return {
           key,
+          kind: "ref",
+          locator: locatorOf(sortEl),
           section: sectionHeading(sortEl),
           field: fieldOf(sortEl, main),
           where: `${t.locPopover}: ${label}`,
@@ -318,14 +346,17 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
           : all.filter((l) => Math.abs(Number(l.dataset.line) - from) <= 2).map(textOf).filter(Boolean);
         const code = around.slice(0, 4).join(" ⏎ ");
         const opener = [...main.querySelectorAll<HTMLElement>(".ref[data-path]")].find((r) => r.dataset.path === path);
+        const sortEl = opener ?? diagramEl();
         return {
           key,
+          kind: "file",
+          locator: locatorOf(sortEl),
           section: t.locFile,
           field: "",
           where: `${path}:${span}`,
           excerpt: cut(code, EXCERPT_LIMIT),
           files: [`${path}:${from}`],
-          sortEl: opener ?? diagramEl(),
+          sortEl,
           sub: from,
           marks: () => {
             const showing = dialog instanceof HTMLDialogElement && dialog.open &&
@@ -376,7 +407,83 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
     return blockTarget(block);
   }
 
-  return { resolve };
+  /** Rebuild an anchor saved in localStorage after a reload. Missing elements keep the note in the list. */
+  function restore(stored: StoredAnchor): Anchor {
+    const found = stored.locator ? document.querySelector<HTMLElement>(stored.locator) : null;
+    const element = found && (main.contains(found) || found === main) ? found : null;
+    const fallback: Anchor = {
+      ...stored,
+      files: [...stored.files],
+      sortEl: element ?? main,
+      marks: () => ({ blocks: [], triggers: [] }),
+      reveal: () => {},
+    };
+    if (stored.kind === "block" && element) {
+      return {
+        ...fallback,
+        marks: () => ({ blocks: [element], triggers: [] }),
+        reveal: () => scrollAndFlash(element),
+      };
+    }
+    if (stored.kind === "hunk" && element) {
+      const panelId = element.getAttribute("popovertarget") ?? element.getAttribute("aria-controls");
+      const panel = panelId ? document.getElementById(panelId) : null;
+      const li = panel ? [...panel.querySelectorAll<HTMLElement>("li.ft-hunk")][stored.sub] ?? null : null;
+      return {
+        ...fallback,
+        marks: () => ({
+          blocks: panel?.matches(":popover-open") && li ? [li] : [],
+          triggers: [element],
+        }),
+        reveal: () => {
+          if (!panel) return;
+          if (!panel.matches(":popover-open")) element.click();
+          requestAnimationFrame(() => {
+            if (!li) return;
+            panel.scrollTop = Math.max(0, li.offsetTop - panel.clientHeight / 3);
+            flash(li);
+          });
+        },
+      };
+    }
+    if (stored.kind === "ref" && element) {
+      const pop = document.getElementById("ref-popover");
+      const popKey = stored.key.startsWith("ref:") ? stored.key.slice(4) : "";
+      const showing = () => pop instanceof HTMLElement && pop.style.display !== "none" && pop.dataset.key === popKey;
+      return {
+        ...fallback,
+        marks: () => ({ blocks: showing() && pop ? [pop] : [], triggers: [element] }),
+        reveal: () => {
+          element.scrollIntoView({ block: "center" });
+          if (!showing()) element.click();
+        },
+      };
+    }
+    if (stored.kind === "file") {
+      const match = /^file:(.+):(\d+)(?:-(\d+))?$/.exec(stored.key);
+      const path = match?.[1] ?? "";
+      const from = Number(match?.[2] ?? 0);
+      const to = Number(match?.[3] ?? match?.[2] ?? 0);
+      const dialog = document.getElementById("file-dialog");
+      return {
+        ...fallback,
+        marks: () => {
+          if (!(dialog instanceof HTMLDialogElement) || !dialog.open) return { blocks: [], triggers: [] };
+          const title = squash(dialog.querySelector(".file-title")?.textContent ?? "");
+          if (title !== path) return { blocks: [], triggers: [] };
+          const blocks = [...dialog.querySelectorAll<HTMLElement>(".code-line")].filter((line) => {
+            const n = Number(line.dataset.line);
+            return n >= from && n <= to;
+          });
+          return { blocks, triggers: [] };
+        },
+        reveal: () => document.dispatchEvent(new CustomEvent("ns:open-file", { detail: { path, line: from } })),
+      };
+    }
+    return fallback;
+  }
+
+  return { resolve, restore };
 }
 
 export type { Anchor };

@@ -1,4 +1,12 @@
-// Pure builder for the copied review report. No DOM: comments.ts gathers the parts.
+// Pure builder for the copied review report and for agent prompt payloads. No DOM: comments.ts gathers the parts.
+//
+// Review feature reference: Lavish Editor - https://github.com/kunchenguid/lavish-axi -
+// MIT licence, Copyright (c) 2026 Kun Chen. Version studied: lavish-axi 0.1.66,
+// tag lavish-axi-v0.1.66, commit 9bba09e2adb9b00fd2e8e60cf2c197584d789f29.
+// This file's prompt/tag/data payloads correspond to Lavish's prompt queue payloads;
+// the full part mapping and deliberately omitted features are in the headers of
+// scripts/serve.ts and scripts/src/comments.ts and in README.md. No Lavish code is
+// copied; if future work adapts any of it, keep Lavish's MIT notice.
 
 export type Verdict = "" | "approve" | "request-changes";
 
@@ -55,7 +63,7 @@ export function countLine(commentCount: number, answerCount: number, decision: R
   return parts.join(", ");
 }
 
-export interface LavishPromptPayload {
+export interface ReviewPromptPayload {
   prompt: string;
   tag: string;
   text: string;
@@ -63,13 +71,13 @@ export interface LavishPromptPayload {
 }
 
 /**
- * One Lavish Editor prompt for one ns-explain comment. The prompt text is readable
- * on its own; `data` carries the exact manifest-field anchor so the agent can apply it.
+ * One agent prompt for one ns-explain comment. The prompt text is readable on its
+ * own; `data` carries the exact manifest-field anchor so the agent can apply it.
  */
-export function buildLavishCommentPrompt(
+export function buildCommentPrompt(
   report: { title: string; name?: string },
   comment: ReportComment,
-): LavishPromptPayload {
+): ReviewPromptPayload {
   const lines = [`Comment on ${comment.where || "this page"}`];
   if (comment.field) lines.push(`Field: ${comment.field}`);
   if (comment.quote) lines.push(`Selected: "${comment.quote}"`);
@@ -93,7 +101,7 @@ export function buildLavishCommentPrompt(
 }
 
 /** Answers and the decision, when present, as one extra prompt alongside comments. */
-export function buildLavishReportPrompt(input: ReportInput): LavishPromptPayload | null {
+export function buildReportPrompt(input: ReportInput): ReviewPromptPayload | null {
   const answers = nonEmptyAnswers(input.answers);
   if (!answers.length && !hasDecision(input.decision)) return null;
   const prompt = buildReportText({ ...input, comments: [], answers, decision: input.decision });

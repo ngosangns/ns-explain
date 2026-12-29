@@ -5,12 +5,30 @@ declare const process: {
   env: Record<string, string | undefined>;
   execPath: string;
   platform: string;
+  pid: number;
   cwd(): string;
   exitCode?: number;
   exit(code?: number): never;
   stdout: { write(s: string): void };
   on(event: string, handler: () => void): void;
 };
+
+declare class Buffer extends Uint8Array {
+  static from(input: string | Uint8Array, encoding?: string): Buffer;
+  static concat(chunks: Buffer[] | Uint8Array[]): Buffer;
+  static isBuffer(input: unknown): input is Buffer;
+  toString(encoding?: string): string;
+}
+
+declare module "node:crypto" {
+  export interface Hash {
+    update(data: string): Hash;
+    digest(encoding: "hex"): string;
+  }
+  export function createHash(algorithm: string): Hash;
+  export function randomBytes(size: number): { toString(encoding: "base64url"): string };
+  export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean;
+}
 
 declare module "node:fs" {
   export function realpathSync(path: string): string;
@@ -21,10 +39,11 @@ declare module "node:fs" {
 declare module "node:fs/promises" {
   export function readFile(path: string, encoding: "utf8"): Promise<string>;
   export function readFile(path: string): Promise<Uint8Array & { toString(encoding?: "base64"): string }>;
-  export function writeFile(path: string, data: string): Promise<void>;
+  export function writeFile(path: string, data: string | Uint8Array, opts?: { mode?: number }): Promise<void>;
   export function mkdir(path: string, opts: { recursive: boolean }): Promise<unknown>;
   export function mkdtemp(prefix: string): Promise<string>;
-  export function rm(path: string, opts: { recursive: boolean; force: boolean }): Promise<void>;
+  export function rm(path: string, opts?: { recursive?: boolean; force?: boolean }): Promise<void>;
+  export function stat(path: string): Promise<{ mtimeMs: number; size: number }>;
 }
 
 declare module "node:zlib" {
@@ -77,15 +96,23 @@ declare module "node:child_process" {
 declare module "node:http" {
   export interface IncomingMessage {
     url?: string;
+    method?: string;
     headers?: Record<string, string | string[] | undefined>;
+    on(event: "data", handler: (chunk: Uint8Array) => void): void;
+    on(event: "end", handler: () => void): void;
+    on(event: "error", handler: (error: unknown) => void): void;
   }
   export interface ServerResponse {
+    writableEnded: boolean;
     writeHead(status: number, headers?: Record<string, string>): ServerResponse;
     end(body?: string | Uint8Array): void;
+    on(event: "close", handler: () => void): void;
   }
   export interface Server {
     listen(port: number, host: string, cb: () => void): void;
     address(): { port: number } | string | null;
+    close(cb: () => void): void;
+    closeAllConnections?: () => void;
   }
   export function createServer(
     handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>,

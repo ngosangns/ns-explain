@@ -2,26 +2,50 @@
 // comment icon. That works on the page itself and inside the boxes it opens: the
 // diff popover behind a feature, the popover behind a dotted/dashed underline or a
 // diagram element, the full-screen diagram, and the "View file" dialog.
-// Comments live in memory in the page; answers and the decision persist (see
-// comments-inputs.ts). Inside a Lavish Editor review session, `Send to agent`
-// queues each new comment through Lavish's injected SDK, which carries it to the
-// agent's `lavish-axi poll` with its manifest-field anchor and shows replies in
-// the Conversation panel. Without Lavish, the dock's Copy comments button still
-// copies every comment as plain text for pasting back to the agent.
+//
+// Notes persist in localStorage under `nsx:<report>:comments` (and answers plus
+// the decision under `nsx:<report>:inputs`) so unsent and sent notes survive a
+// reload. When the page is served by ns-explain's own review server, the server
+// injects a loopback-only token meta tag; `Send to agent` posts queued prompts to
+// `/api/send`, the agent's `poll` waits on `/api/poll`, and `poll --agent-reply`
+// posts to `/api/reply`. The page polls `/api/state` for replies and for the
+// server's file version, then reloads itself when `render` writes a new HTML file.
+// A standalone or exported copy has no token meta, so the send button stays hidden
+// and Copy comments works as before.
+//
+// Reference for this feature (written reference, not a runtime dependency):
+// Lavish Editor - https://github.com/kunchenguid/lavish-axi - MIT licence,
+// Copyright (c) 2026 Kun Chen. Version studied: lavish-axi 0.1.66, tag
+// lavish-axi-v0.1.66, commit 9bba09e2adb9b00fd2e8e60cf2c197584d789f29.
+// Mapping to Lavish: this file's bridge replaces the injected `window.lavish`
+// queuePrompt/sendQueuedPrompts SDK and the Conversation panel in Lavish's
+// `dist/chrome-client.js`; `/api/send`, `/api/poll`, `/api/reply`, `/api/state`
+// and the injected review token in `scripts/serve.ts` replace Lavish's local
+// session server (`dist/cli.mjs`, `/api/send`, `/api/poll`, `/api/end`, event
+// WebSocket); `comments-report.ts` prompt payloads replace Lavish prompt/tag/data
+// queue payloads; localStorage persistence replaces Lavish sessionStorage for
+// unsent annotation text and queued prompts. Our precise comment targets remain
+// ns-explain's own layer; Lavish's annotation layer is not used.
+// Deliberately left out: sandboxed wrapper/chrome page, open-time layout gate,
+// Mermaid/Excalidraw whiteboards, image attachments, multi-session shared server
+// with upgrade banners/idle timeout, end-session controls, hooks/plugins/skills,
+// sharing/publish/export, TOON output, explore/annotate mode shortcuts, and the
+// unsent annotation card recovery UI when its element disappears. No Lavish code
+// is copied; if future work adapts any of it, keep Lavish's MIT notice.
 import { ICONS } from "../core/icons.ts";
 import { copy } from "../vendor/ui-libs.js";
 import { place } from "./place.ts";
 import { createInputs } from "./comments-inputs.ts";
 import {
-  buildLavishCommentPrompt,
-  buildLavishReportPrompt,
+  buildCommentPrompt,
+  buildReportPrompt,
   buildReportText,
   hasDecision,
   nonEmptyAnswers,
 } from "./comments-report.ts";
 import type { ReportInput } from "./comments-report.ts";
 import { createTargets, cut, squash } from "./comments-targets.ts";
-import { DEFAULT_STRINGS, type Anchor, type CommentStrings, type Target } from "./comments-types.ts";
+import { DEFAULT_STRINGS, type Anchor, type AnchorKind, type CommentStrings, type StoredAnchor, type Target } from "./comments-types.ts";
 
 interface CommentUi {
   name?: string;
@@ -37,29 +61,43 @@ interface ReviewComment {
   text: string;
   /** Increments on edit so an edited comment can be sent again without resending others. */
   revision: number;
-  /** Last revision handed to Lavish Editor. */
+  /** Last revision handed to the review server. */
   sentRevision?: number;
 }
 
-/** The small surface of Lavish Editor's injected SDK that the page uses. */
-interface LavishSdk {
-  queuePrompt: (
-    prompt: string,
-    options?: {
-      tag?: string;
-      text?: string;
-      selector?: string;
-      element?: Element;
-      data?: unknown;
-      queueKey?: string;
-    },
-  ) => void;
-  sendQueuedPrompts?: () => void;
+interface ReviewReply {
+  id: number;
+  text: string;
+  at?: string;
 }
 
-function lavishSdk(): LavishSdk | null {
-  const sdk = (window as unknown as { lavish?: LavishSdk }).lavish;
-  return sdk && typeof sdk.queuePrompt === "function" ? sdk : null;
+interface ReviewState {
+  version: number;
+  replies: ReviewReply[];
+}
+
+interface StoredComment {
+  id: number;
+  quote: string;
+  text: string;
+  revision: number;
+  sentRevision?: number;
+  anchor: StoredAnchor;
+}
+
+interface StoredComments {
+  version: 1;
+  comments: StoredComment[];
+  sentExtra?: string;
+}
+
+const ANCHOR_KINDS = new Set<AnchorKind>(["block", "hunk", "ref", "file"]);
+
+/** The token meta tag injected by the loopback review server; empty on a standalone copy. */
+function readReviewToken(): string {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="nsx-review-token"]');
+  const token = meta?.content?.trim() ?? "";
+  return token && (location.protocol === "http:" || location.protocol === "https:") ? token : "";
 }
 
 interface Draft {
@@ -115,8 +153,12 @@ export function mountComments(): void {
   const main: HTMLElement = mainEl;
 
   const targets = createTargets(t, main);
+  const scope = ui.name ?? location.pathname;
+  const commentsKey = `nsx:${scope}:comments`;
+  const reviewToken = readReviewToken();
+  const reviewActive = reviewToken !== "";
   const comments: ReviewComment[] = [];
-  const inputs = createInputs(main, ui.name ?? location.pathname, () => refresh());
+  const inputs = createInputs(main, scope, () => refresh());
   let nextId = 1;
   let draft: Draft | null = null;
   let editingId: number | null = null;
@@ -128,6 +170,9 @@ export function mountComments(): void {
   let clearArmed = false;
   let clearTimer = 0;
   let sentExtraFingerprint = "";
+  let replies: ReviewReply[] = [];
+  let pageVersion: number | null = null;
+  let stateTimer = 0;
   const blockMarks = new Set<Element>();
   const dotMarks = new Set<Element>();
 
@@ -156,12 +201,15 @@ export function mountComments(): void {
   listBtn.type = "button";
   listBtn.setAttribute("aria-haspopup", "dialog");
   listBtn.setAttribute("aria-expanded", "false");
+  const replyBtn = el("button", "nsx-c-repliesbtn button button--secondary shadow-overlay");
+  replyBtn.type = "button";
+  replyBtn.style.display = "none";
   const copyBtn = el("button", "nsx-c-copy button button--primary shadow-overlay");
   copyBtn.type = "button";
   const sendBtn = el("button", "nsx-c-send button button--primary shadow-overlay");
   sendBtn.type = "button";
   sendBtn.style.display = "none";
-  dock.append(listBtn, copyBtn, sendBtn);
+  dock.append(listBtn, replyBtn, copyBtn, sendBtn);
 
   const panel = el("div", "nsx-c-ui nsx-c-panel popover flex-col overflow-hidden text-sm");
   panel.setAttribute("role", "dialog");
@@ -173,6 +221,93 @@ export function mountComments(): void {
 
   const commentsAt = (key: string) => comments.filter((c) => c.anchor.key === key);
   const whereOf = (a: Anchor) => [a.section, a.where].filter(Boolean).join(" › ");
+
+  const anchorSnapshot = (a: Anchor): StoredAnchor => ({
+    key: a.key,
+    kind: a.kind,
+    locator: a.locator,
+    section: a.section,
+    field: a.field,
+    where: a.where,
+    excerpt: a.excerpt,
+    files: [...a.files],
+    sub: a.sub,
+  });
+
+  function saveComments(): void {
+    try {
+      const data: StoredComments = {
+        version: 1,
+        comments: comments.map((c) => ({
+          id: c.id,
+          quote: c.quote,
+          text: c.text,
+          revision: c.revision,
+          ...(c.sentRevision != null ? { sentRevision: c.sentRevision } : {}),
+          anchor: anchorSnapshot(c.anchor),
+        })),
+        ...(sentExtraFingerprint ? { sentExtra: sentExtraFingerprint } : {}),
+      };
+      localStorage.setItem(commentsKey, JSON.stringify(data));
+    } catch {
+      // Storage blocked or full: the notes still live in the page.
+    }
+  }
+
+  function loadComments(): void {
+    try {
+      const raw = JSON.parse(localStorage.getItem(commentsKey) ?? "null") as Partial<StoredComments> | null;
+      if (!raw || typeof raw !== "object" || raw.version !== 1 || !Array.isArray(raw.comments)) return;
+      for (const item of raw.comments) {
+        if (!item || typeof item !== "object") continue;
+        const rec = item as Partial<StoredComment>;
+        const id = Number(rec.id);
+        const text = typeof rec.text === "string" ? rec.text.trim() : "";
+        if (!Number.isInteger(id) || id < 1 || !text) continue;
+        const a = rec.anchor as Partial<StoredAnchor> | undefined;
+        if (!a || typeof a !== "object" || !ANCHOR_KINDS.has(a.kind as AnchorKind)) continue;
+        const anchorRaw: StoredAnchor = {
+          key: String(a.key ?? ""),
+          kind: a.kind as AnchorKind,
+          locator: String(a.locator ?? ""),
+          section: String(a.section ?? ""),
+          field: String(a.field ?? ""),
+          where: String(a.where ?? ""),
+          excerpt: String(a.excerpt ?? ""),
+          files: Array.isArray(a.files) ? a.files.filter((f): f is string => typeof f === "string") : [],
+          sub: Number.isInteger(a.sub) ? Number(a.sub) : 0,
+        };
+        const anchor = targets.restore(anchorRaw);
+        const revision = Number.isInteger(rec.revision) && Number(rec.revision) >= 0 ? Number(rec.revision) : 0;
+        const sentRevision = Number.isInteger(rec.sentRevision) && Number(rec.sentRevision) >= 0
+          ? Number(rec.sentRevision) : undefined;
+        comments.push({
+          id,
+          anchor,
+          quote: typeof rec.quote === "string" ? rec.quote : "",
+          text,
+          revision,
+          ...(sentRevision != null ? { sentRevision } : {}),
+        });
+        if (id >= nextId) nextId = id + 1;
+      }
+      if (typeof raw.sentExtra === "string") sentExtraFingerprint = raw.sentExtra;
+    } catch {
+      // Corrupt entry: start with no saved notes.
+    }
+  }
+
+  async function reviewApi<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const headers: Record<string, string> = { "x-nsx-review-token": reviewToken };
+    if (init.body != null) headers["content-type"] = "application/json";
+    const res = await fetch(path, {
+      ...init,
+      cache: "no-store",
+      headers: { ...headers, ...(init.headers as Record<string, string> | undefined) },
+    });
+    if (!res.ok) throw new Error(`review ${path}: ${res.status}`);
+    return await res.json() as T;
+  }
 
   /** Document order, then order inside one anchor element (hunk index, line number), then age. */
   function inOrder(): ReviewComment[] {
@@ -219,7 +354,7 @@ export function mountComments(): void {
   function extraFingerprint(): string {
     const answers = nonEmptyAnswers(inputs.answers());
     const decision = inputs.decision();
-    const extra = buildLavishReportPrompt({
+    const extra = buildReportPrompt({
       title: ui.title ?? document.title,
       name: ui.name,
       comments: [],
@@ -229,13 +364,12 @@ export function mountComments(): void {
     return extra ? JSON.stringify({ answers, decision }) : "";
   }
 
-  function sendToAgent(): void {
-    const sdk = lavishSdk();
-    if (!sdk) return;
+  async function sendToAgent(): Promise<void> {
+    if (!reviewActive) return;
     const title = ui.title ?? document.title;
     const name = ui.name;
     const pending = inOrder().filter((c) => c.sentRevision !== c.revision);
-    const extra = buildLavishReportPrompt({
+    const extra = buildReportPrompt({
       title,
       name,
       comments: [],
@@ -245,8 +379,9 @@ export function mountComments(): void {
     const extraFp = extraFingerprint();
     const sendExtra = !!extra && extraFp !== "" && extraFp !== sentExtraFingerprint;
     if (!pending.length && !sendExtra) return;
+    const prompts: Record<string, unknown>[] = [];
     for (const c of pending) {
-      const payload = buildLavishCommentPrompt({ title, name }, {
+      const payload = buildCommentPrompt({ title, name }, {
         where: whereOf(c.anchor),
         field: c.anchor.field,
         excerpt: c.anchor.excerpt,
@@ -254,31 +389,27 @@ export function mountComments(): void {
         files: c.anchor.files,
         text: c.text,
       });
-      const element = c.anchor.sortEl instanceof Element && c.anchor.sortEl.isConnected ? c.anchor.sortEl : main;
-      sdk.queuePrompt(payload.prompt, {
-        tag: payload.tag,
-        text: payload.text,
-        element,
+      prompts.push({
+        ...payload,
         queueKey: `nsx-comment-${c.id}-${c.revision}`,
-        data: payload.data,
       });
-      c.sentRevision = c.revision;
     }
-    if (extra && sendExtra) {
-      sdk.queuePrompt(extra.prompt, {
-        tag: extra.tag,
-        text: extra.text,
-        element: main,
-        queueKey: `nsx-report-${extraFp}`,
-        data: extra.data,
-      });
-      sentExtraFingerprint = extraFp;
-    }
-    sdk.sendQueuedPrompts?.();
-    const sentCount = pending.length + (sendExtra ? 1 : 0);
-    sendBtn.textContent = `${t.sent} (${sentCount})`;
+    if (extra && sendExtra) prompts.push({ ...extra, queueKey: `nsx-report-${extraFp}` });
     sendBtn.disabled = true;
-    window.setTimeout(() => refresh(), 1600);
+    sendBtn.textContent = `${t.sending} (${prompts.length})`;
+    try {
+      await reviewApi("/api/send", { method: "POST", body: JSON.stringify({ prompts }) });
+      for (const c of pending) c.sentRevision = c.revision;
+      if (extra && sendExtra) sentExtraFingerprint = extraFp;
+      saveComments();
+      sendBtn.textContent = `${t.sent} (${prompts.length})`;
+      sendBtn.disabled = true;
+      window.setTimeout(() => refresh(), 1600);
+    } catch {
+      sendBtn.disabled = false;
+      sendBtn.textContent = t.sendFailed;
+      window.setTimeout(() => refresh(), 1600);
+    }
   }
 
   /** Viewport coordinates in, either fixed (top layer, dialogs) or page-absolute out. */
@@ -321,15 +452,16 @@ export function mountComments(): void {
     copyBtn.textContent = `${t.copy} (${total})`;
     copyBtn.disabled = total === 0;
     copyBtn.title = total === 0 ? t.copyEmpty : "";
-    const bridge = lavishSdk();
     const pendingComments = comments.filter((c) => c.sentRevision !== c.revision).length;
     const extra = extraFingerprint();
     const extraPending = extra !== "" && extra !== sentExtraFingerprint;
     const pendingSend = pendingComments + (extraPending ? 1 : 0);
-    sendBtn.style.display = bridge ? "" : "none";
+    sendBtn.style.display = reviewActive ? "" : "none";
     sendBtn.textContent = `${t.send} (${pendingSend})`;
-    sendBtn.disabled = !bridge || pendingSend === 0;
+    sendBtn.disabled = !reviewActive || pendingSend === 0;
     sendBtn.title = pendingSend === 0 ? t.copyEmpty : "";
+    replyBtn.style.display = reviewActive && replies.length ? "" : "none";
+    replyBtn.textContent = `${t.replies} (${replies.length})`;
     listBtn.textContent = `${t.list} (${total})`;
     if (hoverTarget) badge.textContent = String(commentsAt(hoverTarget.key).length || "");
     if (panelOpen && panelEditing === null) renderPanel();
@@ -480,6 +612,7 @@ export function mountComments(): void {
           }),
           button("nsx-c-link nsx-c-danger button button--ghost button--sm text-danger", t.remove, () => {
             comments.splice(comments.indexOf(c), 1);
+            saveComments();
             if (editingId === c.id) editingId = null;
             refresh();
             renderComposer();
@@ -511,6 +644,7 @@ export function mountComments(): void {
         current.text = text;
         current.revision += 1;
       } else comments.push({ id: nextId++, anchor: draft.anchor, quote: draft.quote, text, revision: 0 });
+      saveComments();
       const hadQuote = !!draft.quote;
       closeComposer(hadQuote);
       refresh();
@@ -644,6 +778,7 @@ export function mountComments(): void {
       }),
       button("nsx-c-link nsx-c-danger button button--ghost button--sm text-danger", t.remove, () => {
         comments.splice(comments.indexOf(c), 1);
+        saveComments();
         if (panelEditing === c.id) panelEditing = null;
         if (draft) renderComposer();
         refresh();
@@ -674,6 +809,8 @@ export function mountComments(): void {
       disarmClear();
       comments.length = 0;
       inputs.clear();
+      sentExtraFingerprint = "";
+      saveComments();
       panelEditing = null;
       if (draft) closeComposer();
       refresh();
@@ -690,7 +827,15 @@ export function mountComments(): void {
     panel.appendChild(head);
 
     const body = el("div", "nsx-c-pbody flex flex-col gap-2 overflow-y-auto p-2");
-    if (total === 0) body.appendChild(el("div", "nsx-c-pempty p-2 text-muted", t.copyEmpty));
+    if (total === 0 && replies.length === 0) body.appendChild(el("div", "nsx-c-pempty p-2 text-muted", t.copyEmpty));
+    if (replies.length) {
+      body.appendChild(el("div", "nsx-c-psection mt-2 text-xs font-medium text-muted", `${t.replies} (${replies.length})`));
+      for (const reply of replies) {
+        const item = el("div", "nsx-c-pitem nsx-c-reply surface surface--secondary rounded-xl p-2");
+        item.appendChild(el("div", "nsx-c-text", reply.text));
+        body.appendChild(item);
+      }
+    }
     inOrder().forEach((c, i) => body.appendChild(renderPanelItem(c, i)));
     if (answers.length) {
       body.appendChild(el("div", "nsx-c-psection mt-2 text-xs font-medium text-muted", `${t.answers} (${answers.length})`));
@@ -724,6 +869,7 @@ export function mountComments(): void {
   }
 
   listBtn.addEventListener("click", () => setPanel(!panelOpen));
+  replyBtn.addEventListener("click", () => setPanel(!panelOpen));
   panel.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     e.preventDefault();
@@ -731,9 +877,37 @@ export function mountComments(): void {
     listBtn.focus();
   });
 
-  // --- send button (Lavish Editor review session) --------------------------
+  // --- send button (own loopback review server) -----------------------------
 
-  sendBtn.addEventListener("click", () => sendToAgent());
+  sendBtn.addEventListener("click", () => { void sendToAgent(); });
+
+  function applyReplies(next: ReviewReply[]): void {
+    const known = new Set(replies.map((r) => r.id));
+    const grew = next.some((r) => !known.has(r.id));
+    replies = next;
+    replyBtn.style.display = reviewActive && replies.length ? "" : "none";
+    replyBtn.textContent = `${t.replies} (${replies.length})`;
+    if (grew) setPanel(true);
+    else if (panelOpen && panelEditing === null) renderPanel();
+  }
+
+  async function pollReviewState(): Promise<void> {
+    if (!reviewActive) return;
+    try {
+      const state = await reviewApi<ReviewState>("/api/state", { method: "GET" });
+      const version = Number(state.version) || 0;
+      if (pageVersion === null) pageVersion = version;
+      else if (version !== pageVersion) {
+        window.location.reload();
+        return;
+      }
+      applyReplies(Array.isArray(state.replies) ? state.replies : []);
+    } catch {
+      // Server stopped or not reachable: the page and its saved notes still work.
+    }
+    window.clearTimeout(stateTimer);
+    stateTimer = window.setTimeout(() => { void pollReviewState(); }, 1000);
+  }
 
   // --- copy button ---------------------------------------------------------
 
@@ -803,5 +977,7 @@ export function mountComments(): void {
   hideSelection();
   composer.style.display = "none";
   panel.style.display = "none";
+  loadComments();
   refresh();
+  if (reviewActive) void pollReviewState();
 }

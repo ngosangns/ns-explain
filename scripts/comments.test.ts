@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
-  buildLavishCommentPrompt,
-  buildLavishReportPrompt,
+  buildCommentPrompt,
+  buildReportPrompt,
   buildReportText,
   countLine,
   type ReportInput,
@@ -75,9 +75,9 @@ describe("buildReportText", () => {
   });
 });
 
-describe("Lavish prompt payloads", () => {
+describe("review prompt payloads", () => {
   test("one comment becomes a prompt with its field, quote, files and note", () => {
-    const payload = buildLavishCommentPrompt(
+    const payload = buildCommentPrompt(
       { title: "Orders page", name: "orders-page" },
       {
         where: "Feature tree › orders page › rows",
@@ -107,8 +107,8 @@ describe("Lavish prompt payloads", () => {
   });
 
   test("answers and decision become one extra prompt, and nothing is sent when they are empty", () => {
-    expect(buildLavishReportPrompt(base)).toBeNull();
-    const payload = buildLavishReportPrompt({
+    expect(buildReportPrompt(base)).toBeNull();
+    const payload = buildReportPrompt({
       ...base,
       answers: [{ label: "Which DB?", field: "questions[Q1]", value: "Postgres" }],
       decision: { verdict: "approve", note: "Ship it" },

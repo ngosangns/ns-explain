@@ -214,12 +214,13 @@ sources.
 ## Review loop
 
 The user pastes a block back with comments, `## Answers`, and `## Decision`, or
-— when the page is opened through Lavish Editor — those arrive as queued
-prompts from `lavish-axi poll .ns-explain/<name>.html` (comment prompts carry
-`Context data` with `field`, `where`, and the note; the planner report arrives
-as an `ns-explain-report` prompt). The shared rules describe the format. Reply
-with `lavish-axi poll .ns-explain/<name>.html --agent-reply "<text>"` after
-rendering when Lavish is in use.
+— when the page is opened through ns-explain's own review server — those arrive
+as queued prompts from `ns-explain poll .ns-explain/<name>.html` (comment
+prompts carry `Context data` with `field`, `where`, and the note; the planner
+report arrives as an `ns-explain-report` prompt). The shared rules describe the
+format. Reply with `ns-explain poll .ns-explain/<name>.html --agent-reply "<text>"`
+after rendering when the review server is in use; it live-reloads the page when
+`render` writes the HTML again.
 
 Do this for each part:
 

@@ -12,12 +12,13 @@
 //   node ns-explain.ts templates                list templates
 //   node ns-explain.ts glossary                 terms to keep untranslated (user + repo files)
 //   node ns-explain.ts render <file.json> [--check-sources]   -> .ns-explain/<name>.html
-//   node ns-explain.ts serve <file.html>        serve + open (same as serve.ts)
+//   node ns-explain.ts serve <file.html>        own loopback review server + open (flags: --plain, --port, --no-open)
+//   node ns-explain.ts poll <file.html>         wait for queued review comments; --agent-reply sends a reply
 //   node ns-explain.ts tasks <file.json>        planner only: steps in dependency order
 
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname, join, basename } from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { checkGlossary, formatGlossary, loadGlossary } from "./glossary.ts";
 import { repoRulesBlock } from "./rules.ts";
@@ -26,6 +27,7 @@ import { checkRefs } from "./core/refs.ts";
 import { secretReason } from "./core/secrets.ts";
 import { TargetError, openVersion, workingTree } from "./core/target.ts";
 import type { CodeVersion } from "./core/target.ts";
+import { readReviewSession } from "./core/review.ts";
 import { renderShell } from "./core/shell.ts";
 import { getTemplate, importIfPresent, listTemplates, templateIds } from "./core/template.ts";
 import { resolveCase } from "./templates/reviewer/cases.ts";
@@ -44,7 +46,8 @@ commands:
   templates                list templates
   glossary                 terms the agent must keep untranslated (~/.ns-explain/glossary.json + .ns-explain/glossary.json)
   render <manifest.json>   build the viewer and pack it into .ns-explain/<name>.html (--check-sources: planner also checks source URLs)
-  serve <file.html>        open a Lavish Editor review session when lavish-axi is installed; --plain or --port uses the plain local server
+  serve <file.html>        open the loopback review server (send comments, poll/reply, live reload); --plain/--static serves copy-only
+  poll <file.html>         wait for queued comments from the running review server; --agent-reply "<text>" posts a reply and keeps waiting; --timeout-ms <n> ends a test wait
   tasks <manifest.json>    planner only: steps in dependency order, one per line, for a todo list
   help                     this index
 
@@ -289,9 +292,8 @@ async function tasks(manifestPath: string) {
   for (const line of model.taskLines(plan, lang)) console.log(line);
 }
 
-function staticServe(file: string, args: string[]): Promise<void> {
-  const pass = args.filter((a) => a !== "--plain" && a !== "--static");
-  const child = spawn(process.execPath, [join(DIR, "serve.ts"), file, ...pass], {
+function serve(file: string, args: string[]): Promise<void> {
+  const child = spawn(process.execPath, [join(DIR, "serve.ts"), file, ...args], {
     stdio: "inherit",
   });
   for (const sig of ["SIGINT", "SIGTERM"])
@@ -300,35 +302,50 @@ function staticServe(file: string, args: string[]): Promise<void> {
   return new Promise(() => {});
 }
 
-function lavishBin(): string | null {
-  const bin = process.env.LAVISH_AXI_BIN || "lavish-axi";
-  try {
-    const probe = spawnSync(bin, ["--version"], { stdio: "ignore" });
-    return probe.status === 0 ? bin : null;
-  } catch {
-    return null;
-  }
+async function reviewPost(meta: { url: string; token: string }, path: string, body: unknown): Promise<Record<string, unknown>> {
+  const origin = new URL(meta.url).origin;
+  const res = await fetch(`${origin}${path}`, {
+    method: "POST",
+    headers: { "x-nsx-review-token": meta.token, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`review server answered ${res.status} for ${path}`);
+  return await res.json() as Record<string, unknown>;
 }
 
-async function serve(file: string, args: string[]): Promise<void> {
-  const plain = args.includes("--plain") || args.includes("--static") || args.includes("--port");
-  if (!plain) {
-    const bin = lavishBin();
-    if (bin) {
-      const flags = ["--no-gate", ...args.filter((a) => ["--no-open", "--reopen"].includes(a))];
-      const code = await new Promise<number>((resolveCode) => {
-        const child = spawn(bin, [resolve(file), ...flags], { stdio: "inherit" });
-        child.on("error", () => resolveCode(1));
-        child.on("exit", (status) => resolveCode(status ?? 0));
-      });
-      if (code !== 0) process.exitCode = code;
-      return;
-    }
-    console.error(
-      "notice: lavish-axi not found — using the plain local server; Copy comments still works, but live agent replies need Lavish Editor.",
-    );
+function printPrompts(raw: unknown): void {
+  const prompts = Array.isArray(raw) ? raw : [];
+  prompts.forEach((item, i) => {
+    if (!isRecord(item)) return;
+    if (i > 0) console.log("");
+    const title = String(item.text ?? "").trim() || String(item.tag ?? "").trim() || "Prompt";
+    console.log(`## ${i + 1}. ${title}`);
+    if (typeof item.prompt === "string") console.log(item.prompt);
+    if (typeof item.tag === "string") console.log(`Tag: ${item.tag}`);
+    console.log(`Context data: ${JSON.stringify(item.data ?? {})}`);
+  });
+}
+
+async function poll(file: string, args: string[]): Promise<void> {
+  let reply: string | null = null;
+  let timeoutMs = 0;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--agent-reply") reply = args[++i] ?? "";
+    else if (args[i] === "--timeout-ms") timeoutMs = Number(args[++i]);
+    else if (!args[i].startsWith("-")) throw new Error(`poll: unexpected argument "${args[i]}"`);
   }
-  await staticServe(file, args);
+  const meta = await readReviewSession(file);
+  if (!meta) throw new Error(`poll: no running review server for ${file} — run serve first`);
+  if (reply != null) {
+    const text = reply.trim();
+    if (!text) throw new Error("poll: --agent-reply needs text");
+    await reviewPost(meta, "/api/reply", { text });
+    console.error("reply recorded for the page");
+  }
+  console.error(timeoutMs > 0 ? `waiting for review feedback (up to ${timeoutMs} ms)…` : "waiting for review feedback…");
+  const result = await reviewPost(meta, "/api/poll", { timeoutMs: Number.isFinite(timeoutMs) ? timeoutMs : 0 });
+  if (result.status === "feedback") printPrompts(result.prompts);
+  else console.error("no feedback yet");
 }
 
 try {
@@ -338,8 +355,11 @@ try {
     if (!file) throw new Error("usage: render <manifest.json> [--check-sources]");
     await render(file, flags);
   } else if (cmd === "serve") {
-    if (!rest[0]) throw new Error("usage: serve <file.html> [--plain] [--no-open]");
+    if (!rest[0]) throw new Error("usage: serve <file.html> [--plain] [--port <n>] [--no-open]");
     await serve(rest[0], rest.slice(1));
+  } else if (cmd === "poll") {
+    if (!rest[0]) throw new Error("usage: poll <file.html> [--agent-reply <text>] [--timeout-ms <ms>]");
+    await poll(rest[0], rest.slice(1));
   } else if (cmd === "tasks") {
     if (!rest[0]) throw new Error("usage: tasks <manifest.json>");
     await tasks(rest[0]);

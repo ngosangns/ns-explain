@@ -43,17 +43,22 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    previous manifest of the same name in `.ns-explain/.history/` so a template
    can show what changed since the last render.
 3. `node <this skill's dir>/scripts/ns-explain.ts serve .ns-explain/<name>.html`
-   — with `lavish-axi` installed this opens a Lavish Editor review session at a
-   local URL and returns; without it, it serves the directory over the plain
-   local HTTP server. Give the user the URL it prints.
-4. When Lavish Editor is used, run `lavish-axi poll .ns-explain/<name>.html` to
-   receive queued comments (each prompt carries `Context data` with `where`,
-   `field`, `excerpt`, `quote`, `files`, and `comment`, or the planner answers
-   and decision). Apply each to the manifest, run step 2 again (Lavish
-   live-reloads the page), and answer with
-   `lavish-axi poll .ns-explain/<name>.html --agent-reply "<your answer>"`; the
-   reply shows in the Conversation panel and the poll keeps listening. When the
-   page is plain-served or exported, the user pastes the copied review comments
+   — this starts ns-explain's own loopback review server, injects a per-session
+   token, opens the page at a local URL, and keeps running until stopped. The
+   reader sends comments with `Send to agent`; notes (unsent and sent) persist
+   in the page across reloads. `--plain`/`--static` serves copy-only without the
+   review API; `--port <n>` and `--no-open` control the server and browser.
+   Give the user the URL it prints.
+4. Run `node <this skill's dir>/scripts/ns-explain.ts poll .ns-explain/<name>.html`
+   to receive queued prompts (each carries `Context data` with `where`, `field`,
+   `excerpt`, `quote`, `files`, and `comment`, or the planner answers and
+   decision). Apply each to the manifest, run step 2 again (the review server
+   live-reloads the page when the HTML file changes), and answer with
+   `node <this skill's dir>/scripts/ns-explain.ts poll .ns-explain/<name>.html --agent-reply "<your answer>"`;
+   the reply shows in the page's Agent replies panel and the poll keeps
+   listening. Do not use `nohup` or a bare `&` without a real wake callback;
+   `--timeout-ms <n>` is only for a test wait. When the page is standalone,
+   exported, or `--plain`-served, the user pastes the copied review comments
    back instead; apply each to the manifest and run step 2 again.
 
 ## Terms to keep untranslated — the glossary
@@ -96,21 +101,31 @@ not change the manifest schema. Keep it under 40 lines.
 Every export includes a comment layer; it needs no manifest field. The reader
 hovers a block (or selects text) and clicks the comment icon, writes a note, and
 either sends new notes to the agent with `Send to agent` when the page is served
-through Lavish Editor (`ns-explain serve` with `lavish-axi` installed), or copies
-all notes with `Copy comments` with the bottom-right button. Comments can also be
+by ns-explain's own loopback review server (`ns-explain serve`), or copies all
+notes with `Copy comments` with the bottom-right button. Notes (unsent and sent)
+and planner answers persist in the browser across reloads. Comments can also be
 made inside a feature's diff popover, a reference popover, and the "View file"
 dialog. Some templates add inputs to the page (a planner answer box, a decision
 with a verdict). The copy button also works when the reader has only answers or a
-verdict and no comment.
+verdict and no comment. A standalone, exported, or `--plain`-served copy has no
+review token, so `Send to agent` stays hidden and `Copy comments` works as before.
 
-When Lavish Editor is in use, queued comments arrive through
-`lavish-axi poll <file.html>` as one prompt per comment: its text names the place
+ns-explain's review server is loopback only (`127.0.0.1`) and controls the page
+with a per-session token plus same-origin checks. Queued comments arrive through
+`ns-explain poll <file.html>` as one prompt per comment: its text names the place
 and note, and its `Context data` JSON carries `kind: "ns-explain-comment"`,
 `title`, `report`, `where`, `field`, `excerpt`, `quote`, `files`, and `comment`.
 Answers and the decision arrive as one `kind: "ns-explain-report"` prompt. Apply
-each to the manifest, render again (Lavish live-reloads the page), then answer
-with `lavish-axi poll <file.html> --agent-reply "<text>"`; the reply appears in
-the Conversation panel and the poll keeps listening.
+each to the manifest, render again (the review server live-reloads the page when
+the HTML file changes), then answer with
+`ns-explain poll <file.html> --agent-reply "<text>"`; the reply appears in the
+page's Agent replies panel and the poll keeps listening.
+
+Lavish Editor (`https://github.com/kunchenguid/lavish-axi`, MIT) is the written
+reference for this feature, not a runtime dependency: the README section
+"Review server reference: Lavish Editor" and the headers of `scripts/serve.ts`
+and `scripts/src/comments.ts` record the studied version/commit, the part
+mapping, and what was deliberately left out for future updates.
 
 The copied block looks like:
 

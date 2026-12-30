@@ -11,6 +11,7 @@
 @import "@heroui/styles/components/card.css" layer(components);
 @import "@heroui/styles/components/chip.css" layer(components);
 @import "@heroui/styles/components/close-button.css" layer(components);
+@import "@heroui/styles/components/disclosure.css" layer(components);
 @import "@heroui/styles/components/input.css" layer(components);
 @import "@heroui/styles/components/label.css" layer(components);
 @import "@heroui/styles/components/link.css" layer(components);
@@ -58,6 +59,15 @@
   /* Author HTML from a manifest: HeroUI's prose classes set no gap between blocks. */
   .nsx-prose > * + * { margin-block-start: 0.75rem; }
   .nsx-prose { overflow-wrap: anywhere; min-inline-size: 0; }
+
+  /* Section toggle: HeroUI's disclosure styles expect its React part, so a native <details> drives the open state. */
+  .nsx-fold, .nsx-fold-body { min-inline-size: 0; }
+  .nsx-fold-sum { display: flex; align-items: center; gap: 0.75rem; min-block-size: 2rem; border-radius: 0.5rem; list-style: none; }
+  .nsx-fold-sum::-webkit-details-marker { display: none; }
+  .nsx-fold-sum > h2 { min-inline-size: 0; overflow-wrap: anywhere; }
+  .nsx-fold[open] > .nsx-fold-sum > .disclosure__indicator { rotate: 180deg; }
+  .nsx-fold-body.disclosure__body { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.75rem 0 0; }
+  @media (pointer: coarse) { .nsx-fold-sum { min-block-size: 2.75rem; } }
 
   /* Words that open a popover: HeroUI has no inline "explain this word" trigger. */
   .ref { font-family: var(--font-mono); font-size: 0.9em; border-bottom: 1px dashed currentColor; cursor: pointer; }

@@ -123,6 +123,15 @@ Pin terms that the agent must not translate, such as product or editor names:
 - Comments (unsent and sent) persist in the page's `localStorage` per report, so a reload keeps them, their sent state, and their marks. The agent runs `node <skill>/scripts/ns-explain.ts poll <file.html>` to receive queued prompts and `node <skill>/scripts/ns-explain.ts poll <file.html> --agent-reply "<text>"` to show its reply and keep listening.
 - `--plain` or `--static` serves without the token or review API; comments stay copy-only and `Copy comments` still works. `--no-open` skips opening the browser. Standalone/exported HTML copies opened without the server have no token meta, so `Send to agent` stays hidden and `Copy comments` works as before.
 
+## Section toggles
+
+Long and code-reader sections have a toggle. Shut at first: code changes, evidence, components, feature tree,
+changed files, the three lenses, diagram, pseudocode flows, skipped files, linked plan, test results (open when a
+test failed), and on a plan page the starting point, research, risks, and charts. Open at first: behaviour before
+and after, end-to-end flow, review, edits, and on a plan page the changes since the last render, goals, options,
+and the plan. Background, problem, fix, plain terms, and the places where the reader answers have no toggle.
+In-page links, saved comments, and printing open what they need. The table is `FOLD_OPEN` in `scripts/core/ui.ts`.
+
 ## Manifest
 
 `render` takes a JSON file, conventionally `.ns-explain/<name>.json`. Fields

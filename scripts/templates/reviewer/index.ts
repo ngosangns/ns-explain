@@ -1483,7 +1483,9 @@ function renderTestResults(tr: TestResults | undefined, t: TestCopy): string {
       parts.push(`<ul class="tr-list flex flex-col gap-2 text-sm">${items.join("")}</ul>`);
     }
   }
-  return sectionCard("testResults", t.title, parts.join(""), ' data-nsx-field="testResults"');
+  // A failure must not sit behind a shut toggle.
+  const failed = tr.notRun == null && Array.isArray(tr.failed) && tr.failed.length > 0;
+  return sectionCard("testResults", t.title, parts.join(""), ' data-nsx-field="testResults"', "", failed || undefined);
 }
 
 const items = <T>(list: T[] | undefined): T[] => (Array.isArray(list) ? list : []);

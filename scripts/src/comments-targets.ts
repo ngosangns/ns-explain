@@ -8,6 +8,7 @@
 // 9bba09e2adb9b00fd2e8e60cf2c197584d789f29). Stabilized locators make saved notes
 // find their place after a reload. The full part mapping and deliberately omitted
 // Lavish features are in scripts/serve.ts, scripts/src/comments.ts, and README.md.
+import { reveal } from "./reveal.ts";
 import type { Anchor, CommentStrings, StoredAnchor, Target } from "./comments-types.ts";
 
 const EXCERPT_LIMIT = 200;
@@ -18,6 +19,7 @@ const BLOCK_SELECTOR = [
   "main header.nsx-head h1",
   "main header.nsx-head p",
   "main section > h2",
+  "main section > details > summary > h2",
   "main section p",
   "main section li:not(.ft-item):not(.ft-hunk)",
   "main section .ft-item > .ft-row",
@@ -59,12 +61,13 @@ function flash(node: Element): void {
 }
 
 export function scrollAndFlash(node: Element): void {
+  reveal(node);
   node.scrollIntoView({ block: "center" });
   flash(node);
 }
 
 function sectionHeading(from: Element | null): string {
-  return squash(from?.closest("section")?.querySelector(":scope > h2")?.textContent ?? "");
+  return squash(from?.closest("section")?.querySelector(":scope > h2, :scope > details > summary > h2")?.textContent ?? "");
 }
 
 /** Manifest path of the innermost `data-nsx-field` at or above `from`, inside `main`. */
@@ -245,6 +248,7 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
           marks: () => ({ blocks: [li], triggers: trigger ? [trigger] : [] }),
           reveal: () => {
             if (!trigger || !panel.matches(":popover-open")) {
+              if (trigger) reveal(trigger);
               trigger?.scrollIntoView({ block: "center" });
               trigger?.click();
             }
@@ -301,6 +305,7 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
               scrollAndFlash(diagramEl());
               return;
             }
+            reveal(trigger);
             trigger.scrollIntoView({ block: "center" });
             if (!showing()) trigger.click();
           },
@@ -454,6 +459,7 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
         ...fallback,
         marks: () => ({ blocks: showing() && pop ? [pop] : [], triggers: [element] }),
         reveal: () => {
+          reveal(element);
           element.scrollIntoView({ block: "center" });
           if (!showing()) element.click();
         },

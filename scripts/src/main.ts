@@ -1,11 +1,13 @@
 import { mountComments } from "./comments.ts";
 import { mountDiagrams } from "./diagram.ts";
 import { mountPage } from "./page.ts";
+import { mountFolds } from "./reveal.ts";
 
 function boot(): void {
   mountPage();
   mountDiagrams();
   mountComments();
+  mountFolds();
   document.addEventListener("click", (event) => {
     const target = event.target;
     const evidence = target instanceof Element ? target.closest<HTMLElement>("[data-nsx-open-path]") : null;

@@ -69,7 +69,11 @@ diagram are HTML only. The chat reply of a change has the four items under
 the fix, the code changes, the evidence, plain terms, behaviour before/after,
 end-to-end flow, and components before the code-reader sections, and the
 code-reader sections under the heading "Phần cho người đọc code" ("For readers
-of code").
+of code"). After the background, `render` also adds a "How to review" guide for
+the person who reviews. Do not write it: it has no manifest field, and it does
+not go in the chat reply. A comment that says "Approve" ("Đồng ý") is the
+reviewer's approval: it asks for no manifest change. Reply to it, and do not
+merge or push because of it.
 
 ## Reply
 

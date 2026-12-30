@@ -21,7 +21,7 @@ const FOLD_OPEN: Record<string, boolean> = {
   // Plain material a non-code reader follows, and the point of a review or wording page.
   behavior: true, endToEndFlows: true, review: true, edits: true,
   // Long or code-reader material.
-  codeChanges: false, evidence: false, components: false, featureTree: false, coverage: false,
+  howToReview: false, codeChanges: false, evidence: false, components: false, featureTree: false, coverage: false,
   "lenses-creational": false, "lenses-structural": false, "lenses-behavioral": false,
   graph: false, flows: false, skipped: false, plan: false, testResults: false,
   // Planner.

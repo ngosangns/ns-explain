@@ -165,7 +165,7 @@ describe("testResults section", () => {
     expect(r.warnings).toEqual([]);
     const main = r.html.indexOf("<main");
     const flows = r.html.indexOf(">Flows<", main);
-    const tests = r.html.indexOf(">Test results<", main);
+    const tests = r.html.indexOf(">Test results</h2>", main);
     expect(flows).toBeGreaterThan(-1);
     expect(tests).toBeGreaterThan(flows);
     expect(r.html).toContain("10/10 passed");

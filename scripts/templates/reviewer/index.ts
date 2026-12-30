@@ -17,6 +17,7 @@ import type { CoverageResult } from "../../core/coverage.ts";
 import type { CodeVersion, Target, TargetRemote } from "../../core/target.ts";
 import type { RenderContext, Template, TemplateResult } from "../../core/template.ts";
 import { L10N } from "./l10n.ts";
+import { howToTitle, renderHowToReview } from "./how-to.ts";
 import { END_TO_END_CSS } from "./flow-css.ts";
 import { COMPONENT_CSS } from "./components-css.ts";
 import { BEHAVIOR_CSS } from "./behavior-css.ts";
@@ -2616,8 +2617,11 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     : "";
   for (const [id, title, html] of [backgroundEntry, problemEntry, fixEntry, codeChangesEntry, evidenceEntry, plainEntry, behaviorEntry, endToEndEntry, componentsEntry, ...codeEntries, ...tailEntries])
     if (html) nav.push({ id: `sec-${id}`, title });
+  // Written last, from the sections that exist; shown right after the background.
+  const howToSection = renderHowToReview(nav, lang, show("testResults") || spec?.id === "change");
+  nav.splice(backgroundSection ? 1 : 0, 0, { id: "sec-howToReview", title: howToTitle(lang) });
   const sections = [
-    backgroundEntry[2], problemEntry[2], fixEntry[2], codeChangesEntry[2], evidenceEntry[2], plainEntry[2], behaviorEntry[2], endToEndEntry[2], componentsEntry[2], codeGroup,
+    backgroundEntry[2], howToSection, problemEntry[2], fixEntry[2], codeChangesEntry[2], evidenceEntry[2], plainEntry[2], behaviorEntry[2], endToEndEntry[2], componentsEntry[2], codeGroup,
     ...tailEntries.map(([, , html]) => html),
   ]
     .filter(Boolean)

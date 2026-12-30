@@ -1,6 +1,7 @@
 // Section toggles: which sections start open, which stay shut, and which have no toggle.
 import { describe, expect, test } from "bun:test";
 import { sectionCard } from "./core/ui.ts";
+import { renderHowToReview } from "./templates/reviewer/how-to.ts";
 
 const stateOf = (html: string) =>
   /<details class="disclosure nsx-fold" open>/.test(html) ? "open" : /<details class="disclosure nsx-fold">/.test(html) ? "shut" : "plain";
@@ -25,5 +26,27 @@ describe("section toggle", () => {
 
   test("a caller can override the default", () => {
     expect(stateOf(sectionCard("testResults", "T", "", "", "", true))).toBe("open");
+  });
+});
+
+describe("how to review", () => {
+  const page = [{ id: "sec-background", title: "Background" }, { id: "sec-behavior", title: "Behaviour" }, { id: "sec-testResults", title: "Tests" }];
+
+  test("starts shut and names only the sections of the page", () => {
+    const html = renderHowToReview(page, "en", true);
+    expect(stateOf(html)).toBe("shut");
+    expect(html).toContain('href="#sec-behavior"');
+    expect(html).toContain('href="#sec-testResults"');
+    expect(html).not.toContain("#sec-codeChanges");
+    expect(html).toContain("Send to agent");
+    expect(html).not.toContain("This page has no test results");
+  });
+
+  test("follows the page language and says when tests are missing", () => {
+    const html = renderHowToReview([], "vi", true);
+    expect(html).toContain("Cách review");
+    expect(html).toContain("Gửi cho agent");
+    expect(html).toContain("Trang này không có kết quả test");
+    expect(renderHowToReview([], "vi", false)).not.toContain("không có kết quả test");
   });
 });

@@ -31,6 +31,12 @@ two or three short plain sentences of what the user sees; the structural and
 behavioral detail is HTML only. For `review` and `wording`, use the rules of
 that case below.
 
+## How-to-review guide
+
+`render` adds a "How to review" (`Cách review`) guide after the background from
+the sections that the page has. Write nothing for it. A review comment that says
+`Approve` (`Đồng ý`) is an approval, not an edit request.
+
 ## Field mapping for review comments
 
 When a pasted comment has no `Field:` line, find the manifest field from the

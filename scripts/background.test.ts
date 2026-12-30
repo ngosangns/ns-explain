@@ -65,15 +65,16 @@ function repo() {
           graph: { nodes: [], edges: [], flows: [] },
           ...manifest,
         };
-        if (body.target && !("problem" in manifest)) body.problem = { what: "The old result was wrong.", who: "The people who use the page.", when: "When they open the page.", cause: "The old code chose the old result." };
-        if (body.target && !("fix" in manifest)) body.fix = { what: "The new result is shown.", why: "This fixes the problem on the page." };
+        if (body.target && !("problem" in manifest)) body.problem = { what: "The old result was wrong.", who: "The people who use the page.", when: "When they open the page.", cause: "The old code chose the old result.", technical: "<p>The code reads the new value.</p>" };
+        if (body.target && !("fix" in manifest)) body.fix = { what: "The new result is shown.", why: "This fixes the problem on the page.", technical: "<p>The code reads the new value.</p>" };
 if (body.target && !("evidence" in manifest)) body.evidence = [];
         return body;
       })()),
     );
     const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
     const err = run.stderr.toString();
-    const warnings = err.split("\n").filter((l) => l.startsWith("warning: ")).map((l) => l.slice(9));
+    const warnings = err.split("\n").filter((l) => l.startsWith("warning: ")).map((l) => l.slice(9))
+      .filter((w) => !w.startsWith("translations."));
     const html = run.exitCode === 0 ? readFileSync(out, "utf8") : "";
     return { exitCode: run.exitCode, err, warnings, html, wrote: existsSync(out) };
   };

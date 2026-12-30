@@ -72,16 +72,17 @@ function repo() {
       body.behavior = { cases: [{ trigger: "When the page opens.", before: "The old result shows.", after: "The new result shows." }] };
     if (body.target && !("background" in manifest))
       body.background = { product: "The orders page is an internal tool.", users: "Staff who handle orders use it.", area: "The page size and the list of orders.", problem: "The list did not show the right number of rows.", terms: [{ term: "orders page", explain: "The screen that lists orders." }] };
-    if (body.target && !("problem" in manifest)) body.problem = { what: "The old result was wrong.", who: "The people who use the page.", when: "When they open the page.", cause: "The old code chose the old result." };
-    if (body.target && !("fix" in manifest)) body.fix = { what: "The new result is shown.", why: "This fixes the problem on the page." };
+    if (body.target && !("problem" in manifest)) body.problem = { what: "The old result was wrong.", who: "The people who use the page.", when: "When they open the page.", cause: "The old code chose the old result.", technical: "<p>The code reads the new value.</p>" };
+    if (body.target && !("fix" in manifest)) body.fix = { what: "The new result is shown.", why: "This fixes the problem on the page.", technical: "<p>The code reads the new value.</p>" };
 if (body.target && !("evidence" in manifest)) body.evidence = [];
     if (body.target && body.featureTree && (body.case == null || body.case === "change") && !("codeChanges" in manifest)) {
-      body.codeChanges = collectHunkPaths(body.featureTree).map((path) => ({ path, what: `Changed ${path}.`, why: "To fix the problem." }));
+      body.codeChanges = collectHunkPaths(body.featureTree).map((path) => ({ path, role: "Holds the value.", user: "The page shows the new value.", what: `Changed ${path}.`, why: "To fix the problem." }));
     }
     writeFileSync(join(dir, ".ns-explain", "r.json"), JSON.stringify(body));
     const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
     const err = run.stderr.toString();
-    const warnings = err.split("\n").filter((l) => l.startsWith("warning: ")).map((l) => l.slice(9));
+    const warnings = err.split("\n").filter((l) => l.startsWith("warning: ")).map((l) => l.slice(9))
+      .filter((w) => !w.startsWith("translations."));
     const html = run.exitCode === 0 ? readFileSync(out, "utf8") : "";
     return { exitCode: run.exitCode, err, warnings, html, wrote: existsSync(out) };
   };
@@ -219,26 +220,24 @@ describe("coverage of the real change", () => {
     ]) expect(page.html).toContain(reason);
   });
 
-  test("keeps tests and configuration in main source", () => {
+  test("keeps configuration in main source and leaves tests and formal specifications out", () => {
     const r = repo();
-    const base = r.commit({ "src/a.test.ts": "test('old', () => {});\n", "config/app.json": "{\"a\":1}\n" });
-    const head = r.commit({ "src/a.test.ts": "test('new', () => {});\n", "config/app.json": "{\"a\":2}\n" });
+    const base = r.commit({ "src/a.test.ts": "test('old', () => {});\n", "formal/a.tla": "A == 1\n", "config/app.json": "{\"a\":1}\n" });
+    const head = r.commit({ "src/a.test.ts": "test('new', () => {});\n", "formal/a.tla": "A == 2\n", "config/app.json": "{\"a\":2}\n" });
     const missing = r.render({ target: { base, head } });
     expect(missing.exitCode).toBe(2);
-    expect(missing.err).toContain("coverage: src/a.test.ts:1 is not covered");
+    expect(missing.err).not.toContain("coverage: src/a.test.ts");
+    expect(missing.err).not.toContain("coverage: formal/a.tla");
     expect(missing.err).toContain("coverage: config/app.json:1 is not covered");
     const covered = r.render({
       target: { base, head },
-      featureTree: featureTree([
-        { path: "src/a.test.ts", diff: "-test('old', () => {});\n+test('new', () => {});", explain: "The test checks the new behavior." },
-        { path: "config/app.json", diff: "-{\"a\":1}\n+{\"a\":2}", explain: "The setting changes." },
-      ]),
+      featureTree: featureTree([{ path: "config/app.json", diff: "-{\"a\":1}\n+{\"a\":2}", explain: "The setting changes." }]),
     });
     expect(covered.warnings).toEqual([]);
     expect(covered.exitCode).toBe(0);
+    expect(covered.html).toContain('data-kind="test"');
+    expect(covered.html).toContain('data-kind="formal"');
     expect(covered.html).toContain('data-kind="main"');
-    expect(covered.html).toContain("src/a.test.ts");
-    expect(covered.html).toContain("config/app.json");
   });
 
   test("warns when a main source file is put in skipped", () => {

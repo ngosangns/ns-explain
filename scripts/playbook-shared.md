@@ -272,18 +272,22 @@ page for warnings.
   changed hunk of a main source file must be quoted in full in one feature-tree
   hunk with a plain `explain`. A partial quote is uncovered. Added, deleted, and
   renamed files count; a pure rename or empty file needs a hunk with its path, a
-  non-empty `diff` note, and a plain explanation. Tests and configuration count
-  as main source. Only generated files, lockfiles, vendored third-party code,
-  build output, test snapshots, and binary files may stay out; the HTML coverage
+  non-empty `diff` note, and a plain explanation. Configuration counts as main
+  source. Only tests, formal specifications and proofs, generated files,
+  lockfiles, vendored third-party code, build output, test snapshots, and binary
+  files may stay out; the HTML coverage
   section lists every excluded changed file and its reason. A catch-all feature
   item such as "Other changes", "Misc", or "Các thay đổi khác" cannot satisfy
   coverage. An uncovered hunk prints
   `coverage: <path>:<line range> is not covered by any feature change ...` and
   stops `render` with exit code 2 before it writes HTML. The same coverage rule
   feeds the per-file code changes section near the top: with a target, every
-  main source file needs a `codeChanges` entry `{path, what, why}`, and every
+  main source file needs a `codeChanges` entry `{path, role, user, what, why}`, and every
   covered hunk's real diff shows beside its plain `explain`; a missing entry or
   file stops `render` with exit code 2.
+- **Two languages.** A reviewer page has Vietnamese and English tabs. Write the
+  manifest in `lang`, then repeat only the text in `translations.<other>`. The
+  problem, the fix, and each main file have a user view and a technical view.
 - **Evidence.** Each top-level `evidence` item names the place it supports
   (`problem`, `fix`, `endToEndFlows[i].steps[j]`, or `hunk:path:line`), where
   it came from (`source`), when (`when`), and a public `url`, local `file`, or

@@ -74,18 +74,19 @@ function repo() {
           ...manifest,
         };
         if (body.target && !("background" in manifest)) body.background = { product: "The orders page is an internal tool.", users: "Staff who handle orders use it.", area: "The page size and the list of orders.", problem: "The list did not show the right number of rows.", terms: [{ term: "orders page", explain: "The screen that lists orders." }] };
-        if (body.target && !("problem" in manifest)) body.problem = { what: "The old result was wrong.", who: "The people who use the page.", when: "When they open the page.", cause: "The old code chose the old result." };
-        if (body.target && !("fix" in manifest)) body.fix = { what: "The new result is shown.", why: "This fixes the problem on the page." };
+        if (body.target && !("problem" in manifest)) body.problem = { what: "The old result was wrong.", who: "The people who use the page.", when: "When they open the page.", cause: "The old code chose the old result.", technical: "<p>The code reads the new value.</p>" };
+        if (body.target && !("fix" in manifest)) body.fix = { what: "The new result is shown.", why: "This fixes the problem on the page.", technical: "<p>The code reads the new value.</p>" };
 if (body.target && !("evidence" in manifest)) body.evidence = [];
         if (body.target && body.featureTree && (body.case == null || body.case === "change") && !("codeChanges" in manifest)) {
-          body.codeChanges = collectHunkPaths(body.featureTree).map((path) => ({ path, what: `Changed ${path}.`, why: "To fix the problem." }));
+          body.codeChanges = collectHunkPaths(body.featureTree).map((path) => ({ path, role: "Holds the value.", user: "The page shows the new value.", what: `Changed ${path}.`, why: "To fix the problem." }));
         }
         return body;
       })()),
     );
     const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
     const err = run.stderr.toString();
-    const warnings = err.split("\n").filter((l) => l.startsWith("warning: ")).map((l) => l.slice(9));
+    const warnings = err.split("\n").filter((l) => l.startsWith("warning: ")).map((l) => l.slice(9))
+      .filter((w) => !w.startsWith("translations."));
     const html = run.exitCode === 0 ? readFileSync(out, "utf8") : "";
     return { exitCode: run.exitCode, err, warnings, html };
   };

@@ -28,6 +28,7 @@ export interface TemplateResult {
   nav: { id: string; title: string }[]; // the same sections for the side menu
   embed: string[];                 // repo-relative paths to embed in the file store
   embedFromDisk?: string[];        // the same, for files that are not part of the explained version
+  embedBefore?: string[];          // paths to embed from the base version, stored as `base:<path>`
   note?: string;                   // HTML under the summary: what the page explains
   ui?: Record<string, unknown>;    // merged into the #nsx-ui JSON
   css?: string;                    // extra CSS, put in a <style> after the base styles

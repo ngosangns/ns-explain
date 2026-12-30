@@ -50,7 +50,8 @@ function repo() {
     );
     const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
     const err = run.stderr.toString();
-    const warnings = err.split("\n").filter((l) => l.startsWith("warning: ")).map((l) => l.slice(9));
+    const warnings = err.split("\n").filter((l) => l.startsWith("warning: ")).map((l) => l.slice(9))
+      .filter((w) => !w.startsWith("translations."));
     const html = run.exitCode === 0 ? readFileSync(out, "utf8") : "";
     return { dir, exitCode: run.exitCode, err, warnings, html, wrote: existsSync(out) };
   };
@@ -70,12 +71,13 @@ const background = {
   problem: "The page showed the wrong limit.", terms: [{ term: "page", explain: "The screen staff open." }],
 };
 const problem = {
+  technical: "<p>The code reads the new value.</p>",
   what: "The page showed the wrong limit.",
   who: "Staff who use the page.",
   when: "When they open the page.",
   cause: "The old code kept the old limit.",
 };
-const fix = { what: "The limit was changed to the new number.", why: "This corrects what staff see on the page." };
+const fix = { what: "The limit was changed to the new number.", why: "This corrects what staff see on the page.", technical: "<p>The code reads the new value.</p>" };
 const tree = [{
   label: "page limit",
   children: [{
@@ -92,7 +94,7 @@ const baseManifest = (extra: Record<string, unknown> = {}) => ({
   case: "change",
   plainTerms: "<p>The page now shows the new limit.</p>",
   background, problem, fix,
-  codeChanges: [{ path: "src/a.ts", what: "The limit value changed.", why: "To show the new limit." }],
+  codeChanges: [{ path: "src/a.ts", role: "Holds the page values.", user: "The page shows the new values.", what: "The limit value changed.", why: "To show the new limit." }],
   evidence: [],
   featureTree: tree,
   endToEndFlows: [{ title: "Open the page", steps: [{ plain: "Staff open the page and see the new limit." }] }],

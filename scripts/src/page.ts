@@ -12,9 +12,13 @@ interface HljsApi {
 interface PageUi {
   viewFile?: string;
   plain?: string;
+  noCode?: string;
+  baseVersion?: string;
+  byLang?: Record<string, PageUi>;
 }
 
 interface ConceptEntry {
+  lang?: string;
   term?: string;
   explain?: string;
 }
@@ -105,14 +109,11 @@ const escText = (s: string) =>
 
 export function mountPage(): void {
   const ui = readJson<PageUi>("nsx-ui", {});
-  const viewFile = ui.viewFile ?? "View file";
-  const plainLabel = ui.plain ?? "In plain terms";
+  const copy = () => ui.byLang?.[document.documentElement.lang] ?? ui;
+  let viewFile = "";
+  let plainLabel = "";
   const concepts = new Map<string, string>();
-  for (const entry of readJson<ConceptEntry[]>("nsx-concepts", [])) {
-    const term = entry.term?.trim().toLowerCase() ?? "";
-    const explain = entry.explain?.trim() ?? "";
-    if (term && explain && !concepts.has(term)) concepts.set(term, explain);
-  }
+  const allConcepts = readJson<ConceptEntry[]>("nsx-concepts", []);
   const popEl = document.getElementById("ref-popover");
   const fileStore = readJson<Record<string, string>>("file-store", {});
   const dialogEl = document.getElementById("file-dialog");
@@ -128,22 +129,38 @@ export function mountPage(): void {
   const fileTitle: HTMLElement = titleNode;
   const fileCode: HTMLElement = codeNode;
 
-  const graph = JSON.parse(
-    document.querySelector(".lens-diagram .graph-model")?.textContent ?? "{}",
-  ) as GraphModel;
-
+  let graph: GraphModel = { nodes: [], edges: [], flows: [] };
   const nodeById: Record<string, GraphNode> = {};
   const nodeByLabel: Record<string, GraphNode> = {};
   const nodeByPath: Record<string, GraphNode> = {};
   const nodeByPathLine: Record<string, GraphNode> = {};
-  for (const n of graph.nodes ?? []) {
-    nodeById[n.id] = n;
-    nodeByLabel[n.label] ??= n;
-    if (n.path) {
-      nodeByPath[n.path] ??= n;
-      nodeByPathLine[`${n.path}:${n.line}`] = n;
+
+  // The words, concepts and diagram of the language on screen.
+  function readLanguage(): void {
+    const lang = document.documentElement.lang;
+    viewFile = copy().viewFile ?? "View file";
+    plainLabel = copy().plain ?? "In plain terms";
+    concepts.clear();
+    for (const entry of allConcepts) {
+      if (entry.lang && entry.lang !== lang) continue;
+      const term = entry.term?.trim().toLowerCase() ?? "";
+      const explain = entry.explain?.trim() ?? "";
+      if (term && explain && !concepts.has(term)) concepts.set(term, explain);
+    }
+    const panel = document.querySelector("[data-nsx-panel]:not([hidden])") ?? document;
+    graph = JSON.parse(panel.querySelector(".lens-diagram .graph-model")?.textContent ?? "{}") as GraphModel;
+    for (const map of [nodeById, nodeByLabel, nodeByPath, nodeByPathLine])
+      for (const key of Object.keys(map)) delete map[key];
+    for (const n of graph.nodes ?? []) {
+      nodeById[n.id] = n;
+      nodeByLabel[n.label] ??= n;
+      if (n.path) {
+        nodeByPath[n.path] ??= n;
+        nodeByPathLine[`${n.path}:${n.line}`] = n;
+      }
     }
   }
+  readLanguage();
 
   function relsFor(id: string): string[] {
     const rels: string[] = [];
@@ -168,11 +185,14 @@ export function mountPage(): void {
     pre.scrollTop = Math.max(0, pre.scrollTop + delta - pre.clientHeight / 3);
   }
 
-  function openFile(path: string | undefined, line: number | string | undefined): void {
+  // The full path always shows, also when the page does not carry the code.
+  function openFile(path: string | undefined, line: number | string | undefined, base = false): void {
     if (!path) return;
-    const body = fileStore[path];
-    if (body == null) return;
-    const ext = path.split(".").pop()?.toLowerCase() ?? "";
+    const stored = fileStore[base ? `base:${path}` : path];
+    const body = stored ?? copy().noCode ?? "";
+    const stageNode = fileDialog.querySelector(".file-stage");
+    if (stageNode) stageNode.textContent = base && stored != null ? copy().baseVersion ?? "" : "";
+    const ext = stored == null ? "" : path.split(".").pop()?.toLowerCase() ?? "";
     fileTitle.textContent = path;
     fileCode.textContent = body;
     fileCode.className = "language-" + (REF_LANG[ext] ?? "plaintext");
@@ -312,9 +332,9 @@ export function mountPage(): void {
   }
 
   // The section menu: mark the section on screen, close the phone menu after a pick.
-  const menuLinks = [...document.querySelectorAll<HTMLAnchorElement>('.nsx-shell-nav a[href^="#sec-"]')];
+  const menuLinks = [...document.querySelectorAll<HTMLAnchorElement>('.nsx-shell-nav a[href*="sec-"]')];
   const mark = (): void => {
-    const sections = [...document.querySelectorAll<HTMLElement>('section[id^="sec-"]')];
+    const sections = [...document.querySelectorAll<HTMLElement>('section[id*="sec-"]')].filter((el) => !el.closest("[hidden]"));
     const past = sections.filter((s) => s.getBoundingClientRect().top < innerHeight / 3);
     const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
     const current = (atEnd && scrollY > 0 ? sections[sections.length - 1] : past[past.length - 1] ?? sections[0])?.id;
@@ -379,7 +399,7 @@ export function mountPage(): void {
   });
   document.addEventListener("ns:open-file", (e) => {
     const detail = (e as CustomEvent<RefData>).detail;
-    openFile(detail.path, detail.line);
+    openFile(detail.path, detail.line, detail.base);
   });
   document.addEventListener("ns:show-ref", (e) => {
     const detail = (e as CustomEvent<RefData>).detail;
@@ -388,6 +408,11 @@ export function mountPage(): void {
     showRefData(detail, detail.x ?? 0, detail.y ?? 0);
   });
   document.addEventListener("ns:hide-ref", hideRef);
+  document.addEventListener("ns:lang", () => {
+    hideRef();
+    readLanguage();
+    mark();
+  });
 
   const hljs = hljsApi();
   if (hljs) {

@@ -755,7 +755,10 @@ function mount(container: HTMLElement, cyFactory: ReturnType<typeof cytoscapeLib
 
 function mountAll(cyFactory: NonNullable<ReturnType<typeof cytoscapeLib>>): void {
   document.querySelectorAll(".lens-diagram").forEach((node) => {
-    if (node instanceof HTMLElement) mount(node, cyFactory);
+    // A canvas in a hidden language tab has no size: it mounts when its tab shows.
+    if (!(node instanceof HTMLElement) || node.dataset.nsxMounted || node.closest("[hidden]")) return;
+    node.dataset.nsxMounted = "1";
+    mount(node, cyFactory);
   });
 }
 
@@ -795,6 +798,10 @@ async function loadLazyLibs(): Promise<ReturnType<typeof cytoscapeLib>> {
 // already has its fixed height, so nothing moves when it mounts.
 export function mountDiagrams(): void {
   const cyFactory = cytoscapeLib();
+  document.addEventListener("ns:lang", () => {
+    const loaded = cytoscapeLib();
+    if (loaded) mountAll(loaded);
+  });
   if (cyFactory) {
     mountAll(cyFactory);
     return;

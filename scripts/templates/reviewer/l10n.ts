@@ -45,6 +45,7 @@ export interface CodeChangesCopy {
   title: string;
   fileWhat: string;
   fileWhy: string;
+  fileRole: string;
   hunkExplain: string;
 }
 export interface EvidenceCopy {
@@ -123,7 +124,7 @@ export interface CoverageCopy {
   excludedTitle: string;
   note: string;
   statuses: Record<"added" | "modified" | "deleted" | "renamed", string>;
-  reasons: Record<"generated" | "lockfile" | "vendored" | "build" | "snapshot" | "binary", string>;
+  reasons: Record<"generated" | "lockfile" | "vendored" | "build" | "snapshot" | "binary" | "test" | "formal", string>;
 }
 export interface Copy {
   /** Header line. The arguments are HTML. */
@@ -133,6 +134,7 @@ export interface Copy {
   evidence: EvidenceCopy;
   problem: ProblemCopy;
   fix: FixCopy;
+  views: { user: string; technical: string };
   codeChanges: CodeChangesCopy;
   remote: RemoteCopy;
   skipped: string;
@@ -166,6 +168,7 @@ export const L10N: Record<Lang, Copy> = {
       causeUnknown: "Không xác định được nguyên nhân từ mã, commit message hay issue.",
       causeUnknownTag: "Chưa xác định được nguyên nhân",
     },
+    views: { user: "Góc nhìn người dùng", technical: "Góc nhìn kỹ thuật" },
     fix: {
       title: "Cách sửa",
       what: "Đã làm gì",
@@ -201,6 +204,7 @@ export const L10N: Record<Lang, Copy> = {
     },
     codeChanges: {
       title: "Thay đổi mã trong các file chính",
+      fileRole: "File này để làm gì",
       fileWhat: "Thay đổi gì",
       fileWhy: "Vì sao",
       hunkExplain: "Giải thích",
@@ -272,12 +276,13 @@ export const L10N: Record<Lang, Copy> = {
       title: "File thay đổi và độ phủ",
       summary: (main, hunks, excluded) => `${main} tệp nguồn chính được phủ (${hunks} đoạn thay đổi); ${excluded} tệp đã loại trừ khỏi kiểm tra phủ.`,
       mainTitle: "Nguồn chính đã phủ", excludedTitle: "Đã loại trừ khỏi kiểm tra phủ",
-      note: "Test và cấu hình được tính là nguồn chính; chỉ các loại được nêu ở trên mới được bỏ qua.",
+      note: "Cấu hình được tính là nguồn chính; test, đặc tả hình thức và các loại file nêu trên được bỏ qua.",
       statuses: { added: "Mới", modified: "Sửa", deleted: "Xóa", renamed: "Đổi tên" },
       reasons: {
         generated: "Sinh tự động (generated)", lockfile: "File khóa (lockfile)",
         vendored: "Thư viện bên thứ ba (vendored)", build: "Kết quả build (build output)",
         snapshot: "Ảnh chụp test (snapshot)", binary: "Tệp nhị phân (binary)",
+        test: "File test", formal: "Đặc tả hình thức hoặc chứng minh (formal)",
       },
     },
     codeReaders: "Phần cho người đọc code",
@@ -307,6 +312,7 @@ export const L10N: Record<Lang, Copy> = {
       causeUnknown: "The cause could not be established from the code, commit message, or issue.",
       causeUnknownTag: "Cause not established",
     },
+    views: { user: "User view", technical: "Technical view" },
     fix: {
       title: "Fix",
       what: "What was done",
@@ -342,6 +348,7 @@ export const L10N: Record<Lang, Copy> = {
     },
     codeChanges: {
       title: "Code changes in main source files",
+      fileRole: "What this file is for",
       fileWhat: "What changed",
       fileWhy: "Why",
       hunkExplain: "Explanation",
@@ -422,11 +429,12 @@ export const L10N: Record<Lang, Copy> = {
       title: "Changed files and coverage",
       summary: (main, hunks, excluded) => `${main} main source files covered (${hunks} hunks); ${excluded} files excluded from coverage.`,
       mainTitle: "Main source covered", excludedTitle: "Excluded from coverage",
-      note: "Tests and configuration count as main source; only the six exclusion classes above may stay out of coverage.",
+      note: "Configuration counts as main source; tests, formal specifications, and the other classes named above stay out of coverage.",
       statuses: { added: "Added", modified: "Modified", deleted: "Deleted", renamed: "Renamed" },
       reasons: {
         generated: "Generated file", lockfile: "Lockfile", vendored: "Vendored third-party code",
         build: "Build output", snapshot: "Test snapshot", binary: "Binary file",
+        test: "Test file", formal: "Formal specification or proof",
       },
     },
     codeReaders: "For readers of code",

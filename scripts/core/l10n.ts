@@ -6,6 +6,8 @@ export interface SharedCopy {
   viewFile: string;
   sections: string;
   close: string;
+  noCode: string;
+  baseVersion: string;
   comments: Record<string, string>;
 }
 
@@ -14,6 +16,8 @@ export const SHARED_COPY: Record<Lang, SharedCopy> = {
     viewFile: "Xem file",
     sections: "Mục lục",
     close: "Đóng",
+    noCode: "Trang này không kèm mã của file.",
+    baseVersion: "Bản trước khi sửa",
     comments: {
       comment: "Bình luận", placeholder: "Viết bình luận…", hint: "Ctrl+Enter để lưu",
       save: "Lưu", cancel: "Hủy", edit: "Sửa", remove: "Xóa",
@@ -31,6 +35,8 @@ export const SHARED_COPY: Record<Lang, SharedCopy> = {
     viewFile: "View file",
     sections: "Contents",
     close: "Close",
+    noCode: "The code of this file is not in this page.",
+    baseVersion: "Base version",
     comments: {
       comment: "Comment", placeholder: "Write a comment…", hint: "Ctrl+Enter to save",
       save: "Save", cancel: "Cancel", edit: "Edit", remove: "Delete",

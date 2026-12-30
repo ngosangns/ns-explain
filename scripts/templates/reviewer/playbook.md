@@ -77,15 +77,19 @@ carries the `Field:` line already.
     "what": "Mỗi trang đơn hàng chỉ hiện 10 đơn nên nhân viên phải chuyển trang nhiều lần.",
     "who": "Nhân viên xử lý đơn hàng.",
     "when": "Mỗi khi họ xem danh sách đơn hàng.",
-    "cause": "Mã cũ đặt giới hạn 10 đơn cho mỗi trang."
+    "cause": "Mã cũ đặt giới hạn 10 đơn cho mỗi trang.",
+    "technical": "<p>Hằng số <code>pageSize</code> trong bộ lọc đơn bằng 10.</p>"
   },
   "fix": {
     "what": "Mỗi trang giờ hiện 50 đơn và nút sang trang chỉ hiện khi còn đơn.",
-    "why": "Để nhân viên xem nhiều đơn hơn trong một lần mà không phải bấm nhiều lần."
+    "why": "Để nhân viên xem nhiều đơn hơn trong một lần mà không phải bấm nhiều lần.",
+    "technical": "<p>Đổi <code>pageSize</code> thành 50; bỏ hàm xuất CSV.</p>"
   },
   "codeChanges": [
     {
       "path": "internal/orders/filter.go",
+      "role": "Chọn và chia đơn hàng thành từng trang.",
+      "user": "Mỗi trang dài hơn và lọc được theo ngày.",
       "what": "Đổi giới hạn trang từ 10 thành 50 đơn.",
       "why": "Để trang đơn hàng lấy 50 đơn mỗi lần."
     }
@@ -291,14 +295,34 @@ carries the `Field:` line already.
   "skipped": [{ "path": "go.sum", "why": "File khóa, công cụ tự sinh." }],
   "theme": "system",
   "extraHead": "",
-  "files": []
+  "files": [],
+  "translations": {
+    "en": {
+      "title": "Order pagination goes up to 50",
+      "oneLiner": "A person who opens the order page now sees 50 orders per page instead of 10.",
+      "codeChanges": [{ "role": "Picks orders and splits them into pages.", "user": "Pages are longer.", "what": "The page limit goes from 10 to 50 orders.", "why": "So the order page takes 50 orders at a time." }]
+    }
+  }
 }
 ```
+
+The `translations` example is shortened. A real overlay repeats **every** text of
+the manifest in the other language.
 
 Fields:
 
 - `template` — omit or `"reviewer"`.
 - `name` — output file name; defaults to the manifest filename stem.
+- `translations` — the second language tab: `{"en": {…}}` when `lang` is `"vi"`,
+  `{"vi": {…}}` when `lang` is `"en"`. Same shape as the manifest, text only
+  (`title`, `oneLiner`, prose fields, `label`, `explain`, `technical`, lens and
+  detail HTML, graph edge labels and `desc`, `concepts`, `terms`). Lists merge by
+  position; `{}` skips an entry. Paths, lines, diffs, ids, kinds, states, and
+  `edits[].before`/`after` are not translated. `render` names every untranslated
+  text and every overlay entry that matches nothing. Without `translations` the
+  page has one language and no tabs. Keep the two languages equal when you
+  change one after a comment: a comment on the second tab has `Field:
+  translations.<lang>.<field>`.
 - `lang` — `"vi"` (default) or `"en"`; drives section labels, the lens
   headings (Khởi tạo/Cấu trúc/Hành vi vs Creational/Structural/Behavioral),
   the concept popover label, the diagram legend, and the comment copy.
@@ -382,7 +406,7 @@ Fields:
   `SCREAMING_SNAKE`, `file.ext`, `a/b/c`, `foo()`, `data-*`) or like a status
   code, internal count, or internal duration, when the tree is flat or still
   grouped by change type, or when a leaf has no `changes`.
-  `hunks` is `[{path, line, diff, explain}]`. `path` is repo-relative.
+  `hunks` is `[{path, line, diff, explain, technical?}]`. `path` is repo-relative.
   `line` is the line in the file after the change, when the hunk still has
   one. `diff` is the unified-diff body (` `, `+`, `-` lines) for that
   behavior. `explain` is plain text. Put each hunk on the smallest feature
@@ -397,8 +421,10 @@ Fields:
   changed hunk of a main source file must be quoted in full in one hunk with a
   plain explanation. A partial quote is uncovered. Added, deleted, and renamed
   files count; a pure rename or an empty file needs a hunk with its new path,
-  a non-empty `diff` note, and a plain `explain`. Tests and configuration count
-  as main source. Only these six exclusion classes may stay out of coverage:
+  a non-empty `diff` note, and a plain `explain`. Configuration counts as main
+  source. Only these eight exclusion classes may stay out of coverage: `test`
+  (test directories and test file names), `formal` (`formal/`, `proofs/`, and
+  specification or proof files such as `.tla` or `.lean`),
   `generated` (generated path or header), `lockfile` (lock files), `vendored`
   (vendored third-party directories), `build` (build output paths and
   minified files), `snapshot` (test snapshots), and `binary` (binary
@@ -426,7 +452,9 @@ Fields:
   `data-desc`, node `desc`, `terms`, and the hunk `explain`.
 - `problem` — required for every reviewer explanation with a `target`
   (missing exits code 2), shown right after `background`. It is
-  `{what, who, when, cause?, causeState?}`: what was wrong or missing, who saw
+  `{what, who, when, cause?, causeState?, technical}` (`technical`: HTML fragment
+  for code readers, shown beside the plain fields; `render` warns when missing):
+  what was wrong or missing, who saw
   it, when they saw it, and why it happened. Take the cause from the code,
   commit message, or issue; when it cannot be established, set
   `causeState: "unknown"` and leave `cause` out — the page says the cause cannot
@@ -435,15 +463,18 @@ Fields:
   warns on leaks and missing fields, and when `causeState` is `known` with no
   `cause`.
 - `fix` — required for every reviewer explanation with a `target` (missing exits
-  code 2), shown right after the problem. It is `{what, why}`: what was done,
-  and why this way was chosen. Both are plain fields under the same rule.
+  code 2), shown right after the problem. It is `{what, why, technical}`: what
+  was done and why this way, both plain fields under the same rule, plus the
+  `technical` HTML fragment for code readers.
 - `codeChanges` — required for every `change` explanation with a `target`
   (missing exits code 2), shown after the fix and before the plain terms. It is
-  a list of `{path, what, why}`, one entry for every main source file in the
-  coverage list. Missing a main source file exits code 2. `what` and `why` say
-  what changed in that file and why; code names belong here. It is tied to the
-  coverage rule: each entry shows the file's real changed hunks from
-  `featureTree`, each real unified diff beside the hunk's plain `explain`.
+  a list of `{path, role, user, what, why}`, one entry for every main source file
+  in the coverage list (no tests, no formal specifications). Missing a main
+  source file exits code 2. `role` says what the file is for; `user` is the plain
+  user view; `what` and `why` are the technical view and may name code. The page
+  groups the files under the `featureTree` labels of their hunks and opens each
+  file to its real diffs, each beside the hunk's `explain` and optional
+  `technical` string.
 - `evidence` — shown after the code changes and before the plain terms on every
   reviewer page. With a `target`, a missing field warns; use `evidence: []` when
   none was found and the page states that. Each item is

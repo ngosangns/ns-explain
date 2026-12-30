@@ -50,7 +50,8 @@ function repo() {
     );
     const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
     const err = run.stderr.toString();
-    const warnings = err.split("\n").filter((l) => l.startsWith("warning: ")).map((l) => l.slice(9));
+    const warnings = err.split("\n").filter((l) => l.startsWith("warning: ")).map((l) => l.slice(9))
+      .filter((w) => !w.startsWith("translations."));
     const html = run.exitCode === 0 ? readFileSync(out, "utf8") : "";
     return { exitCode: run.exitCode, err, warnings, html, wrote: existsSync(out) };
   };
@@ -74,8 +75,9 @@ const problem = {
   who: "Staff who use the page.",
   when: "When they open the page.",
   cause: "The old code kept the old values.",
+  technical: "<p>The code reads the new value.</p>",
 };
-const fix = { what: "The two values were changed to the new numbers.", why: "This corrects what staff see on the page." };
+const fix = { what: "The two values were changed to the new numbers.", why: "This corrects what staff see on the page.", technical: "<p>The code reads the new value.</p>" };
 const behavior = { cases: [{ trigger: "When the page opens.", before: "The old values show.", after: "The new values show." }] };
 const featureChange = {
   kind: "modified", old: "old values", new: "new values", behavior,
@@ -85,7 +87,7 @@ const featureChange = {
   ],
 };
 const tree = [{ label: "page values", changes: [featureChange] }];
-const codeChanges = [{ path: "src/a.ts", what: "Both values in the page source changed.", why: "To show the new numbers." }];
+const codeChanges = [{ path: "src/a.ts", role: "Holds the page values.", user: "The page shows the new values.", what: "Both values in the page source changed.", why: "To show the new numbers." }];
 const baseManifest = (extra: Record<string, unknown> = {}) => ({
   case: "change",
   plainTerms: "<p>The page now shows the new values.</p>",
@@ -167,7 +169,7 @@ describe("problem, fix, and per-file code changes", () => {
     const r = changedRepo();
     const unknown = r.render(baseManifest({
       target: { base: r.base, head: r.head },
-      problem: { what: problem.what, who: problem.who, when: problem.when, causeState: "unknown" },
+      problem: { what: problem.what, who: problem.who, when: problem.when, causeState: "unknown", technical: problem.technical },
     }));
     expect(unknown.exitCode).toBe(0);
     expect(unknown.warnings).toEqual([]);

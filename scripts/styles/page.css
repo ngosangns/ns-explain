@@ -65,9 +65,23 @@
   .nsx-fold-sum { display: flex; align-items: center; gap: 0.75rem; min-block-size: 2rem; border-radius: 0.5rem; list-style: none; }
   .nsx-fold-sum::-webkit-details-marker { display: none; }
   .nsx-fold-sum > h2 { min-inline-size: 0; overflow-wrap: anywhere; }
+  /* The chevron sits by the heading it opens, not at the far edge of the card. */
+  .nsx-fold-sum > .disclosure__indicator { flex: none; margin-inline-start: 0; }
   .nsx-fold[open] > .nsx-fold-sum > .disclosure__indicator { rotate: 180deg; }
   .nsx-fold-body.disclosure__body { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.75rem 0 0; }
   @media (pointer: coarse) { .nsx-fold-sum { min-block-size: 2.75rem; } }
+
+  /* Language tabs stay under the phone top bar; linked sections must clear both. */
+  .nsx-bilingual :is(section.card, .nsx-cc-hunk, .nsx-comp, .nsx-j-step) { scroll-margin-block-start: 4rem; }
+  @media (width < 48rem) { .nsx-bilingual :is(section.card, .nsx-cc-hunk, .nsx-comp, .nsx-j-step) { scroll-margin-block-start: 7.5rem; } }
+
+  /* A path that cuts in the middle: folders shrink, the file name stays. */
+  .nsx-path { display: flex; min-inline-size: 0; max-inline-size: 100%; }
+  .nsx-path-head, .nsx-path-parent { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nsx-path-head { flex: 0 100 auto; }
+  .nsx-path-parent { flex: 0 1 auto; }
+  .nsx-path-file { flex: none; max-inline-size: 100%; overflow-wrap: anywhere; }
+  .nsx-ba-file.button { min-inline-size: 0; max-inline-size: 100%; block-size: auto; white-space: normal; }
 
   /* Words that open a popover: HeroUI has no inline "explain this word" trigger. */
   .ref { font-family: var(--font-mono); font-size: 0.9em; border-bottom: 1px dashed currentColor; cursor: pointer; }
@@ -218,7 +232,7 @@
 
 /* Print: the page as a document. */
 @media print {
-  .nsx-shell-nav, .nsx-c-ui, .cy-fullscreen, #ref-popover, .nsx-filter { display: none !important; }
+  .nsx-shell-nav, .nsx-tabs, .nsx-c-ui, .cy-fullscreen, #ref-popover, .nsx-filter { display: none !important; }
   .card { box-shadow: none; border: 1px solid var(--border); break-inside: auto; }
   h2, h3 { break-after: avoid; }
   /* The graph is a bitmap drawn for the screen: scale it down to the paper. */

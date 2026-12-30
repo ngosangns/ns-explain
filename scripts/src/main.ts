@@ -1,5 +1,6 @@
 import { mountComments } from "./comments.ts";
 import { mountDiagrams } from "./diagram.ts";
+import { mountLang } from "./lang.ts";
 import { mountPage } from "./page.ts";
 import { mountFolds } from "./reveal.ts";
 
@@ -7,6 +8,8 @@ function boot(): void {
   mountPage();
   mountDiagrams();
   mountComments();
+  mountLang();
+  // After the stored language: a link in the address wins over it.
   mountFolds();
   document.addEventListener("click", (event) => {
     const target = event.target;
@@ -15,7 +18,8 @@ function boot(): void {
       const path = evidence.dataset.nsxOpenPath ?? "";
       const line = Number(evidence.dataset.nsxOpenLine);
       if (path) {
-        document.dispatchEvent(new CustomEvent("ns:open-file", { detail: { path, line: Number.isFinite(line) && line > 0 ? line : undefined } }));
+        const base = evidence.dataset.nsxOpenBase === "1";
+        document.dispatchEvent(new CustomEvent("ns:open-file", { detail: { path, base, line: Number.isFinite(line) && line > 0 ? line : undefined } }));
       }
       return;
     }

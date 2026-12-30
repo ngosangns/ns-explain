@@ -4,44 +4,48 @@
   "title": "Orders page shows 50 rows instead of 10",
   "oneLiner": "Orders page shows 50 rows per page instead of 10.",
   "background": {
-    "product": "Trang đơn hàng là công cụ nội bộ để xem và xử lý đơn hàng của cửa hàng.",
-    "users": "Nhân viên xử lý đơn hàng dùng trang này hằng ngày.",
-    "area": "Phần thay đổi là cách trang chia danh sách đơn thành từng trang và nút tải file CSV.",
-    "problem": "Trước đây mỗi trang chỉ hiện 10 đơn nên phải chuyển trang nhiều lần, và trang còn nút tải file CSV.",
+    "product": "The orders page is an internal tool to view and handle the shop's orders.",
+    "users": "Staff who handle orders use it every day.",
+    "area": "The part that changes is how the page splits the order list into pages, and its CSV download button.",
+    "problem": "Each page showed only 10 orders, so staff changed pages often, and the page still had a CSV download button.",
     "terms": [
       {
-        "term": "trang đơn hàng",
-        "explain": "Màn hình liệt kê các đơn hàng."
+        "term": "orders page",
+        "explain": "The screen that lists the orders."
       },
       {
         "term": "CSV",
-        "explain": "Một loại file bảng đơn giản, mở được bằng bảng tính."
+        "explain": "A simple table file that a spreadsheet opens."
       },
       {
         "term": "hunk",
-        "explain": "Một đoạn mã thay đổi."
+        "explain": "One block of changed code."
       },
       {
         "term": "commit",
-        "explain": "Một bản lưu mã tại một thời điểm."
+        "explain": "One saved version of the code."
       }
     ]
   },
   "problem": {
-    "what": "Mỗi trang đơn hàng chỉ hiện 10 đơn nên nhân viên phải bấm chuyển trang nhiều lần.",
-    "who": "Nhân viên xử lý đơn hàng thấy điều này khi mở trang đơn hàng.",
-    "when": "Mỗi lần họ xem danh sách đơn hàng.",
-    "cause": "Mã cũ đặt mỗi trang chỉ có 10 đơn."
+    "what": "Each orders page showed only 10 orders, so staff had to change pages many times.",
+    "who": "Staff who handle orders, when they open the orders page.",
+    "when": "Every time they look at the order list.",
+    "cause": "The old code put only 10 orders on a page.",
+    "technical": "<p>The page size constant was 10.</p>"
   },
   "fix": {
-    "what": "Mỗi trang đơn hàng giờ hiện 50 đơn và nút sang trang chỉ hiện khi còn đơn.",
-    "why": "Để nhân viên xem được nhiều đơn hơn trong một lần mà không phải bấm nhiều lần."
+    "what": "Each orders page now shows 50 orders, and the next button shows only while orders remain.",
+    "why": "So staff see more orders at once without many clicks.",
+    "technical": "<p>The constant goes to 50 and the reply says if more orders follow.</p>"
   },
   "codeChanges": [
     {
       "path": "orders/filter.ts",
-      "what": "Đổi giới hạn mỗi trang từ 10 đơn thành 50 đơn.",
-      "why": "Để trang đơn hàng lấy 50 đơn mỗi lần."
+      "role": "Splits the order list into pages.",
+      "user": "Each page lists more orders.",
+      "what": "The page limit goes from 10 to 50 orders.",
+      "why": "So the orders page takes 50 orders at a time."
     }
   ],
   "evidence": [],
@@ -405,5 +409,278 @@
         ]
       }
     ]
+  },
+  "translations": {
+    "vi": {
+      "background": {
+        "terms": [
+          {
+            "term": "trang đơn hàng",
+            "explain": "Màn hình liệt kê các đơn hàng."
+          },
+          {
+            "term": "CSV",
+            "explain": "Một loại file bảng đơn giản, mở được bằng bảng tính."
+          },
+          {
+            "term": "hunk",
+            "explain": "Một đoạn mã thay đổi."
+          },
+          {
+            "term": "commit",
+            "explain": "Một bản lưu mã tại một thời điểm."
+          }
+        ],
+        "product": "Trang đơn hàng là công cụ nội bộ để xem và xử lý đơn hàng của cửa hàng.",
+        "users": "Nhân viên xử lý đơn hàng dùng trang này hằng ngày.",
+        "area": "Phần thay đổi là cách trang chia danh sách đơn thành từng trang và nút tải file CSV.",
+        "problem": "Trước đây mỗi trang chỉ hiện 10 đơn nên phải chuyển trang nhiều lần, và trang còn nút tải file CSV."
+      },
+      "problem": {
+        "what": "Mỗi trang đơn hàng chỉ hiện 10 đơn nên nhân viên phải bấm chuyển trang nhiều lần.",
+        "who": "Nhân viên xử lý đơn hàng thấy điều này khi mở trang đơn hàng.",
+        "when": "Mỗi lần họ xem danh sách đơn hàng.",
+        "cause": "Mã cũ đặt mỗi trang chỉ có 10 đơn.",
+        "technical": "<p>Hằng số số đơn mỗi trang bằng 10.</p>"
+      },
+      "fix": {
+        "what": "Mỗi trang đơn hàng giờ hiện 50 đơn và nút sang trang chỉ hiện khi còn đơn.",
+        "why": "Để nhân viên xem được nhiều đơn hơn trong một lần mà không phải bấm nhiều lần.",
+        "technical": "<p>Hằng số tăng lên 50 và phản hồi báo còn đơn hay không.</p>"
+      },
+      "codeChanges": [
+        {
+          "what": "Đổi giới hạn mỗi trang từ 10 đơn thành 50 đơn.",
+          "why": "Để trang đơn hàng lấy 50 đơn mỗi lần.",
+          "role": "Chia danh sách đơn thành từng trang.",
+          "user": "Mỗi trang liệt kê nhiều đơn hơn."
+        }
+      ],
+      "title": "Trang đơn hàng hiện 50 dòng thay vì 10",
+      "oneLiner": "Trang đơn hàng hiện 50 dòng mỗi trang thay vì 10.",
+      "featureTree": [
+        {
+          "label": "trang đơn hàng",
+          "children": [
+            {
+              "label": "phân trang",
+              "children": [
+                {
+                  "label": "số dòng mỗi trang",
+                  "changes": [
+                    {
+                      "old": "10 dòng mỗi trang",
+                      "new": "50 dòng mỗi trang",
+                      "hunks": [
+                        {
+                          "explain": "Mỗi trang giờ liệt kê 50 đơn thay vì 10."
+                        }
+                      ],
+                      "behavior": {
+                        "cases": [
+                          {
+                            "trigger": "Ai đó mở một trang đơn hàng.",
+                            "before": "Trang liệt kê mười đơn.",
+                            "after": "Trang liệt kê năm mươi đơn.",
+                            "evidence": [
+                              {
+                                "note": "Mã gốc đặt số đơn mỗi trang là 10."
+                              },
+                              {
+                                "note": "File được giải thích đặt số đơn mỗi trang là 50."
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "plainTerms": "<p>Ai đó mở trang đơn hàng. Trước đây họ thấy mười đơn và phải bấm sang trang nhiều lần.</p><p>Giờ họ thấy năm mươi đơn một lúc. Nút sang trang chỉ hiện khi còn đơn.</p>",
+      "behavior": {
+        "cases": [
+          {
+            "trigger": "Ai đó mở trang đơn hàng.",
+            "before": "Trang hiện mười đơn một lần.",
+            "after": "Trang hiện năm mươi đơn một lần.",
+            "evidence": [
+              {
+                "note": "Mã gốc đặt số đơn mỗi trang là 10."
+              },
+              {
+                "note": "File được giải thích đặt số đơn mỗi trang là 50."
+              }
+            ]
+          },
+          {
+            "trigger": "Số đơn còn lại ít hơn một trang.",
+            "before": "Trang cuối hiện tối đa mười đơn.",
+            "after": "Trang cuối hiện tối đa năm mươi đơn."
+          },
+          {
+            "trigger": "Không tải được đơn hàng.",
+            "before": "Trang báo rằng không tải được đơn hàng.",
+            "after": "Thông báo lỗi vẫn như cũ; thay đổi này không sửa cách xử lý lỗi."
+          }
+        ]
+      },
+      "endToEndFlows": [
+        {
+          "title": "Xem một trang đơn hàng",
+          "steps": [
+            {
+              "plain": "Ai đó mở trang đơn hàng.",
+              "detail": "<p>Trang xin <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Trả lời yêu cầu xem một trang đơn.\">handleListOrders</span> một trang đơn.</p>",
+              "terms": [
+                {
+                  "explain": "Phần của dịch vụ đơn hàng trả lời yêu cầu xem một trang."
+                }
+              ]
+            },
+            {
+              "plain": "Trang xin một trang đơn và nhận lại một trang.",
+              "detail": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Trả lời yêu cầu xem một trang đơn.\">handleListOrders</span> gọi <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cắt một trang ra khỏi toàn bộ danh sách đơn.\">pageOfOrders</span> để lấy các dòng và đọc <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"Một trang chứa bao nhiêu đơn.\">PAGE_SIZE</span>.</p>",
+              "terms": [
+                {
+                  "explain": "Một trang chứa bao nhiêu dòng: trước là 10, giờ là 50."
+                }
+              ],
+              "before": "Trước đây trang xin mười dòng và hiện mười dòng.",
+              "trigger": "Khi trang xin một trang đơn."
+            },
+            {
+              "plain": "Người dùng thấy danh sách dài hơn: năm mươi đơn thay vì mười.",
+              "detail": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Báo cho trang biết có cần nút sang trang không.\">hasMore</span> đúng khi còn một trang đang chờ, nên nút sang trang vẫn hiện.</p>",
+              "terms": [
+                {
+                  "explain": "Một giá trị có hoặc không, cho trang biết có cần nút sang trang."
+                }
+              ]
+            }
+          ],
+          "untraced": [
+            "Chưa lần theo phần vẽ từng dòng đơn trên màn hình."
+          ]
+        }
+      ],
+      "components": [
+        {
+          "name": "trang đơn hàng",
+          "what": "Màn hình nơi người dùng mở danh sách đơn.",
+          "receives": "Yêu cầu mở trang và một trang đơn.",
+          "handsOn": "Danh sách đơn trên màn hình, hoặc một câu báo lỗi.",
+          "detail": "<p>Trang vẽ các dòng qua <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Trả lời yêu cầu xem một trang đơn.\">handleListOrders</span>.</p>",
+          "terms": [
+            {
+              "explain": "Phần của dịch vụ đơn hàng trả lời yêu cầu xem một trang."
+            }
+          ],
+          "untraced": [
+            "Chưa lần theo phần vẽ từng dòng đơn trên màn hình."
+          ]
+        },
+        {
+          "name": "bộ xử lý yêu cầu đơn hàng",
+          "what": "Nhận yêu cầu xem một trang đơn từ màn hình và nhờ bộ cắt trang cắt đúng trang đó.",
+          "receives": "Yêu cầu xem một trang đơn từ màn hình.",
+          "handsOn": "Các dòng của trang đó và còn trang sau hay không.",
+          "detail": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Trả lời yêu cầu xem một trang đơn.\">handleListOrders</span> gọi <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cắt một trang ra khỏi toàn bộ danh sách đơn.\">pageOfOrders</span> và đọc <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Báo cho trang biết có cần nút sang trang không.\">hasMore</span>.</p>",
+          "terms": [
+            {
+              "explain": "Phần của dịch vụ đơn hàng trả lời yêu cầu xem một trang."
+            },
+            {
+              "explain": "Một giá trị có hoặc không, cho trang biết có cần nút sang trang."
+            }
+          ]
+        },
+        {
+          "name": "bộ cắt trang",
+          "what": "Cắt toàn bộ danh sách đơn thành một trang.",
+          "receives": "Toàn bộ danh sách đơn và số trang cần hiện.",
+          "handsOn": "Chỉ các đơn thuộc trang đó.",
+          "before": "Trước đây bộ cắt trang giữ mười đơn mỗi trang.",
+          "detail": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cắt một trang ra khỏi toàn bộ danh sách đơn.\">pageOfOrders</span> đọc <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"Một trang chứa bao nhiêu đơn.\">PAGE_SIZE</span>, giờ là 50 dòng mỗi trang.</p>",
+          "terms": [
+            {
+              "explain": "Một trang chứa bao nhiêu dòng: trước là 10, giờ là 50."
+            }
+          ]
+        }
+      ],
+      "lenses": {
+        "creational": "<p>Không tạo thêm gì mới. <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"Một trang chứa bao nhiêu đơn.\">PAGE_SIZE</span> là hằng số cả hai hàm cùng đọc; chỉ giá trị của nó đổi.</p>",
+        "structural": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Trả lời yêu cầu xem một trang đơn.\">handleListOrders</span> xin <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cắt một trang ra khỏi toàn bộ danh sách đơn.\">pageOfOrders</span> các dòng. Cả hai đọc <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"Một trang chứa bao nhiêu đơn.\">PAGE_SIZE</span>, nên số dòng mỗi trang nằm ở một chỗ.</p>",
+        "behavioral": "<p>Với 120 đơn, trang 0 trả 50 dòng và <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Báo cho trang biết có cần nút sang trang không.\">hasMore</span> đúng; trang 2 trả 20 dòng cuối và <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Báo cho trang biết có cần nút sang trang không.\">hasMore</span> sai.</p>"
+      },
+      "pseudocode": [
+        {
+          "title": "Liệt kê một trang đơn",
+          "code": "khi có yêu cầu danh sách:\n  rows = đơn từ vị trí page * 50, tối đa 50 dòng\n  hasMore = (page + 1) * 50 < tổng số đơn\n  trả về rows và hasMore"
+        }
+      ],
+      "graph": {
+        "labels": {
+          "structural": "Cấu trúc",
+          "creational": "Khởi tạo",
+          "behavioral": "Hành vi"
+        },
+        "nodes": [
+          {
+            "desc": "Module đơn hàng."
+          },
+          {
+            "desc": "Trả lời yêu cầu xem một trang đơn."
+          },
+          {
+            "desc": "Cắt một trang ra khỏi toàn bộ danh sách đơn."
+          },
+          {
+            "desc": "Một trang chứa bao nhiêu đơn: trước là 10, giờ là 50."
+          },
+          {
+            "desc": "Báo cho trang biết còn trang đơn khác hay không."
+          }
+        ],
+        "edges": [
+          {
+            "label": "hỏi",
+            "decides": "những dòng nào"
+          },
+          {
+            "label": "đọc",
+            "decides": "số dòng"
+          },
+          {
+            "label": "đọc",
+            "decides": "còn trang sau"
+          }
+        ],
+        "flows": [
+          {
+            "title": "Liệt kê một trang",
+            "steps": [
+              {
+                "note": "Có yêu cầu xem một số trang"
+              },
+              {
+                "note": "Bộ xử lý xin các dòng của trang đó"
+              },
+              {
+                "note": "Phép cắt đọc PAGE_SIZE: 50 dòng"
+              },
+              {
+                "note": "Bộ xử lý so (page + 1) * 50 với tổng để đặt hasMore"
+              }
+            ]
+          }
+        ]
+      }
+    }
   }
 }

@@ -73,7 +73,10 @@ function sectionHeading(from: Element | null): string {
 /** Manifest path of the innermost `data-nsx-field` at or above `from`, inside `main`. */
 function fieldOf(from: Element | null, main: Element): string {
   const holder = from?.closest<HTMLElement>("[data-nsx-field]");
-  return holder && main.contains(holder) ? (holder.dataset.nsxField ?? "") : "";
+  if (!holder || !main.contains(holder) || !holder.dataset.nsxField) return "";
+  // A block of the second language tab points at its text in the manifest's translations.
+  const panel = holder.closest<HTMLElement>("[data-nsx-panel]");
+  return panel?.dataset.nsxPrefix ? `translations.${panel.dataset.nsxPanel}.${holder.dataset.nsxField}` : holder.dataset.nsxField;
 }
 
 /** Key the page runtime stores in `#ref-popover[data-key]` for the span that opened it. */
@@ -86,7 +89,7 @@ function triggerKey(node: HTMLElement): string {
 
 export function createTargets(t: CommentStrings, main: HTMLElement) {
   const popEl = document.getElementById("ref-popover");
-  const diagramEl = (): Element => main.querySelector(".lens-diagram") ?? main;
+  const diagramEl = (): Element => main.querySelector("[data-nsx-panel]:not([hidden]) .lens-diagram") ?? main.querySelector(".lens-diagram") ?? main;
 
   /** A stable CSS path for an element the page keeps, so a saved comment finds its place after a reload. */
   function locatorOf(el: Element): string {

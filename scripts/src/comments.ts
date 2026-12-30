@@ -51,6 +51,7 @@ interface CommentUi {
   name?: string;
   title?: string;
   comments?: Partial<CommentStrings>;
+  byLang?: Record<string, { comments?: Partial<CommentStrings> }>;
 }
 
 interface ReviewComment {
@@ -216,6 +217,20 @@ export function mountComments(): void {
   panel.setAttribute("aria-label", t.list);
 
   document.body.append(hoverBtn, selBtn, composer, dock, panel);
+
+  // The comment buttons speak the language of the tab on screen.
+  document.addEventListener("ns:lang", (event) => {
+    const lang = (event as CustomEvent<{ lang: string }>).detail.lang;
+    Object.assign(t, ui.byLang?.[lang]?.comments ?? {});
+    for (const button of [hoverBtn, selBtn]) {
+      button.setAttribute("aria-label", t.comment);
+      button.title = t.comment;
+    }
+    composer.setAttribute("aria-label", t.comment);
+    panel.setAttribute("aria-label", t.list);
+    closeComposer();
+    refresh();
+  });
 
   // --- helpers -------------------------------------------------------------
 

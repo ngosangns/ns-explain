@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { escAttr, escHtml, escJson } from "./html.ts";
 import { inlineSafe, library, packedLibrary, pageStyles } from "./assets.ts";
 import { ICONS } from "./icons.ts";
+import { prefixIds } from "./i18n.ts";
 import type { Concept } from "./concepts.ts";
 import { SHARED_COPY } from "./l10n.ts";
 import type { Lang } from "./template.ts";
@@ -72,28 +73,54 @@ function withDiagramSkeleton(sections: string, lang: "vi" | "en"): string {
 
 export interface NavItem { id: string; title: string }
 
+const LANG_NAME: Record<Lang, string> = { vi: "Tiếng Việt", en: "English" };
+
+/** One language of the page: its menu, header and sections, already with their own ids. */
+interface Panel extends PageInput { prefix: string }
+
 // The `side` layout of the shared AppShell: a section menu beside the page from 768px, a Sections button above it below that.
-function navigation(items: NavItem[], label: string): { sidebar: string; phonebar: string } {
-  const links = (extra: string) => items.map((i) =>
-    `<a class="button button--ghost button--full-width justify-start h-auto min-h-9 py-1.5 text-start whitespace-normal ${extra}" href="#${escAttr(i.id)}">${escHtml(i.title)}</a>`,
-  ).join("");
+function navigation(panels: Panel[]): { sidebar: string; phonebar: (sticky: string) => string } {
+  const menus = panels.map((panel, i) => {
+    const shared = SHARED_COPY[panel.lang];
+    const links = panel.nav.map((item) =>
+      `<a class="button button--ghost button--full-width justify-start h-auto min-h-9 py-1.5 text-start whitespace-normal" href="#${escAttr(panel.prefix + item.id)}">${escHtml(item.title)}</a>`,
+    ).join("");
+    const only = panels.length > 1 ? ` data-nsx-only="${panel.lang}" lang="${panel.lang}"${i ? " hidden" : ""}` : "";
+    return `<nav class="flex flex-col gap-1" aria-label="${escAttr(shared.sections)}"${only}>${links}</nav>`;
+  }).join("");
+  const label = SHARED_COPY[panels[0].lang].sections;
   const brand = `<div class="nsx-brand flex items-center gap-2 text-lg font-semibold whitespace-nowrap">${brandIcon(24, "nsx-brand-icon size-6 shrink-0")}<span>ns-explain</span></div>`;
   const sidebar = `<aside class="nsx-shell-nav sticky top-0 flex h-dvh w-60 shrink-0 flex-col gap-1 overflow-y-auto px-3 max-md:hidden">
     <div class="px-3 py-5">${brand}</div>
-    <nav class="flex flex-col gap-1 pb-4" aria-label="${escAttr(label)}">${links("")}</nav>
+    <div class="pb-4">${menus}</div>
   </aside>`;
-  const phonebar = `<header class="nsx-shell-nav sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2 md:hidden">
+  const phonebar = (sticky: string) => `<header class="nsx-shell-nav ${sticky}flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2 md:hidden">
       ${brand}
-      <button type="button" class="button button--ghost" popovertarget="nsx-sections">${ICONS.list}${escHtml(label)}</button>
-      <div id="nsx-sections" popover="auto" class="popover fixed start-auto end-4 top-16 bottom-auto m-0 max-h-[70dvh] w-64 overflow-y-auto p-2"><nav class="flex flex-col gap-1" aria-label="${escAttr(label)}">${links("")}</nav></div>
+      <button type="button" class="button button--ghost" popovertarget="nsx-sections">${ICONS.list}<span class="nsx-sections-label">${escHtml(label)}</span></button>
+      <div id="nsx-sections" popover="auto" class="popover fixed start-auto end-4 top-16 bottom-auto m-0 max-h-[70dvh] w-64 overflow-y-auto p-2">${menus}</div>
     </header>`;
   return { sidebar, phonebar };
 }
 
-export interface ShellInput {
+/** The language tabs, kept on screen above the content together with the phone top bar. */
+function tabs(panels: Panel[]): string {
+  const buttons = panels.map((panel, i) =>
+    `<button type="button" role="tab" id="nsx-tab-${panel.lang}" lang="${panel.lang}" data-nsx-tab="${panel.lang}" aria-controls="nsx-panel-${panel.lang}" aria-selected="${!i}" tabindex="${i ? -1 : 0}" class="button button--sm ${i ? "button--ghost" : "button--secondary"}">${LANG_NAME[panel.lang]}</button>`,
+  ).join("");
+  return `<div role="tablist" aria-label="Ngôn ngữ / Language" class="nsx-tabs flex gap-1 border-b border-border bg-surface px-4 py-1.5 md:px-8">${buttons}</div>`;
+}
+
+function pageBody(panel: Panel): string {
+  const note = panel.note ? `\n          <p class="text-sm wrap-anywhere text-muted" data-nsx-field="target">${panel.note}</p>` : "";
+  return `<header class="nsx-head flex flex-col gap-1">
+          <h1 class="text-2xl font-semibold tracking-tight wrap-anywhere md:text-3xl">${escHtml(panel.title)}</h1>
+          <p class="text-base wrap-anywhere text-muted" data-nsx-field="oneLiner">${panel.oneLiner}</p>${note}
+        </header>
+        ${withDiagramSkeleton(panel.sections, panel.lang)}`;
+}
+
+export interface PageInput {
   lang: Lang;
-  /** Report name, used by the comment layer in the copied report. */
-  name: string;
   title: string;
   /** Concept-wrapped HTML for the header summary. */
   oneLiner: string;
@@ -101,17 +128,24 @@ export interface ShellInput {
   note?: string;
   /** Every <section> after the header. */
   sections: string;
-  /** Repo-relative path -> file body. */
-  store: Record<string, string>;
-  concepts: Concept[];
-  theme?: string;
-  extraHead?: string;
-  /** Extra CSS, put in a <style> after the base styles. */
-  css?: string;
   /** Sections the menu links to, in page order. */
   nav: NavItem[];
+  concepts: Concept[];
+  /** Extra CSS, put in a <style> after the base styles. */
+  css?: string;
   /** Merged into the #nsx-ui JSON. name, title and comments always come from the shell; `comments` is merged over the shared strings. */
   ui?: Record<string, unknown>;
+}
+
+export interface ShellInput {
+  /** Report name, used by the comment layer in the copied report. */
+  name: string;
+  /** One entry per language. The first one is the manifest's own and opens first. */
+  pages: PageInput[];
+  /** Repo-relative path -> file body. */
+  store: Record<string, string>;
+  theme?: string;
+  extraHead?: string;
 }
 
 // Build src/main.ts (diagram viewer + page runtime) to one IIFE and make it
@@ -142,43 +176,71 @@ export async function clientBundle(): Promise<string> {
 
 /** The finished HTML document: shell + sections + stores + bundle. */
 export async function renderShell(input: ShellInput): Promise<string> {
-  const shared = SHARED_COPY[input.lang];
+  const bilingual = input.pages.length > 1;
+  const panels: Panel[] = input.pages.map((page, i) => {
+    const prefix = i ? `${page.lang}-` : "";
+    return { ...page, prefix, sections: prefix ? prefixIds(page.sections, prefix) : page.sections };
+  });
+  const [first] = panels;
   const fixedTheme = input.theme && input.theme !== "system" ? input.theme : "";
   const dark = DARK_THEMES.has(fixedTheme);
-  const { sidebar, phonebar } = navigation(input.nav, shared.sections);
+  const { sidebar, phonebar } = navigation(panels);
+  const body = bilingual
+    ? panels.map((panel, i) =>
+      `<div role="tabpanel" id="nsx-panel-${panel.lang}" aria-labelledby="nsx-tab-${panel.lang}" lang="${panel.lang}" data-nsx-panel="${panel.lang}" data-nsx-prefix="${panel.prefix}" class="flex flex-col gap-4 md:gap-6"${i ? " hidden" : ""}>
+        ${pageBody(panel)}
+        </div>`).join("\n        ")
+    : pageBody(first);
+  const sections = panels.map((panel) => panel.sections).join("");
   // Diagram and highlighting code goes in only when the page has something for it.
   const libs: string[] = [];
-  if (input.sections.includes('class="graph-model"')) {
+  if (sections.includes('class="graph-model"')) {
     libs.push(await packedLibrary("cytoscape.min.js"), await packedLibrary("dagre.min.js"), await packedLibrary("cytoscape-dagre.js"));
   }
-  if (Object.keys(input.store).length || input.sections.includes("language-")) libs.push(await library("highlight.min.js"));
-  const styles = await pageStyles(input.title + input.oneLiner + (input.note ?? "") + input.sections + JSON.stringify([input.store, input.concepts]));
+  if (Object.keys(input.store).length || sections.includes("language-")) libs.push(await library("highlight.min.js"));
+  const concepts = panels.flatMap((panel) => panel.concepts.map((concept) => ({ ...concept, lang: panel.lang })));
+  const styles = await pageStyles(
+    body + panels.map((panel) => panel.title).join("") + JSON.stringify([input.store, concepts]),
+  );
+  const css = [...new Set(panels.map((panel) => panel.css).filter(Boolean))].join("\n");
+  const uiOf = (panel: Panel) => {
+    const shared = SHARED_COPY[panel.lang];
+    return {
+      viewFile: shared.viewFile,
+      sections: shared.sections,
+      close: shared.close,
+      noCode: shared.noCode,
+      baseVersion: shared.baseVersion,
+      ...panel.ui,
+      title: panel.title,
+      comments: { ...shared.comments, ...(panel.ui?.comments as Record<string, string> | undefined) },
+    };
+  };
   const map: Record<string, string> = {
-    LANG: input.lang,
-    TITLE: escHtml(input.title),
-    ONELINER: input.oneLiner,
-    NOTE: input.note ? `\n          <p class="text-sm wrap-anywhere text-muted" data-nsx-field="target">${input.note}</p>` : "",
+    LANG: first.lang,
+    TITLE: escHtml(first.title),
+    BODY: body,
+    BODY_CLASS: bilingual ? " nsx-bilingual" : "",
+    TOPBAR: bilingual
+      ? `<div class="sticky top-0 z-30">\n    ${phonebar("")}\n    ${tabs(panels)}\n    </div>`
+      : phonebar("sticky top-0 z-30 "),
     THEME_ATTR: fixedTheme ? ` data-theme="${dark ? "dark" : "light"}"${dark ? ' class="dark"' : ""}` : "",
     THEME_SCRIPT: fixedTheme ? "" : SYSTEM_THEME_SCRIPT,
     EXTRA_HEAD: input.extraHead || "",
-    CSS: input.css ? `\n<style>\n${input.css}\n</style>` : "",
-    SECTIONS: withDiagramSkeleton(input.sections, input.lang),
+    CSS: css ? `\n<style>\n${css}\n</style>` : "",
     CSP: input.extraHead ? "" : CSP,
     STYLES: styles,
     SIDEBAR: sidebar,
-    PHONEBAR: phonebar,
-    CLOSE: escAttr(shared.close),
+    CLOSE: escAttr(SHARED_COPY[first.lang].close),
     ICON_X: ICONS.x,
     LIBS: libs.length ? libs.join("\n") + "\n" : "",
     FILE_STORE: escJson(input.store),
-    CONCEPTS: escJson(input.concepts),
+    CONCEPTS: escJson(concepts),
     FAVICON: BRAND_FAVICON,
     UI: escJson({
-      viewFile: shared.viewFile,
-      ...input.ui,
+      ...uiOf(first),
       name: input.name,
-      title: input.title,
-      comments: { ...shared.comments, ...(input.ui?.comments as Record<string, string> | undefined) },
+      ...(bilingual ? { byLang: Object.fromEntries(panels.map((panel) => [panel.lang, uiOf(panel)])) } : {}),
     }),
   };
 

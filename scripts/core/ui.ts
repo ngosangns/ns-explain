@@ -21,7 +21,7 @@ const FOLD_OPEN: Record<string, boolean> = {
   // Plain material a non-code reader follows, and the point of a review or wording page.
   behavior: true, endToEndFlows: true, review: true, edits: true,
   // Long or code-reader material.
-  howToReview: false, codeChanges: false, evidence: false, components: false, featureTree: false, coverage: false,
+  howToReview: false, evidence: false, components: false, featureTree: false, coverage: false,
   "lenses-creational": false, "lenses-structural": false, "lenses-behavioral": false,
   graph: false, flows: false, skipped: false, plan: false, testResults: false,
   // Planner.
@@ -29,17 +29,32 @@ const FOLD_OPEN: Record<string, boolean> = {
   starting: false, research: false, risks: false, charts: false,
 };
 
+/**
+ * A path that shortens in the middle of a narrow box: the far folders give way first, then the parent folder,
+ * and the file name (with its line) always shows. CSS does the cut, so the full text stays in the page.
+ */
+export function shortPath(path: string, line?: number): string {
+  const parts = path.split("/");
+  const file = parts.pop() ?? path;
+  const parent = parts.pop();
+  const head = parts.join("/");
+  const span = (cls: string, text: string) => `<span class="${cls}">${escHtml(text)}</span>`;
+  return `<span class="nsx-path">${head ? span("nsx-path-head", `${head}/`) : ""}${parent != null ? span("nsx-path-parent", `${parent}/`) : ""}` +
+    `${span("nsx-path-file", line != null ? `${file}:${line}` : file)}</span>`;
+}
+
 const CHEVRON = ICONS["chevron-down"].replace('class="size-4"', 'class="size-4 disclosure__indicator"');
 
 /**
  * One page section: a HeroUI card with its heading. `title` is HTML, escaped by the caller. A section with a
- * toggle is a native `<details>` in HeroUI's disclosure styles; `open` overrides its default state.
+ * toggle is a native `<details>` in HeroUI's disclosure styles; `open` overrides its default state, and `null`
+ * means no toggle.
  */
 export function sectionCard(
-  id: string, title: string, inner: string, extra = "", cls = "", open: boolean | undefined = FOLD_OPEN[id],
+  id: string, title: string, inner: string, extra = "", cls = "", open: boolean | null | undefined = FOLD_OPEN[id],
 ): string {
   const heading = `<h2 class="card__title text-lg">${title}</h2>`;
-  const body = open === undefined
+  const body = open == null
     ? `${heading}
     ${inner}`
     : `<details class="disclosure nsx-fold"${open ? " open" : ""}>

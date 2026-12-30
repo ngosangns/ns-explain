@@ -46,6 +46,8 @@ export interface GraphModel {
 }
 
 export interface RefData {
+  /** Open the file as it was before the change. */
+  base?: boolean;
   id?: string;
   label?: string;
   desc?: string;

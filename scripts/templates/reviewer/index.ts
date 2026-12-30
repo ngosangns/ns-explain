@@ -23,7 +23,7 @@ import { COMPONENT_CSS } from "./components-css.ts";
 import { BEHAVIOR_CSS } from "./behavior-css.ts";
 import { BACKGROUND_CSS } from "./background-css.ts";
 import { PROBLEM_FIX_CSS } from "./problem-fix-css.ts";
-import { CODE_CHANGES_CSS } from "./code-changes-css.ts";
+import { CODE_CHANGES_CSS, VIEWS_CSS } from "./code-changes-css.ts";
 import { EVIDENCE_CSS } from "./evidence-css.ts";
 import {
   EVIDENCE_MAX_TOTAL_BYTES,
@@ -35,7 +35,8 @@ import {
   sanitizeEvidenceText,
 } from "../../core/evidence.ts";
 import type { EvidenceKind } from "../../core/evidence.ts";
-import { chipClass, chipSpan, sectionCard } from "../../core/ui.ts";
+import { chipClass, chipSpan, sectionCard, shortPath } from "../../core/ui.ts";
+import { ICONS } from "../../core/icons.ts";
 import type { Color } from "../../core/ui.ts";
 import type { Copy, PlanCopy, ReviewCopy, TestCopy } from "./l10n.ts";
 import { resolveCase } from "./cases.ts";
@@ -87,13 +88,17 @@ interface ProblemModel {
   when: string;
   cause: string;
   causeState: "known" | "unknown";
+  technical: string;
 }
 interface FixModel {
   what: string;
   why: string;
+  technical: string;
 }
 interface CodeChangeEntry {
   path: string;
+  role: string;
+  user: string;
   what: string;
   why: string;
   index: number;
@@ -118,7 +123,7 @@ interface EvidenceItem {
   isRemote: boolean;
   leftOut?: string;
 }
-interface FeatureHunk { path: string; line?: number; diff: string; explain: string }
+interface FeatureHunk { path: string; line?: number; diff: string; explain: string; technical?: string }
 interface FeatureChange {
   kind?: string; text?: string; old?: string; new?: string; hunks: FeatureHunk[];
   behavior: BehaviorSet; field: string;
@@ -280,7 +285,7 @@ function normalizeProblem(raw: unknown, warnings: string[]): ProblemModel | null
   if (causeState === "known" && !cause)
     warnings.push("problem: missing cause — say what caused it, or set causeState unknown and say the cause cannot be established");
   if (cause) checkFeaturesOnly("problem.cause", [cause], warnings);
-  return { what, who, when, cause, causeState };
+  return { what, who, when, cause, causeState, technical: technicalView(rec.technical, "problem", warnings) };
 }
 
 function normalizeFix(raw: unknown, warnings: string[]): FixModel | null {
@@ -298,7 +303,15 @@ function normalizeFix(raw: unknown, warnings: string[]): FixModel | null {
   };
   const what = field("what", "say in plain words what was done");
   const why = field("why", "say in plain words why this way was chosen");
-  return { what, why };
+  return { what, why, technical: technicalView(rec.technical, "fix", warnings) };
+}
+
+/** The code reader's side of `problem` and `fix`: an HTML fragment, where code names belong. */
+function technicalView(raw: unknown, where: "problem" | "fix", warnings: string[]): string {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!value)
+    warnings.push(`${where}: missing technical — explain the same ${where} for a code reader (HTML fragment; name the parts with .ref spans)`);
+  return value;
 }
 
 function normPath(path: string): string {
@@ -325,12 +338,17 @@ function normalizeCodeChanges(raw: unknown, warnings: string[]): Map<string, Cod
     if (!what) warnings.push(`codeChanges[${i}]: missing what — say what changed in this file`);
     if (!why) warnings.push(`codeChanges[${i}]: missing why — say why this file changed`);
     if (!path || !what || !why) return;
+    const role = flatText(rec.role);
+    const user = flatText(rec.user);
+    if (!role) warnings.push(`codeChanges[${i}]: missing role — say what this file is for`);
+    if (!user) warnings.push(`codeChanges[${i}]: missing user — say what a person sees because of this file's change`);
+    else checkFeaturesOnly(`codeChanges[${i}].user`, [user], warnings);
     const key = normPath(path);
     if (map.has(key)) {
       warnings.push(`codeChanges[${i}]: duplicate path "${path}"`);
       return;
     }
-    map.set(key, { path, what, why, index: i });
+    map.set(key, { path, role, user, what, why, index: i });
   });
   return map;
 }
@@ -344,34 +362,48 @@ function codeChangeEntry(
   return file.from ? map.get(normPath(file.from)) : undefined;
 }
 
+/** One section seen from both sides: what a person meets, and what the code does. */
+function twoViews(user: string, technical: string, field: string, t: Copy, concepts: Concept[]): string {
+  if (!technical) return `<div class="nsx-pf">${user}</div>`;
+  const head = (label: string) => `<h3 class="nsx-view-head">${escHtml(label)}</h3>`;
+  return `<div class="nsx-pf nsx-views">` +
+    `<div class="nsx-view">${head(t.views.user)}${user}</div>` +
+    `<div class="nsx-view nsx-view--technical" data-nsx-field="${field}">${head(t.views.technical)}` +
+    `<div class="typography-prose nsx-prose">${wrapConcepts(technical, concepts)}</div></div></div>`;
+}
+
 function renderProblem(problem: ProblemModel, t: Copy, concepts: Concept[]): string {
   const text = (value: string) => wrapConcepts(escHtml(value), concepts);
   const causeText = problem.cause
     ? text(problem.cause) + (problem.causeState === "unknown"
       ? ` <span class="nsx-pf-cause-unknown">(${escHtml(t.problem.causeUnknownTag)})</span>` : "")
     : `<span class="nsx-pf-cause-unknown">${escHtml(t.problem.causeUnknown)}</span>`;
+  const user =
+    `<dl class="nsx-pf-grid">` +
+    `<div class="nsx-pf-field" data-nsx-field="problem.what"><dt>${escHtml(t.problem.what)}</dt><dd>${text(problem.what)}</dd></div>` +
+    `<div class="nsx-pf-field" data-nsx-field="problem.who"><dt>${escHtml(t.problem.who)}</dt><dd>${text(problem.who)}</dd></div>` +
+    `<div class="nsx-pf-field" data-nsx-field="problem.when"><dt>${escHtml(t.problem.when)}</dt><dd>${text(problem.when)}</dd></div>` +
+    `<div class="nsx-pf-field nsx-pf-field--wide" data-nsx-field="problem.cause"><dt>${escHtml(t.problem.cause)}</dt><dd>${causeText}</dd></div>` +
+    `</dl>`;
   return sectionCard(
     "problem",
     escHtml(t.problem.title),
-    `<div class="nsx-pf"><dl class="nsx-pf-grid">` +
-      `<div class="nsx-pf-field" data-nsx-field="problem.what"><dt>${escHtml(t.problem.what)}</dt><dd>${text(problem.what)}</dd></div>` +
-      `<div class="nsx-pf-field" data-nsx-field="problem.who"><dt>${escHtml(t.problem.who)}</dt><dd>${text(problem.who)}</dd></div>` +
-      `<div class="nsx-pf-field" data-nsx-field="problem.when"><dt>${escHtml(t.problem.when)}</dt><dd>${text(problem.when)}</dd></div>` +
-      `<div class="nsx-pf-field nsx-pf-field--wide" data-nsx-field="problem.cause"><dt>${escHtml(t.problem.cause)}</dt><dd>${causeText}</dd></div>` +
-      `</dl></div>`,
+    twoViews(user, problem.technical, "problem.technical", t, concepts),
     ' data-nsx-field="problem"',
   );
 }
 
 function renderFix(fix: FixModel, t: Copy, concepts: Concept[]): string {
   const text = (value: string) => wrapConcepts(escHtml(value), concepts);
+  const user =
+    `<dl class="nsx-pf-grid">` +
+    `<div class="nsx-pf-field" data-nsx-field="fix.what"><dt>${escHtml(t.fix.what)}</dt><dd>${text(fix.what)}</dd></div>` +
+    `<div class="nsx-pf-field" data-nsx-field="fix.why"><dt>${escHtml(t.fix.why)}</dt><dd>${text(fix.why)}</dd></div>` +
+    `</dl>`;
   return sectionCard(
     "fix",
     escHtml(t.fix.title),
-    `<div class="nsx-pf"><dl class="nsx-pf-grid">` +
-      `<div class="nsx-pf-field" data-nsx-field="fix.what"><dt>${escHtml(t.fix.what)}</dt><dd>${text(fix.what)}</dd></div>` +
-      `<div class="nsx-pf-field" data-nsx-field="fix.why"><dt>${escHtml(t.fix.why)}</dt><dd>${text(fix.why)}</dd></div>` +
-      `</dl></div>`,
+    twoViews(user, fix.technical, "fix.technical", t, concepts),
     ' data-nsx-field="fix"',
   );
 }
@@ -389,6 +421,18 @@ function codeDiffHtml(diff: string): string {
   }).join("\n");
 }
 
+interface ChangeNode { files: string[]; children: Map<string, ChangeNode> }
+
+/** The feature labels shared by every hunk of a file: where the file sits in the change tree. */
+function commonTrail(trails: string[][]): string[] {
+  const [first = [], ...rest] = trails;
+  let n = 0;
+  while (n < first.length && rest.every((trail) => trail[n] === first[n])) n++;
+  return first.slice(0, n);
+}
+
+// The change tree of the main source files: feature, then file, then each diff. Tests and formal
+// specifications are not main source, so they never get here.
 function renderCodeChanges(
   entries: Map<string, CodeChangeEntry>,
   coverage: CoverageResult,
@@ -398,32 +442,62 @@ function renderCodeChanges(
   const text = (value: string) => wrapConcepts(escHtml(value), concepts);
   const toneFor = (status: string): Color =>
     status === "added" ? "success" : status === "deleted" ? "danger" : status === "modified" ? "warning" : "default";
-  const cards = coverage.main.map((file, fileIndex) => {
+  const chevron = ICONS["chevron-down"].replace('class="size-4"', 'class="size-4 disclosure__indicator"');
+  const field = (label: string, value: string) =>
+    value ? `<div class="nsx-cc-meta-field"><dt>${escHtml(label)}</dt><dd>${text(value)}</dd></div>` : "";
+  const root: ChangeNode = { files: [], children: new Map() };
+  coverage.main.forEach((file, fileIndex) => {
     const entry = codeChangeEntry(entries, file);
-    if (!entry) return "";
-    const path = file.from
-      ? `${escHtml(file.from)} → <code class="font-mono wrap-anywhere">${escHtml(file.path)}</code>`
-      : `<code class="font-mono wrap-anywhere">${escHtml(file.path)}</code>`;
+    if (!entry) return;
     const hunks = file.items.map((item, j) =>
       `<div class="nsx-cc-hunk" id="nsx-cc-hunk-${fileIndex}-${j}" data-path="${escAttr(item.path)}"${item.line != null ? ` data-line="${item.line}"` : ""}>` +
         `<div class="nsx-cc-explain"><span class="nsx-cc-explain-k">${escHtml(t.codeChanges.hunkExplain)} ${j + 1}</span>` +
         `<p class="nsx-cc-explain-text">${text(item.explain)}</p>` +
-        (item.where ? `<p class="nsx-cc-where">${escHtml(item.where)}</p>` : "") +
+        (item.technical
+          ? `<span class="nsx-cc-explain-k">${escHtml(t.views.technical)}</span><p class="nsx-cc-explain-text">${text(item.technical)}</p>`
+          : "") +
+        (item.labels.length ? `<p class="nsx-cc-where">${escHtml(item.labels.join(" › "))}</p>` : "") +
         `</div>` +
         `<pre tabindex="0" class="nsx-cc-diff">${codeDiffHtml(item.diff)}</pre>` +
       `</div>`,
     ).join("");
-    return (
-      `<article class="nsx-cc-file" data-nsx-field="codeChanges[${entry.index}]">` +
-        `<div class="nsx-cc-head">${chipSpan(`tr-chip ${chipClass(toneFor(file.status))}`, t.coverage.statuses[file.status])}` +
-        `<p class="nsx-cc-path">${path}</p></div>` +
-        `<dl class="nsx-cc-meta">` +
-          `<div class="nsx-cc-meta-field"><dt>${escHtml(t.codeChanges.fileWhat)}</dt><dd>${text(entry.what)}</dd></div>` +
-          `<div class="nsx-cc-meta-field"><dt>${escHtml(t.codeChanges.fileWhy)}</dt><dd>${text(entry.why)}</dd></div>` +
-        `</dl><div class="nsx-cc-hunks">${hunks}</div></article>`
-    );
-  }).join("");
-  return sectionCard("codeChanges", escHtml(t.codeChanges.title), `<div class="nsx-cc">${cards}</div>`, ' data-nsx-field="codeChanges"');
+    const from = file.from ? `<span class="nsx-cc-from">${shortPath(file.from)} →</span> ` : "";
+    const fullPath = file.from ? `${file.from} → ${file.path}` : file.path;
+    const card =
+      `<li class="nsx-cc-node"><article data-nsx-field="codeChanges[${entry.index}]">` +
+      `<details class="disclosure nsx-cc-file"><summary class="disclosure__trigger nsx-cc-head" title="${escAttr(fullPath)}">` +
+        `<span class="nsx-cc-headline">${chipSpan(`tr-chip ${chipClass(toneFor(file.status))}`, t.coverage.statuses[file.status])}` +
+        `<code class="nsx-cc-path font-mono">${from}${shortPath(file.path)}</code>${chevron}</span>` +
+        (entry.user ? `<span class="nsx-cc-summary">${text(entry.user)}</span>` : "") +
+      `</summary><div class="nsx-cc-body">` +
+        `<p class="nsx-cc-fullpath font-mono">${escHtml(fullPath)}</p>` +
+        `<dl class="nsx-cc-meta">${field(t.codeChanges.fileRole, entry.role)}</dl>` +
+        `<div class="nsx-views">` +
+          (entry.user
+            ? `<div class="nsx-view"><h4 class="nsx-view-head">${escHtml(t.views.user)}</h4><p class="nsx-cc-explain-text">${text(entry.user)}</p></div>`
+            : "") +
+          `<div class="nsx-view nsx-view--technical"><h4 class="nsx-view-head">${escHtml(t.views.technical)}</h4>` +
+          `<dl class="nsx-cc-meta">${field(t.codeChanges.fileWhat, entry.what)}${field(t.codeChanges.fileWhy, entry.why)}</dl></div>` +
+        `</div>` +
+        `<div class="nsx-cc-hunks">${hunks}</div></div></details></article></li>`;
+    let node = root;
+    for (const label of commonTrail(file.items.map((item) => item.labels))) {
+      let child = node.children.get(label);
+      if (!child) node.children.set(label, child = { files: [], children: new Map() });
+      node = child;
+    }
+    node.files.push(card);
+  });
+  const list = (node: ChangeNode): string =>
+    [...node.children].map(([label, child]) =>
+      `<li class="nsx-cc-node"><p class="nsx-cc-feature">${text(label)}</p><ul class="nsx-cc-tree">${list(child)}</ul></li>`,
+    ).join("") + node.files.join("");
+  return sectionCard(
+    "codeChanges",
+    escHtml(t.codeChanges.title),
+    `<div class="nsx-cc"><ul class="nsx-cc-tree nsx-cc-root">${list(root)}</ul></div>`,
+    ' data-nsx-field="codeChanges"',
+  );
 }
 
 function featureHunks(raw: unknown): EvidenceHunkRef[] {
@@ -719,6 +793,9 @@ function renderEvidenceSection(items: EvidenceItem[], t: Copy): string {
       escHtml(t.evidence.title),
       `<div class="nsx-ev"><p class="nsx-ev-none">${escHtml(t.evidence.none)}</p></div>`,
       ' data-nsx-field="evidence"',
+      "",
+      // One sentence: nothing to open.
+      null,
     );
   }
   const cards = items.map((item) => {
@@ -961,12 +1038,25 @@ function evidencePathsIn(raw: unknown, out = new Set<string>()): Set<string> {
   return out;
 }
 
-function renderEvidenceItem(ev: BehaviorEvidence): string {
+/** Paths that `before` evidence opens: they are read from the base version, where their lines are. */
+function beforePathsIn(raw: unknown, out = new Set<string>()): Set<string> {
+  if (Array.isArray(raw)) for (const item of raw) beforePathsIn(item, out);
+  else if (isObject(raw)) {
+    const rec = raw as Record<string, unknown>;
+    if (flatText(rec.stage).toLowerCase() === "before" && typeof rec.path === "string" && rec.path.trim() && !("kind" in rec))
+      out.add(rec.path.trim());
+    for (const value of Object.values(rec)) beforePathsIn(value, out);
+  }
+  return out;
+}
+
+function renderEvidenceItem(ev: BehaviorEvidence, baseKnown: boolean): string {
   const parts: string[] = [];
   if (ev.path) {
-    const label = ev.line != null ? `${ev.path}:${ev.line}` : ev.path;
+    const full = ev.line != null ? `${ev.path}:${ev.line}` : ev.path;
+    const base = ev.stage === "before" && baseKnown ? ' data-nsx-open-base="1"' : "";
     parts.push(
-      `<button type="button" class="nsx-ba-file button button--ghost button--sm" data-nsx-open-path="${escAttr(ev.path)}" data-nsx-open-line="${ev.line ?? ""}">${escHtml(label)}</button>`,
+      `<button type="button" class="nsx-ba-file button button--ghost button--sm" data-nsx-open-path="${escAttr(ev.path)}" data-nsx-open-line="${ev.line ?? ""}"${base} title="${escAttr(full)}" aria-label="${escAttr(full)}">${shortPath(ev.path, ev.line)}</button>`,
     );
   }
   if (ev.quote) parts.push(`<code class="nsx-ba-quote">${escHtml(ev.quote)}</code>`);
@@ -981,6 +1071,7 @@ function renderBehaviorCases(
   concepts: Concept[],
   fieldPrefix = "",
   mini = false,
+  baseKnown = false,
 ): string {
   if (!cases.length && !untraced.length) return "";
   const text = (value: string) => wrapConcepts(escHtml(value), concepts);
@@ -994,7 +1085,7 @@ function renderBehaviorCases(
     const fallbackClass = body ? "" : " nsx-ba-text--fallback";
     const stageEvidence = evidence.filter((e) => e.stage === which);
     const evHtml = stageEvidence.length
-      ? `<p class="nsx-ba-evidence-head">${escHtml(t.behavior.evidence)}</p><ul class="nsx-ba-evidence">${stageEvidence.map(renderEvidenceItem).join("")}</ul>`
+      ? `<p class="nsx-ba-evidence-head">${escHtml(t.behavior.evidence)}</p><ul class="nsx-ba-evidence">${stageEvidence.map((e) => renderEvidenceItem(e, baseKnown)).join("")}</ul>`
       : "";
     return (
       `<div class="nsx-ba-side nsx-ba-side--${which}${state === "none" || state === "unknown" ? ` nsx-ba-side--${state}` : ""}">` +
@@ -1030,7 +1121,7 @@ function cleanHunk(raw: unknown, where: string, code: CodeVersion, warnings: str
     warnings.push(`featureTree: ${where} hunk is not an object`);
     return null;
   }
-  const rec = raw as { path?: unknown; line?: unknown; diff?: unknown; explain?: unknown };
+  const rec = raw as { path?: unknown; line?: unknown; diff?: unknown; explain?: unknown; technical?: unknown };
   const path = String(rec.path ?? "").trim();
   const diff = rec.diff == null ? "" : String(rec.diff).replace(/\n$/, "");
   if (!path || !diff) {
@@ -1053,7 +1144,8 @@ function cleanHunk(raw: unknown, where: string, code: CodeVersion, warnings: str
   if (secret) warnings.push(`featureTree: ${where} diff of ${path} left out — ${secret}`);
   else checkHunk(code, `featureTree: ${where}`, path, diff, warnings);
   checkPlace(code, `featureTree: ${where}`, path, line, undefined, warnings);
-  return { path, line, diff: secret ? "…" : diff, explain };
+  const technical = flatText(rec.technical);
+  return { path, line, diff: secret ? "…" : diff, explain, ...(technical ? { technical } : {}) };
 }
 
 function cleanHunks(raw: unknown, where: string, code: CodeVersion, warnings: string[]): FeatureHunk[] {
@@ -1267,7 +1359,8 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
     const where = hunk.where ? `<p class="ft-where text-xs text-muted">${textOf(hunk.where)}</p>` : "";
     const explain = hunk.explain ? `<p class="ft-explain text-sm wrap-break-word">${textOf(hunk.explain)}</p>` : "";
     const at = hunk.line != null ? `${hunk.path}:${hunk.line}` : hunk.path;
-    return `<li class="ft-hunk flex min-w-0 flex-col gap-1">${where}${explain}<p class="ft-path font-mono text-xs text-muted wrap-anywhere">${escHtml(at)}</p><pre tabindex="0" class="ft-diff surface surface--secondary rounded-xl p-3 font-mono text-xs leading-5">${diffHtml(hunk.diff)}</pre><p class="ft-codehint text-xs text-muted">${escHtml(t.codeHint)}</p></li>`;
+    const technical = hunk.technical ? `<p class="ft-technical text-sm text-muted wrap-break-word">${textOf(hunk.technical)}</p>` : "";
+    return `<li class="ft-hunk flex min-w-0 flex-col gap-1">${where}${explain}${technical}<p class="ft-path font-mono text-xs text-muted wrap-anywhere">${escHtml(at)}</p><pre tabindex="0" class="ft-diff surface surface--secondary rounded-xl p-3 font-mono text-xs leading-5">${diffHtml(hunk.diff)}</pre><p class="ft-codehint text-xs text-muted">${escHtml(t.codeHint)}</p></li>`;
   };
   const renderNode = (node: FeatureNode): string => {
     const hunks = relativeHunks(node);
@@ -1292,6 +1385,7 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
         concepts,
         `${change.field}.behavior`,
         true,
+        Boolean(code.target),
       ))
       .filter(Boolean)
       .join("");
@@ -1822,12 +1916,12 @@ function renderEdits(
   return sectionCard("edits", heading, items.join("\n"), ' data-nsx-field="edits"');
 }
 
-function renderBehaviorSection(set: BehaviorSet, t: Copy, concepts: Concept[]): string {
+function renderBehaviorSection(set: BehaviorSet, t: Copy, concepts: Concept[], baseKnown: boolean): string {
   if (!set.cases.length && !set.untraced.length) return "";
   return sectionCard(
     "behavior",
     escHtml(t.behavior.title),
-    renderBehaviorCases(set.cases, set.untraced, t, concepts, "behavior"),
+    renderBehaviorCases(set.cases, set.untraced, t, concepts, "behavior", false, baseKnown),
     ' data-nsx-field="behavior"',
   );
 }
@@ -1971,6 +2065,7 @@ function renderEndToEnd(
   t: Copy,
   concepts: Concept[],
   stepComponents: Map<string, { id: string; name: string }[]> = new Map(),
+  baseKnown = false,
 ): string {
   const branchTones = new Set(["main", "error", "wait", "retry"]);
   const text = (value: string) => wrapConcepts(escHtml(value), concepts);
@@ -2005,6 +2100,7 @@ function renderEndToEnd(
           concepts,
           "",
           true,
+          baseKnown,
         )
         : "";
       const detailParts: string[] = [];
@@ -2380,7 +2476,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const fix = show("fix") ? normalizeFix(manifest.fix, warnings) : null;
   const codeChanges = show("codeChanges") ? normalizeCodeChanges(manifest.codeChanges, warnings) : new Map<string, CodeChangeEntry>();
   if (coverage && show("codeChanges")) {
-    if (manifest.codeChanges == null) {
+    if (manifest.codeChanges == null && coverage.main.length) {
       console.error(
         "codeChanges: missing — required with coverage; add {path, what, why} for every changed main source file",
       );
@@ -2494,6 +2590,8 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     show("plainTerms") ? manifest.plainTerms : "",
     ...endToEndDetails.map((d) => d.html),
     ...componentDetails.map((d) => d.html),
+    problem?.technical,
+    fix?.technical,
     lensOn("creational") ? manifest.lenses?.creational : "",
     lensOn("structural") ? manifest.lenses?.structural : "",
     lensOn("behavioral") ? manifest.lenses?.behavioral : "",
@@ -2555,11 +2653,11 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const backgroundSection = show("background") && background ? renderBackground(background, t, concepts) : "";
   const problemSection = show("problem") && problem ? renderProblem(problem, t, concepts) : "";
   const fixSection = show("fix") && fix ? renderFix(fix, t, concepts) : "";
-  const codeChangesSection = show("codeChanges") && coverage ? renderCodeChanges(codeChanges, coverage, t, concepts) : "";
+  const codeChangesSection = show("codeChanges") && coverage?.main.length ? renderCodeChanges(codeChanges, coverage, t, concepts) : "";
   const evidenceSection = show("evidence") ? renderEvidenceSection(evidenceItems, t) : "";
-  const behaviorSection = show("behavior") ? renderBehaviorSection(behaviorSet, t, concepts) : "";
+  const behaviorSection = show("behavior") ? renderBehaviorSection(behaviorSet, t, concepts, Boolean(code.target)) : "";
   const endToEndSection = show("endToEndFlows") && endToEndFlows.length
-    ? renderEndToEnd(endToEndFlows, t, concepts, stepComponents)
+    ? renderEndToEnd(endToEndFlows, t, concepts, stepComponents, Boolean(code.target))
     : "";
   const componentsSection = show("components") && components.length
     ? renderComponents(components, t, concepts, endToEndFlows, graphModel)
@@ -2653,6 +2751,8 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const bareFields: [string, string | undefined][] = [["oneLiner", manifest.oneLiner]];
   for (const detail of endToEndDetails) bareFields.push([detail.field, detail.html]);
   for (const detail of componentDetails) bareFields.push([detail.field, detail.html]);
+  if (problem?.technical) bareFields.push(["problem.technical", problem.technical]);
+  if (fix?.technical) bareFields.push(["fix.technical", fix.technical]);
   if (lensOn("creational")) bareFields.push(["lenses.creational", manifest.lenses?.creational]);
   if (lensOn("structural")) bareFields.push(["lenses.structural", manifest.lenses?.structural]);
   if (lensOn("behavioral")) bareFields.push(["lenses.behavioral", manifest.lenses?.behavioral]);
@@ -2662,12 +2762,14 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     sections,
     nav,
     embed: [...paths],
+    embedBefore: code.target ? [...beforePathsIn(manifest)] : [],
     // The plan is a working file of this skill, not a part of the explained version.
     embedFromDisk: planSection ? [manifest.plan as string] : [],
     note: targetNote(code.target, t),
     ui: { plain: t.plain },
     css: [
       backgroundSection || problemSection || fixSection ? BACKGROUND_CSS + PROBLEM_FIX_CSS : "",
+      problemSection || fixSection || codeChangesSection ? VIEWS_CSS : "",
       codeChangesSection ? CODE_CHANGES_CSS : "",
       evidenceSection ? EVIDENCE_CSS : "",
       endToEndSection || componentsSection ? END_TO_END_CSS + COMPONENT_CSS : "",

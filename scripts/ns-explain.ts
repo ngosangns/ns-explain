@@ -29,6 +29,7 @@ import { TargetError, openVersion, workingTree } from "./core/target.ts";
 import type { CodeVersion } from "./core/target.ts";
 import { readReviewSession } from "./core/review.ts";
 import { renderShell } from "./core/shell.ts";
+import { translate } from "./core/i18n.ts";
 import { getTemplate, importIfPresent, listTemplates, templateIds } from "./core/template.ts";
 import { resolveCase } from "./templates/reviewer/cases.ts";
 import type { Lang } from "./core/template.ts";
@@ -54,7 +55,8 @@ commands:
 common manifest fields:
   template     "reviewer" (default) | "planner" — picks the report kind
   name         kebab-case output name (default: manifest filename stem)
-  lang         "vi" (default) | "en" — drives section labels + diagram legend
+  lang         "vi" (default) | "en" — language of the manifest text: section labels + diagram legend
+  translations reviewer: {"en": {…}} (or "vi") — the same shape as the manifest with only the text, lists by position; adds the second language tab
   theme        "system" (default) or a daisyui theme name
   extraHead    optional HTML for <head> — project fonts, tokens
   concepts     [{term, explain}] — plain popovers on words the user asked about
@@ -68,11 +70,11 @@ reviewer manifest[15]{field,required}:
   graph*       lens-diagram JSON DSL (labels, nodes, edges, flows). Required for change, fault, and map. review and wording omit it.
   review       review only: {read:{full, partly, notRead}, claims:[{claim, holds, proof, path, line}], findings:[{title, severity, status, path, line, scenario, evidence, fix}], beforeMerge:[text]} — see playbook
   edits        wording only: [{before, after, rule}] — old words, new words, and the rule for that pair
-  featureTree  nested [{label, children, changes:[{kind, text|old, new, behavior, hunks:[{path, line, diff, explain}]}]}] — every change needs behavior (trigger, before/after, evidence); with a target and case change, every real main-source diff hunk must be quoted in full with a plain explain; uncovered hunks exit 2 listing coverage: <path>:<range>; only generated, lockfile, vendored, build, snapshot, binary files are excluded and shown with reasons
+  featureTree  nested [{label, children, changes:[{kind, text|old, new, behavior, hunks:[{path, line, diff, explain}]}]}] — every change needs behavior (trigger, before/after, evidence); with a target and case change, every real main-source diff hunk must be quoted in full with a plain explain (technical? for code readers); uncovered hunks exit 2 listing coverage: <path>:<range>; only test, formal, generated, lockfile, vendored, build, snapshot, binary files are excluded and shown with reasons
   background   required for reviewer explanations with a target: {product, users, area, problem, terms:[{term, explain}]} — newcomer background at top; facts from README/docs/code; explain terms at first use
-  problem      required with a target: {what, who, when, cause?, causeState?: known|unknown} — what was wrong or missing, who saw it, when, cause from code/commit/issue or causeState unknown; plain words
-  fix          required with a target: {what, why} — what was done and why this way; plain words
-  codeChanges  required with coverage: [{path, what, why}] — one per main source file; code names allowed here; real covered diffs show beside hunk explanations
+  problem      required with a target: {what, who, when, cause?, causeState?: known|unknown, technical} — what was wrong or missing, who saw it, when, cause from code/commit/issue or causeState unknown; plain words, except technical (HTML for code readers)
+  fix          required with a target: {what, why, technical} — what was done and why this way; plain words, except technical (HTML for code readers)
+  codeChanges  required with coverage: [{path, role, user, what, why}] — one per main source file (not tests or formal specs): what the file is for, what a person sees (plain), what changed and why (code names allowed); shown as a feature -> file -> diff tree
   evidence     shown after code changes: [{kind: screenshot|video|log|console|file, title, supports, source, when, stage?, url?, file?, text?, alt?}] — supports is problem, fix, endToEndFlows[i].steps[j], or hunk:path:line; public url or local file copied to .ns-explain/artifacts/<name>/ or text; secrets/cookies/credential URLs/personal data scrubbed, unsafe/oversized left out with reason; [] states none found; never fabricate or upload
   plainTerms   HTML paragraphs (features only, no identifiers)
   behavior     change only: {cases:[{trigger, kind?, beforeState?, afterState?, before?, after?, evidence?, untraced?}], untraced?} — required with a target; whole-change before/after side by side with base/current evidence; new feature says beforeState none, unknown old behavior says beforeState unknown
@@ -175,7 +177,6 @@ async function render(manifestPath: string, flags: string[]) {
   }
 
   const warnings: string[] = [];
-  const concepts = normalizeConcepts(manifest.concepts, warnings);
   const glossary = await loadGlossary();
   warnings.push(...glossary.warnings);
   checkGlossary(manifest, glossary, warnings);
@@ -196,52 +197,90 @@ async function render(manifestPath: string, flags: string[]) {
   const revision = await importIfPresent<Revision>("core/revision.ts");
   const previous = revision ? await revision.loadPrevious(outDir, name) : undefined;
 
-  const result = await template.render({
-    manifest,
-    manifestPath: mp,
-    outDir,
-    name,
-    lang,
-    concepts,
-    code,
-    warnings,
-    options: { checkSources: flags.includes("--check-sources"), previous },
-  });
+  const build = async (source: Record<string, unknown>, language: Lang, found: string[]) => {
+    const concepts = normalizeConcepts(source.concepts, found);
+    const result = await template.render({
+      manifest: source,
+      manifestPath: mp,
+      outDir,
+      name,
+      lang: language,
+      concepts,
+      code,
+      warnings: found,
+      options: { checkSources: flags.includes("--check-sources"), previous },
+    });
+    for (const concept of concepts) {
+      const term = concept.term?.trim() ?? "";
+      if (!term || conceptIsPresent(term, result.prose, result.labels)) continue;
+      found.push(
+        `concept "${term}": not in the prose — use the word in the one-liner, feature tree, plain terms, or a lens so the popover has a place`,
+      );
+    }
+    checkRefs(result.refFragments, found);
+    return { result, concepts, lang: language, title: String(source.title ?? "") };
+  };
+
+  const main = await build(manifest, lang, warnings);
+  const pages = [main];
+
+  // The second language tab. Only the reviewer page has one; without the text, the page keeps one language.
+  const other: Lang = lang === "vi" ? "en" : "vi";
+  const translations = manifest.translations;
+  const extra: string[] = [];
+  if (template.id === "reviewer") {
+    if (isRecord(translations) && translations[other] != null) {
+      pages.push(await build(translate(manifest, translations[other], other, warnings), other, extra));
+      for (const key of Object.keys(translations))
+        if (key !== other) warnings.push(`translations.${key}: the page is already written in "${lang}" — translate to "${other}"`);
+    } else if (manifest.target != null || translations != null) {
+      warnings.push(`translations.${other}: missing — add the text in "${other}" so the page has both language tabs`);
+    }
+  }
 
   // Embed every file the template points at, plus anything listed explicitly in `files`.
   const paths = new Set<string>(
     Array.isArray(manifest.files) ? manifest.files.map(String) : [],
   );
-  for (const p of result.embed) paths.add(p);
-  const fromDisk = new Set(result.embedFromDisk ?? []);
+  const fromDisk = new Set<string>();
+  const before = new Set<string>();
+  for (const { result } of pages) {
+    for (const p of result.embed) paths.add(p);
+    for (const p of result.embedFromDisk ?? []) fromDisk.add(p);
+    for (const p of result.embedBefore ?? []) before.add(p);
+  }
   for (const p of fromDisk) paths.add(p);
   const store: Record<string, string> = {};
   const missing: string[] = [];
+  const keep = (key: string, path: string, body: string | null) => {
+    if (body == null) return false;
+    const secret = secretReason(path, body);
+    if (secret) warnings.push(`${path}: not embedded — ${secret}`);
+    else store[key] = body;
+    return true;
+  };
   for (const p of [...paths].sort()) {
-    const body = (fromDisk.has(p) ? workingTree : code).read(p);
-    if (body == null) {
-      missing.push(p);
-      continue;
-    }
-    const secret = secretReason(p, body);
-    if (secret) warnings.push(`${p}: not embedded — ${secret}`);
-    else store[p] = body;
+    // A file that only `before` evidence names may be gone from the explained version.
+    if (!keep(p, p, (fromDisk.has(p) ? workingTree : code).read(p)) && !before.has(p)) missing.push(p);
   }
+  for (const p of [...before].sort()) keep(`base:${p}`, p, code.readBefore(p));
 
   const html = await renderShell({
-    lang,
     name,
-    title: String(manifest.title ?? ""),
-    oneLiner: result.oneLiner,
-    note: result.note,
-    sections: result.sections,
-    nav: result.nav,
     store,
-    concepts,
     theme: typeof manifest.theme === "string" ? manifest.theme : undefined,
     extraHead: typeof manifest.extraHead === "string" ? manifest.extraHead : undefined,
-    css: result.css,
-    ui: result.ui,
+    pages: pages.map(({ result, concepts, lang: language, title }) => ({
+      lang: language,
+      title,
+      oneLiner: result.oneLiner,
+      note: result.note,
+      sections: result.sections,
+      nav: result.nav,
+      concepts,
+      css: result.css,
+      ui: result.ui,
+    })),
   });
 
   await mkdir(outDir, { recursive: true });
@@ -249,17 +288,12 @@ async function render(manifestPath: string, flags: string[]) {
   await writeFile(out, html);
   if (revision) await revision.savePrevious(outDir, name, manifest);
 
-  for (const concept of concepts) {
-    const term = concept.term?.trim() ?? "";
-    if (!term || conceptIsPresent(term, result.prose, result.labels)) continue;
-    warnings.push(
-      `concept "${term}": not in the prose — use the word in the one-liner, feature tree, plain terms, or a lens so the popover has a place`,
-    );
-  }
-  checkRefs(result.refFragments, warnings);
-  await result.afterWrite?.();
+  for (const { result } of pages) await result.afterWrite?.();
 
-  for (const w of warnings) console.error(`warning: ${w}`);
+  // A warning that both languages raise is shown once; one that only the translation raises says so.
+  const seen = new Set(warnings);
+  for (const w of extra) if (!seen.has(w)) warnings.push(`translations.${other}: ${w}`);
+  for (const w of new Set(warnings)) console.error(`warning: ${w}`);
   for (const p of missing)
     console.error(`missing file (referenced but unreadable): ${p}`);
   console.log(

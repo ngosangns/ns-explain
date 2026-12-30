@@ -129,13 +129,32 @@ Every reviewer page has a short **How to review** guide after the background, in
 first, what to check, how to comment and send the review back, and when to approve. `render` writes it from the
 sections that the page has; a manifest has no field for it. The text is in `scripts/templates/reviewer/how-to.ts`.
 
+## Two languages
+
+A reviewer page has two tabs, **Tiếng Việt** and **English**. The manifest is written once in `lang`;
+`translations.en` or `translations.vi` repeats only the text, in the same shape, with lists matched by position.
+Paths, lines, diffs, ids, and states are never written twice. `render` names each text without a translation. A
+manifest without `translations` renders as a one-language page without tabs. The page opens in `lang`, remembers
+the tab, and a link to a place in the other language switches to it. Arrow keys, Home, and End move between the
+tabs. A comment on the second tab carries `Field: translations.<lang>.<field>`. Plan pages have one language.
+
+## Main-file change tree
+
+The code changes section is a tree: feature, then main file, then each diff. The feature levels come from the
+`featureTree` labels above the file's hunks. Tests and formal specifications are not in it. A file row opens to
+what the file is for, the user view, the technical view, and every real hunk beside its explanation. The problem
+and the fix also show a user view beside a technical view. Long paths in behaviour evidence and file rows cut in
+the middle and keep the file name; the file view shows the full path, and `before` evidence opens the file as it
+was before the change.
+
 ## Section toggles
 
-Long and code-reader sections have a toggle. Shut at first: how to review, code changes, evidence, components, feature tree,
+Long and code-reader sections have a toggle beside their heading. Shut at first: how to review, evidence, components, feature tree,
 changed files, the three lenses, diagram, pseudocode flows, skipped files, linked plan, test results (open when a
 test failed), and on a plan page the starting point, research, risks, and charts. Open at first: behaviour before
 and after, end-to-end flow, review, edits, and on a plan page the changes since the last render, goals, options,
-and the plan. Background, problem, fix, plain terms, and the places where the reader answers have no toggle.
+and the plan. Background, problem, fix, plain terms, the change tree, an empty evidence section, and the places
+where the reader answers have no section toggle; in the change tree each file row is its own toggle.
 In-page links, saved comments, and printing open what they need. The table is `FOLD_OPEN` in `scripts/core/ui.ts`.
 
 ## Manifest
@@ -146,16 +165,17 @@ marked `*` are required.
 | Field | Meaning |
 | --- | --- |
 | `name` | Output file name. Defaults to the manifest filename stem. |
-| `lang` | `"vi"` (default) or `"en"`. Sets section labels and the diagram legend. |
+| `lang` | `"vi"` (default) or `"en"`. Language of the manifest text: section labels and the diagram legend. |
+| `translations` | `{"en": {…}}` or `{"vi": {…}}`: the text in the other language, in the manifest's shape. Adds the second tab. |
 | `target` | `{head, base, ref?, pr?, mr?}`: the commit ids of the explained version. Without `head`, the change ends in the working tree. Without `target`, the page reads the files on disk. `ref` is the source branch; `pr`/`mr` is the request number. At the top of the page the target note links the PR/MR, branch + compare view, and base/head commits on the repository's own GitHub/GitLab remote (self-hosted included), stripping credentials; unpushed commits/local-only branches show a note instead of a dead link, uncommitted changes link the base commit, unknown hosts show text without a link. |
 | `title`* | Document title. |
 | `oneLiner`* | First chat sentence: who does what, then what the user sees. Plain, no function or file names, status codes, or unseen numbers. |
 | `background` | Required for every reviewer explanation with a `target` (missing exits code 2), shown first on the page. `{product, users, area, problem, terms}`: what the product is, who uses it, the part this change is about, what was wrong or missing before, and at least one `{term, explain}` in everyday words. Take facts from the project README, docs, and code; never guess. Never use a project/code term, abbreviation, or component nickname before explaining it in place; `render` warns on unexplained uppercase abbreviations (`reader: "CSV" ...`). Real names stay in technical layers/hunks, each with plain words in `.ref` `data-desc`, node `desc`, `terms`, or hunk `explain`. |
-| `problem` | Required for every reviewer explanation with a `target` (missing exits code 2), shown right after `background`. `{what, who, when, cause?, causeState?}`: what was wrong or missing, who saw it, when they saw it, and the cause from the code, commit message, or issue. If the cause cannot be established, set `causeState: "unknown"` and leave `cause` out; the page says the cause cannot be established. `what`, `who`, `when`, and `cause` are plain fields: no identifiers, status codes, or hidden measurements; `render` warns on leaks, missing fields, and `causeState: "known"` with no `cause`. |
-| `fix` | Required for every reviewer explanation with a `target` (missing exits code 2), shown right after the problem. `{what, why}`: what was done, and why this way was chosen. Both are plain fields under the same no-code-names rule. |
-| `codeChanges` | Required for every `change` explanation with a `target` (missing exits code 2), shown after the fix and before evidence. `[{path, what, why}]`, one entry per main source file in the coverage list; a missing file exits code 2. `what` and `why` say what changed in that file and why; code names belong here. Tied to coverage: each file shows its covered real changed hunks from `featureTree`, each real unified diff beside the hunk's plain `explain`. |
+| `problem` | Required for every reviewer explanation with a `target` (missing exits code 2), shown right after `background`. `{what, who, when, cause?, causeState?, technical}` (`technical`: HTML for code readers): what was wrong or missing, who saw it, when they saw it, and the cause from the code, commit message, or issue. If the cause cannot be established, set `causeState: "unknown"` and leave `cause` out; the page says the cause cannot be established. `what`, `who`, `when`, and `cause` are plain fields: no identifiers, status codes, or hidden measurements; `render` warns on leaks, missing fields, and `causeState: "known"` with no `cause`. |
+| `fix` | Required for every reviewer explanation with a `target` (missing exits code 2), shown right after the problem. `{what, why, technical}`: what was done, and why this way was chosen, both plain fields under the same no-code-names rule, plus the `technical` HTML for code readers. |
+| `codeChanges` | Required for every `change` explanation with a `target` (missing exits code 2), shown after the fix and before evidence. `[{path, role, user, what, why}]`, one entry per main source file in the coverage list; a missing file exits code 2. `role` says what the file is for, `user` what a person sees (plain), `what` and `why` what changed and why (code names belong there). Tied to coverage: each file shows its covered real changed hunks from `featureTree`, each real unified diff beside the hunk's plain `explain`. |
 | `evidence` | Shown after the code changes and before plain terms on every reviewer page. Missing warns with a `target`; use `[]` when none was found and the page states so. `[{kind: "screenshot" \| "video" \| "log" \| "console" \| "file", title, supports, source, when, stage?: "before" \| "after", url?, file?, text?, alt?}]`. `supports` is `problem`, `fix`, `endToEndFlows[i].steps[j]`, or `hunk:path:line` and links to that place; invalid targets warn. Use a public `url` when one exists, otherwise a local `file` copied into `.ns-explain/artifacts/<name>/` with a relative path, or inline `text`. Text is scrubbed of secrets, tokens, cookies, credential URLs, emails, phones, and home-directory names; credential/token URLs, env/login files, uncheckable binary files, and files over 5 MB each, 20 MB total, or 20,000 inline characters are left out with a reason. Never fabricate or stage evidence, and never upload anything. |
-| `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, behavior, hunks: [{path, line, diff, explain}]}`. Features only: no identifiers, file names, status codes, or unseen measurements. `behavior` is required on every change (triggered before/after, side-by-side in the popover; added changes default before to none, removed changes default after to none). With a `target` and `case: "change"`, every real changed hunk of a main source file must be quoted in full in one hunk with a plain `explain`; partial quotes, catch-all items such as "Other changes", and unquoted added/deleted/renamed files fail with exit code 2 and list `coverage: <path>:<range>`. Only generated files, lockfiles, vendored code, build output, snapshots, and binary files are excluded; the page lists them with reasons. Tests and configuration count as main source. |
+| `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, behavior, hunks: [{path, line, diff, explain, technical?}]}`. Features only: no identifiers, file names, status codes, or unseen measurements. `behavior` is required on every change (triggered before/after, side-by-side in the popover; added changes default before to none, removed changes default after to none). With a `target` and `case: "change"`, every real changed hunk of a main source file must be quoted in full in one hunk with a plain `explain`; partial quotes, catch-all items such as "Other changes", and unquoted added/deleted/renamed files fail with exit code 2 and list `coverage: <path>:<range>`. Only tests, formal specifications, generated files, lockfiles, vendored code, build output, snapshots, and binary files are excluded; the page lists them with reasons. Configuration counts as main source. |
 | `plainTerms` | HTML paragraphs in plain language, the chat retelling. Features only, with the same number rule. |
 | `behavior` | `change` only; required with a `target` (missing exits 2). Whole-change before/after behaviour: `{cases: [{trigger, kind?, beforeState?, afterState?, before?, after?, evidence?, untraced?}], untraced?}` (single case or list also accepted). The page shows each case card with its shared trigger above side-by-side **Before** / **After** columns, plus evidence. `kind` is `main`, `error`, `edge`, `wait`, or `retry`; include error and edge cases. `beforeState`/`afterState` are `present`, `none` (new/removed feature), or `unknown` (say why instead of guessing). Take `before` from base code or a real run. `evidence` items are `{stage: "before" \| "after", path?, line?, quote?, note?}`; `quote`/`line` are checked against the base version for `before` and the explained version for `after`; a `before` path needs `target`. Plain fields stay plain; evidence may keep code paths, quotes, and values. Each `featureTree` change also needs its `behavior` (shown in the feature popover), and each touched `endToEndFlows` step needs `trigger` plus its before/after pair. |
 | `components` | `change` only. `[{id, name, what, receives, handsOn, talksTo, external?, change?, before?, flowSteps?, graphNodes?, detail, terms, untraced?}]`: one card per system part, including unchanged and external (`external: true`) parts. Plain `name`, `what`, `receives`, `handsOn`, `before`, and `untraced` stay free of code names, status codes, and unseen numbers; `detail` is HTML with `.ref` spans and `terms` explains each technical term in place. `flowSteps` lists zero-based `{flow, step}` links to the end-to-end flow and `graphNodes` lists diagram node ids; the page links both ways and highlights the node on click. `change` marks touched components and `before` says what was different. |
@@ -433,7 +453,7 @@ scripts/ns-explain.ts            CLI dispatch: playbook, templates, render, serv
 scripts/serve.ts                 loopback review server used by `serve`: token/origin guard, send/poll/reply/state, live reload
 scripts/rules.ts                 rules of one repository (.ns-explain/rules.md)
 scripts/playbook-shared.md       shared rules, printed first by `playbook <template>`
-scripts/core/                    shared code: html, concepts, refs, target, locate, graph, charts, revision, l10n, shell, review session meta
+scripts/core/                    shared code: html, i18n, concepts, refs, target, locate, graph, charts, revision, l10n, shell, review session meta
 scripts/core/shell.html          fixed HTML shell filled in by `render`
 scripts/templates/reviewer/      reviewer render, case table, copy, playbook.md
 scripts/templates/planner/       planner model, source check, render, copy, playbook.md

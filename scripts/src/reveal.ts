@@ -1,8 +1,10 @@
-// Keeps content behind a section toggle (`<details>`) reachable: in-page links, the address bar, saved
-// comments and printing open what they need.
+// Keeps content behind a toggle (`<details>`) or in the other language tab reachable: in-page links, the
+// address bar, saved comments and printing open what they need.
+import { activate } from "./lang.ts";
 
 /** Open every toggle around `el`, and the section's own toggle when `el` is a section. */
 export function reveal(el: Element): void {
+  activate(el.closest<HTMLElement>("[data-nsx-panel][hidden]")?.dataset.nsxPanel);
   const own = el.matches("section") ? el.querySelector<HTMLDetailsElement>(":scope > details.nsx-fold") : null;
   if (own) own.open = true;
   for (let box = el.closest("details"); box; box = box.parentElement?.closest("details") ?? null) box.open = true;

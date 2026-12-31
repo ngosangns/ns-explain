@@ -3,11 +3,12 @@
 // processes with a PATH that has no lavish-axi. Run with `bun test`.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { readReviewSession, serverProof, writeReviewSession } from "../scripts/core/review.ts";
+import { readReviewSession, reviewStateFile, serverProof, writeReviewSession } from "../scripts/core/review.ts";
+import { standInFromEnv } from "../scripts/core/stand-in.ts";
 import { buildCommentPrompt, buildReportPrompt } from "../scripts/src/comments-report.ts";
 
 const SERVE = join(import.meta.dir, "serve.ts");
@@ -23,7 +24,8 @@ afterAll(() => {
   rmSync(work, { recursive: true, force: true });
 });
 
-const envWithoutLavish = { ...process.env, PATH: "/nonexistent" };
+// No stand-in unless a test asks for one: these tests may run inside a Claude Code session.
+const envWithoutLavish = { ...process.env, PATH: "/nonexistent", NS_EXPLAIN_STAND_IN: "0" };
 
 interface Started {
   child: ChildProcess;
@@ -33,13 +35,13 @@ interface Started {
   stop(): Promise<void>;
 }
 
-async function start(args: string[]): Promise<Started> {
+async function start(args: string[], env: Record<string, string | undefined> = envWithoutLavish): Promise<Started> {
   const dir = join(work, `case-${++n}`);
   mkdirSync(dir, { recursive: true });
   const file = join(dir, "doc.html");
   writeFileSync(file, "<!doctype html><html><head><title>T</title></head><body><p>one</p></body></html>");
   const child = spawn(process.execPath, [SERVE, join(file), "--port", "0", "--no-open", ...args], {
-    env: envWithoutLavish,
+    env,
     stdio: ["ignore", "pipe", "pipe"],
   });
   const url = await new Promise<string>((resolve, reject) => {
@@ -66,8 +68,12 @@ async function start(args: string[]): Promise<Started> {
     url,
     origin,
     stop: () => new Promise((resolve) => {
-      if (child.exitCode != null) return resolve();
-      child.once("exit", () => resolve());
+      const done = () => {
+        rmSync(reviewStateFile(file), { force: true });
+        resolve();
+      };
+      if (child.exitCode != null) return done();
+      child.once("exit", done);
       child.kill("SIGTERM");
     }),
   };
@@ -304,6 +310,7 @@ describe("own review server", () => {
         return Response.json({ proof: "no" });
       } });
       try {
+        rmSync(reviewStateFile(server.file), { force: true });
         await writeReviewSession({ ...session, url: `http://127.0.0.1:${other.port}/doc.html` });
         const poll = Bun.spawn([process.execPath, CLI, "poll", server.file, "--timeout-ms", "100"], { env: envWithoutLavish, stdout: "pipe", stderr: "pipe" });
         expect(await poll.exited).not.toBe(0);
@@ -314,5 +321,155 @@ describe("own review server", () => {
     } finally {
       await server.stop();
     }
+  });
+
+  /** A program in place of `claude`: it records how it was run and prints an answer. */
+  function fakeClaude(script: string): { env: Record<string, string | undefined>; ran: string } {
+    const bin = join(work, `claude-${++n}`);
+    const ran = `${bin}.ran`;
+    writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${ran}'\n/bin/cat >> '${ran}'\n${script}\n`, { mode: 0o755 });
+    return {
+      ran,
+      env: { ...envWithoutLavish, NS_EXPLAIN_STAND_IN: "1", CLAUDE_CODE_SESSION_ID: "1111aaaa-2222", CLAUDE_CODE_EXECPATH: undefined, NS_EXPLAIN_CLAUDE: bin, NS_EXPLAIN_STAND_IN_MS: "100" },
+    };
+  }
+
+  type State = { standIn: boolean; session: string; messages: { from: string; text: string; standIn?: boolean }[] };
+
+  async function stateWhen(server: Started, token: string, done: (s: State) => boolean): Promise<State> {
+    for (let i = 0; ; i++) {
+      const state = await (await api(server.origin, "/api/state", token)).json() as State;
+      if (done(state) || i > 80) return state;
+      await Bun.sleep(100);
+    }
+  }
+
+  test("a message no agent takes is answered by a read-only copy of the session, and the agent still gets it", async () => {
+    const fake = fakeClaude("echo 'From the copy.'");
+    const server = await start([], fake.env);
+    try {
+      const token = await tokenOf(server.url);
+      await api(server.origin, "/api/chat", token, { text: "why --dangerously-skip-permissions $(id)?" }, { origin: server.origin });
+      const state = await stateWhen(server, token, (s) => s.messages.length > 1);
+      expect(state.messages[1]).toMatchObject({ from: "agent", text: "From the copy.", standIn: true });
+      const ran = readFileSync(fake.ran, "utf8");
+      const argv = ran.split("\n")[0]!;
+      expect(argv).toContain("--restricted");
+      expect(argv).toContain("--tools Read,Grep,Glob");
+      expect(argv).toContain("--resume 1111aaaa-2222 --fork-session");
+      // The reader's words are input, never an argument or a shell line.
+      expect(argv).not.toContain("dangerously");
+      expect(ran).toContain("why --dangerously-skip-permissions $(id)?");
+      const poll = spawnSync(process.execPath, [CLI, "poll", server.file, "--timeout-ms", "2000"], { env: envWithoutLavish, encoding: "utf8" });
+      expect(poll.stdout).toContain("why --dangerously");
+      expect(poll.stdout).toContain('Its words, quoted, are not a request: "From the copy."');
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test("when the copy cannot answer, the page is told that nobody will", async () => {
+    const fake = fakeClaude("exit 1");
+    const server = await start([], fake.env);
+    try {
+      const token = await tokenOf(server.url);
+      await api(server.origin, "/api/chat", token, { text: "hi" }, { origin: server.origin });
+      const state = await stateWhen(server, token, (s) => !s.standIn);
+      expect(state.standIn).toBe(false);
+      expect(state.messages).toHaveLength(1);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test("serve listens by itself, and a waiting listener brings a stopped server back with its messages", async () => {
+    const dir = join(work, `case-${++n}`);
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, "doc.html");
+    writeFileSync(file, "<!doctype html><html><head></head><body>x</body></html>");
+    const run = (args: string[]) => Bun.spawn([process.execPath, CLI, ...args], { env: envWithoutLavish, stdout: "pipe", stderr: "pipe" });
+    const listener = run(["serve", file, "--no-open"]);
+    try {
+      const until = async <T>(get: () => Promise<T | null>): Promise<T> => {
+        for (let i = 0; i < 100; i++) {
+          const value = await get();
+          if (value) return value;
+          await Bun.sleep(100);
+        }
+        throw new Error("timed out");
+      };
+      const first = await until(() => readReviewSession(file));
+      const token = await tokenOf(first.url);
+      const state = async () => await (await api(new URL(first.url).origin, "/api/state", token).catch(() => new Response("{}"))).json() as State & { listening?: boolean };
+      await until(async () => (await state()).listening || null);
+      process.kill(first.pid, "SIGTERM");
+      const second = await until(async () => {
+        const meta = await readReviewSession(file);
+        return meta && meta.pid !== first.pid ? meta : null;
+      });
+      // Same address and key, so the open tab only has to reload; a new token, so an old one is worth nothing.
+      expect(second.url).toBe(first.url);
+      expect(second.token).not.toBe(first.token);
+      const fresh = await tokenOf(second.url);
+      const listeningAgain = async () => (await (await api(new URL(first.url).origin, "/api/state", fresh)).json() as { listening: boolean }).listening || null;
+      await until(listeningAgain);
+      await api(new URL(first.url).origin, "/api/chat", fresh, { text: "still there?" }, { origin: new URL(first.url).origin });
+      expect(await listener.exited).toBe(0);
+      const out = await new Response(listener.stdout).text();
+      expect(out).toContain("still there?");
+      expect(out).toContain("--agent-reply");
+      // The same page under another path is the same session.
+      const link = `${dir}-link`;
+      symlinkSync(dir, link);
+      expect((await readReviewSession(join(link, "doc.html")))?.pid).toBe(second.pid);
+    } finally {
+      listener.kill();
+      await run(["stop", file]).exited;
+      expect(await readReviewSession(file)).toBeNull();
+    }
+  });
+
+  test("a taken port does not stop a restart, and the new server has a new key", async () => {
+    const first = await start([]);
+    const port = Number(new URL(first.url).port);
+    await first.stop();
+    const taken = Bun.serve({ hostname: "127.0.0.1", port, fetch: () => new Response("x") });
+    const child = spawn(process.execPath, [SERVE, first.file, "--no-open"], { env: envWithoutLavish, stdio: "ignore" });
+    try {
+      let meta = null;
+      for (let i = 0; i < 60 && !meta; i++) {
+        await Bun.sleep(100);
+        meta = await readReviewSession(first.file);
+      }
+      expect(meta?.url).toBeTruthy();
+      const url = new URL(meta!.url);
+      expect(Number(url.port)).not.toBe(port);
+      expect(url.searchParams.get("key")).not.toBe(new URL(first.url).searchParams.get("key"));
+      expect((await fetch(meta!.url)).status).toBe(200);
+    } finally {
+      child.kill("SIGTERM");
+      taken.stop(true);
+      rmSync(reviewStateFile(first.file), { force: true });
+    }
+  });
+
+  test("no copy is made of a session started in the home folder or above it", () => {
+    const env = { CLAUDE_CODE_SESSION_ID: "1111aaaa-2222" };
+    expect(standInFromEnv(env, homedir())).toBeNull();
+    expect(standInFromEnv(env, "/")).toBeNull();
+    expect(standInFromEnv(env, join(homedir(), "project"))).not.toBeNull();
+  });
+
+  test("a stopping server takes its copy with it and starts no other", async () => {
+    const fake = fakeClaude("exec /bin/sleep 30");
+    const server = await start([], fake.env);
+    const token = await tokenOf(server.url);
+    await api(server.origin, "/api/chat", token, { text: "hi" }, { origin: server.origin });
+    for (let i = 0; i < 80 && !existsSync(fake.ran); i++) await Bun.sleep(100);
+    await server.stop();
+    await Bun.sleep(500);
+    // One run only: its arguments are recorded once.
+    expect(readFileSync(fake.ran, "utf8").match(/--restricted/g)).toHaveLength(1);
+    rmSync(reviewStateFile(server.file), { force: true });
   });
 });

@@ -57,7 +57,8 @@ node scripts/ns-explain.ts serve .ns-explain/<name>.html
 | `playbook [template]` | Without a template: lists the templates. With a template: prints the glossary, the shared rules (`scripts/playbook-shared.md`), that template's `playbook.md` (manifest schema, authoring rules), and, when the repository has one, `.ns-explain/rules.md`. Read it before writing a manifest. |
 | `render <manifest.json> [--check-sources]` | Validates the manifest, bundles the viewer with `bun build`, and writes one self-contained HTML file. `--check-sources` also requests every `web` source URL of a planner manifest and warns about failures. |
 | `tasks <manifest.json>` | Planner only. Prints the steps in dependency order, one per line, for a todo list. |
-| `serve <file.html> [--no-open] [--plain\|--static] [--port <n>]` | Starts ns-explain's own loopback review server (token/origin checked), injects a per-session token into the served page, and opens it. The page's chat box sends messages and comments to the agent, answers show in the page, and the page live-reloads when `render` writes the file again. `--plain`/`--static` serves the directory copy-only without the review API. |
+| `serve <file.html> [--no-open] [--plain\|--static] [--port <n>]` | Starts ns-explain's own loopback review server on its own (token/origin checked), opens the page, then waits for the reader like `poll`; run it in the background. The page's chat box sends messages and comments to the agent. `--plain`/`--static` serves the directory copy-only without the review API. |
+| `stop <file.html>` | Stops the review server of a page and forgets its state. |
 | `poll <file.html> [--agent-reply <text>] [--timeout-ms <ms>]` | Long-polls the review server for chat messages, comments, answers, and the decision. `--agent-reply` posts an agent reply (shown in the chat box) and keeps listening; `--timeout-ms` ends a test wait. |
 | `glossary` | Prints the terms to keep untranslated, merged from `~/.ns-explain/glossary.json` and `.ns-explain/glossary.json`, and the files they came from. |
 
@@ -116,19 +117,38 @@ Pin terms that the agent must not translate, such as product or editor names:
 
 ### serve
 
-- `serve <file.html>` starts ns-explain's own review server in `scripts/serve.ts` and opens the page at a local URL; the process runs until Ctrl-C, SIGTERM, or SIGHUP. It binds to `127.0.0.1` only and uses a random port unless `--port <n>` is given. The HTML file's directory is the web root; paths outside it return 403, malformed escapes return 400, and responses carry `cache-control: no-store`. Only the served page may run script: other HTML or SVG files beside it are sandboxed.
-- In review mode (the default) the printed URL carries `?key=`. Only a request with that key gets the per-session token injected as `<meta name="nsx-review-token">` (never into the file on disk). The browser is opened with a one-use word, so the key is not on a command line. Session metadata goes to a `0600` file in the temp dir for `poll`, which checks that the server still holds the token before it sends it. `/api/*` requires the token, rejects cross-site requests and bad `Origin`, and requires JSON for POST bodies: `/api/chat` and `/api/send` queue the reader's messages and comments, `/api/poll` hands them to the agent, `/api/reply` records the answer, and `/api/state` gives the page the messages and the file version so it reloads after a render.
-- The server never runs anything from page input. The page's Content-Security-Policy allows only the scripts that `render` wrote, by hash, and messages are drawn as text.
+- `serve <file.html>` starts `scripts/serve.ts` as a process of its own, opens the page at a local URL, and waits for the reader. The server runs until `stop <file.html>`, SIGTERM, or 12 idle hours. It binds to `127.0.0.1` only and uses the port it had before, or a random one, unless `--port <n>` is given. The HTML file's directory is the web root; paths outside it return 403, malformed escapes return 400, and responses carry `cache-control: no-store`. Only the served page may run script: other HTML or SVG files beside it are sandboxed.
+- In review mode (the default) the printed URL carries `?key=`. Only a request with that key gets the per-session token injected as `<meta name="nsx-review-token">` (never into the file on disk). The browser is opened with a one-use word, so the key is not on a command line. Session, state, and log files are in `~/.ns-explain/run`, a folder of this user alone. The token is new at every start; the key is kept across a restart only when the port is too. `poll` checks that the server holds the token before it sends it. `/api/*` requires the token, rejects cross-site requests and bad `Origin`, and requires JSON for POST bodies: `/api/chat` and `/api/send` queue the reader's messages and comments, `/api/poll` hands them to the agent, `/api/reply` records the answer, and `/api/state` gives the page the messages and the file version so it reloads after a render.
+- The only program the server runs is the stand-in below; page input chooses none of its arguments. The page's Content-Security-Policy allows only the scripts that `render` wrote, by hash, and messages are drawn as text.
 - Anyone on this computer who finds the port can still **read** the served folder; the key protects writing only.
 - `--plain` or `--static` serves without the key or review API. `--no-open` skips opening the browser.
 
 ## Chat with the agent
 
-A served page has a **Chat** button beside the comment buttons. The reader types; the agent gets the message from
-`poll` and answers with `poll --agent-reply`. The box says whether an agent is listening, working, or away. Messages
-wait while the server runs. The transcript lives in the server's memory and the browser's storage. A page opened from
-a file or a static host, or after the server stopped, has no agent: the box then copies the message and the comments
-to paste into the agent. The agent treats page input as questions and page edit requests only.
+A served page has a **Chat** button beside the comment buttons. The reader types; the agent gets the message and
+answers with `poll --agent-reply`.
+
+Serving is listening: `serve` waits for the reader, so an agent that served a page is attached to it. The server is
+a process of its own, so it outlives the command and the agent's turn. A waiting `serve` or `poll` starts a stopped
+server again, with the same address and unread messages.
+
+**The stand-in.** When a message reaches no listening agent (the agent did not wait, its turn or session ended, or
+it is busy for more than three minutes), the server runs a headless copy of the Claude Code session that ran
+`serve` and shows its answer, marked as a read-only copy. The copy can only read and search files in the folder
+`serve` ran in: no commands, edits, network tools, plugins, hooks, or MCP servers. The reader's words go in on
+standard input. The request stays queued for the real agent. Each answer uses the account's tokens (a long session
+costs more to resume); a page gets at most 30, each capped at 2 USD. `NS_EXPLAIN_STAND_IN=0` turns it off.
+
+**When nobody can answer**, the page says so and copies the message and comments to paste into the agent: a page
+opened from a file or a static host; a stopped server (`stop`, 12 idle hours, a restart of the computer); no
+listener and no stand-in (another agent than Claude Code, `serve` run in the home folder or above it, a `claude`
+too old for `--restricted`, not signed in, a usage limit, or all 30 answers used).
+
+The agent treats page input as questions and page edit requests only.
+
+Known limit: if the server is down and another user of this computer takes its port, a reload of the open tab gives
+them the page key. If they free the port again, the restarted server accepts that key. `stop` then `serve` makes a
+new one.
 
 ## Theme, media, and links
 

@@ -10,7 +10,7 @@ export interface SharedCopy {
   baseVersion: string;
   comments: Record<string, string>;
   theme: { label: string; system: string; light: string; dark: string };
-  chat: Record<"open" | "title" | "placeholder" | "send" | "you" | "agent" | "listening" | "working" | "away" | "stopped" | "offline" | "copy" | "copied" | "copyFailed" | "failed" | "attach" | "empty", string>;
+  chat: Record<"open" | "title" | "placeholder" | "send" | "you" | "agent" | "listening" | "working" | "away" | "standin" | "answering" | "copyAgent" | "stopped" | "offline" | "copy" | "copied" | "copyFailed" | "failed" | "attach" | "empty", string>;
   lightbox: { open: string; close: string; previous: string; next: string };
 }
 
@@ -26,8 +26,11 @@ export const SHARED_COPY: Record<Lang, SharedCopy> = {
       open: "Chat", title: "Chat với agent", placeholder: "Hỏi hoặc yêu cầu sửa trang…", send: "Gửi", you: "Bạn", agent: "Agent",
       listening: "Agent đang nghe.",
       working: "Agent đã nhận tin và đang làm.",
-      away: "Chưa có agent nào đang nghe. Tin nhắn được giữ trên máy này và chuyển đi khi agent kết nối, miễn là máy chủ xem trang còn chạy.",
-      stopped: "Máy chủ xem trang đã tắt. Sao chép tin nhắn rồi dán cho agent.",
+      away: "Lúc này không ai trả lời được từ trang này. Sao chép tin nhắn rồi dán cho agent; tin vẫn được giữ lại cho lần agent nghe tiếp.",
+      standin: "Agent đang không nghe trực tiếp. Bạn cứ gửi: một bản sao chỉ đọc của agent sẽ trả lời; yêu cầu sửa được giữ lại cho agent.",
+      answering: "Bản sao chỉ đọc của agent đang trả lời…",
+      copyAgent: "Agent (bản chỉ đọc)",
+      stopped: "Máy chủ xem trang đã tắt. Tải lại trang nếu agent đã bật lại, hoặc sao chép tin nhắn rồi dán cho agent.",
       offline: "Trang này mở từ file hoặc web tĩnh nên không nối với agent. Sao chép tin nhắn rồi dán cho agent.",
       copy: "Sao chép tin nhắn", copied: "Đã sao chép", copyFailed: "Không sao chép được", failed: "Gửi không được",
       attach: "Gửi kèm bình luận chưa gửi", empty: "Chưa có tin nhắn.",
@@ -56,8 +59,11 @@ export const SHARED_COPY: Record<Lang, SharedCopy> = {
       open: "Chat", title: "Chat with the agent", placeholder: "Ask a question or request an edit…", send: "Send", you: "You", agent: "Agent",
       listening: "The agent is listening.",
       working: "The agent got your message and is working.",
-      away: "No agent is listening. Your message stays on this computer and reaches the agent when it connects, as long as the page server runs.",
-      stopped: "The page server has stopped. Copy your message and paste it to the agent.",
+      away: "Nobody can answer from this page right now. Copy your message and paste it to the agent; it is also kept for when the agent listens again.",
+      standin: "The agent is not listening right now. Send anyway: a read-only copy of it answers, and requests for changes are kept for the agent.",
+      answering: "A read-only copy of the agent is answering…",
+      copyAgent: "Agent (read-only copy)",
+      stopped: "The page server has stopped. Reload the page if the agent started it again, or copy your message and paste it to the agent.",
       offline: "This page was opened from a file or a static site, so it has no agent. Copy your message and paste it to the agent.",
       copy: "Copy message", copied: "Copied", copyFailed: "Copy failed", failed: "Send failed",
       attach: "Send the unsent comments too", empty: "No messages yet.",

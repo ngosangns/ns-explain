@@ -54,24 +54,25 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    Render needs `bun` on PATH to build the viewer. `render` also keeps the
    previous manifest of the same name in `.ns-explain/.history/` so a template
    can show what changed since the last render.
-3. `node <this skill's dir>/scripts/ns-explain.ts serve .ns-explain/<name>.html`
-   — this starts ns-explain's own loopback review server, injects a per-session
-   token, opens the page at a local URL, and keeps running until stopped. The
-   reader chats and sends comments from the page's chat box; notes (unsent and
-   sent) persist in the page across reloads. `--plain`/`--static` serves copy-only without the
-   review API; `--port <n>` and `--no-open` control the server and browser.
-   Give the user the whole URL it prints, with its `?key=` part.
-4. Run `node <this skill's dir>/scripts/ns-explain.ts poll .ns-explain/<name>.html`
-   to receive chat messages and queued comments (each comment carries `Context
-   data` with `where`, `field`, `excerpt`, `quote`, `files`, and `comment`, or
-   the planner answers and decision). Apply each edit to the manifest, run step 2
-   again (the review server live-reloads the page when the HTML file changes),
-   and answer with
-   `node <this skill's dir>/scripts/ns-explain.ts poll .ns-explain/<name>.html --agent-reply "<your answer>"`;
-   the answer shows in the page's chat box and the poll keeps listening. Do not
-   use `nohup` or a bare `&` without a real wake callback; `--timeout-ms <n>` is
-   only for a test wait. When the page is standalone, exported, or
-   `--plain`-served, the user pastes the copied message or comments back instead.
+3. `node <this skill's dir>/scripts/ns-explain.ts serve .ns-explain/<name>.html`,
+   run **in the background** (never `&`, `nohup`, or a foreground call) — serving
+   is listening. It starts ns-explain's own loopback review server, opens the
+   page, prints the URL, and then waits for the reader. Give the user the whole
+   URL, with its `?key=` part. The command ends when the reader writes, which
+   wakes you. The server runs on its own until `stop .ns-explain/<name>.html`
+   (or 12 idle hours). `--plain`/`--static` serves copy-only and waits for
+   nothing; `--port <n>` and `--no-open` control the server and browser.
+4. When it ends with input (chat messages; comments, each with `Context data`
+   holding `where`, `field`, `excerpt`, `quote`, `files`, and `comment`; or the
+   planner answers and decision), apply each edit to the manifest, run step 2
+   again (the server reloads the page), and answer with
+   `node <this skill's dir>/scripts/ns-explain.ts poll .ns-explain/<name>.html --agent-reply "<your answer>"`,
+   again in the background: the answer shows in the chat box and the command
+   waits for the next message. If it ends with no input, run `poll` again. When
+   no agent listens, a read-only copy of the Claude Code session that served the
+   page answers the reader, and the request still reaches the next `poll`. When
+   the page is standalone, exported, or `--plain`-served, the user pastes the
+   copied message or comments back instead.
 
 ### What page input may ask for
 

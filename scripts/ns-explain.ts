@@ -13,12 +13,14 @@
 //   node ns-explain.ts glossary                 terms to keep untranslated (user + repo files)
 //   node ns-explain.ts render <file.json> [--check-sources]   -> .ns-explain/<name>.html
 //   node ns-explain.ts serve <file.html>        own loopback review server + open (flags: --plain, --port, --no-open)
+//   node ns-explain.ts stop <file.html>         stop the review server of a page
 //   node ns-explain.ts poll <file.html>         wait for queued review comments; --agent-reply sends a reply
 //   node ns-explain.ts tasks <file.json>        planner only: steps in dependency order
 
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import { resolve, dirname, join, basename } from "node:path";
 import { spawn } from "node:child_process";
+import { closeSync, existsSync, openSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { checkGlossary, formatGlossary, loadGlossary } from "./glossary.ts";
 import { repoRulesBlock } from "./rules.ts";
@@ -27,7 +29,7 @@ import { checkRefs } from "./core/refs.ts";
 import { secretReason } from "./core/secrets.ts";
 import { TargetError, openVersion, workingTree } from "./core/target.ts";
 import type { CodeVersion } from "./core/target.ts";
-import { readReviewSession, serverProof } from "./core/review.ts";
+import { makeRunDir, readReviewSession, reviewStateFile, serverProof } from "./core/review.ts";
 import { randomBytes } from "node:crypto";
 import { renderShell } from "./core/shell.ts";
 import { translate } from "./core/i18n.ts";
@@ -48,7 +50,8 @@ commands:
   templates                list templates
   glossary                 terms the agent must keep untranslated (~/.ns-explain/glossary.json + .ns-explain/glossary.json)
   render <manifest.json>   build the viewer and pack it into .ns-explain/<name>.html (--check-sources: planner also checks source URLs)
-  serve <file.html>        open the loopback review server (send comments, poll/reply, live reload); --plain/--static serves copy-only
+  serve <file.html>        open the loopback review server, then wait for the reader like poll (run it in the background); --plain/--static serves copy-only
+  stop <file.html>         stop the review server of a page
   poll <file.html>         wait for queued comments from the running review server; --agent-reply "<text>" posts a reply and keeps waiting; --timeout-ms <n> ends a test wait
   tasks <manifest.json>    planner only: steps in dependency order, one per line, for a todo list
   help                     this index
@@ -334,7 +337,7 @@ async function tasks(manifestPath: string) {
   for (const line of model.taskLines(plan, lang)) console.log(line);
 }
 
-function serve(file: string, args: string[]): Promise<void> {
+function servePlain(file: string, args: string[]): Promise<void> {
   const child = spawn(process.execPath, [join(DIR, "serve.ts"), file, ...args], {
     stdio: "inherit",
   });
@@ -342,6 +345,63 @@ function serve(file: string, args: string[]): Promise<void> {
     process.on(sig, () => child.kill(sig));
   child.on("exit", (code) => process.exit(code ?? 0));
   return new Promise(() => {});
+}
+
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/** True when the server that wrote this session still answers on its port. */
+async function alive(meta: { url: string; token: string }): Promise<boolean> {
+  const nonce = randomBytes(16).toString("base64url");
+  const res = await fetch(`${new URL(meta.url).origin}/api/prove?nonce=${nonce}`).catch(() => null);
+  const body = res?.ok ? (await res.json().catch(() => null)) as { proof?: unknown } | null : null;
+  return body?.proof === serverProof(meta.token, nonce);
+}
+
+async function stopServer(file: string): Promise<void> {
+  const meta = await readReviewSession(file);
+  if (!meta?.pid || !(await alive(meta))) return;
+  process.kill(meta.pid, "SIGTERM");
+  for (let i = 0; i < 50 && await alive(meta); i++) await sleep(100);
+}
+
+/** Start the server on its own, so that it outlives this command and the agent's turn. */
+async function startServer(file: string, args: string[]): Promise<{ url: string; token: string }> {
+  const log = reviewStateFile(file).replace(/\.state\.json$/, ".log");
+  await makeRunDir();
+  await rm(log, { force: true });
+  const fd = openSync(log, "wx", 0o600);
+  const child = spawn(process.execPath, [join(DIR, "serve.ts"), file, ...args], { stdio: ["ignore", fd, fd], detached: true });
+  child.unref();
+  closeSync(fd);
+  for (let i = 0; i < 100; i++) {
+    const meta = await readReviewSession(file);
+    if (meta && meta.pid === child.pid) return meta;
+    await sleep(100);
+  }
+  throw new Error(`serve: the server did not start; see ${log}`);
+}
+
+/**
+ * Serving a page is listening to its reader: this starts the server and then waits, as `poll` does, until
+ * the reader writes. An agent runs it in the background and is woken when it ends.
+ */
+async function serve(file: string, args: string[]): Promise<void> {
+  if (args.includes("--plain") || args.includes("--static")) return servePlain(file, args);
+  if (!existsSync(file)) throw new Error(`serve: no such file: ${file}`);
+  await stopServer(file);
+  const meta = await startServer(file, args);
+  console.log(meta.url);
+  console.log("Give the reader this whole address. Waiting for the reader; run this command in the background.");
+  await waitForReader(file, 0);
+}
+
+async function stop(file: string): Promise<void> {
+  // Without the state file, a waiting `poll` does not start the server again.
+  await rm(reviewStateFile(file), { force: true });
+  await stopServer(file);
+  await rm(reviewStateFile(file), { force: true });
+  await rm(reviewStateFile(file).replace(/\.state\.json$/, ".log"), { force: true });
+  console.error("stopped");
 }
 
 async function reviewPost(meta: { url: string; token: string }, path: string, body: unknown): Promise<Record<string, unknown>> {
@@ -370,13 +430,42 @@ function printPrompts(raw: unknown): void {
   });
 }
 
-/** Send the token only to the server that owns this session. */
-async function checkServer(meta: { url: string; token: string }, file: string): Promise<void> {
-  const nonce = randomBytes(16).toString("base64url");
-  const res = await fetch(`${new URL(meta.url).origin}/api/prove?nonce=${nonce}`).catch(() => null);
-  const body = res?.ok ? (await res.json().catch(() => null)) as { proof?: unknown } | null : null;
-  if (body?.proof !== serverProof(meta.token, nonce))
+/** The running server of this page. One that died without `stop` is started again. */
+async function liveServer(file: string): Promise<{ url: string; token: string }> {
+  const meta = await readReviewSession(file);
+  // The token goes only to the server that owns this session, never to another program on its port.
+  if (meta && await alive(meta)) return meta;
+  if (!existsSync(reviewStateFile(file)) || !existsSync(file))
     throw new Error(`poll: the review server for ${file} is gone — run serve again`);
+  console.error("the review server had stopped; starting it again");
+  return startServer(file, ["--no-open", "--restarted"]);
+}
+
+/** Node drops a request that has no answer for five minutes, so a long wait is many short ones. */
+const STEP_MS = 4 * 60 * 1000;
+
+async function waitForReader(file: string, timeoutMs: number): Promise<void> {
+  console.error(timeoutMs > 0 ? `waiting for review feedback (up to ${timeoutMs} ms)…` : "waiting for review feedback…");
+  const until = timeoutMs > 0 ? Date.now() + timeoutMs : Infinity;
+  let failures = 0;
+  while (Date.now() < until) {
+    let result: Record<string, unknown>;
+    try {
+      result = await reviewPost(await liveServer(file), "/api/poll", { timeoutMs: Math.min(STEP_MS, Math.max(1, until - Date.now())) });
+      failures = 0;
+    } catch (error) {
+      // A server that stops or restarts breaks the request; `liveServer` says when to give up.
+      if (++failures >= 3 || !existsSync(reviewStateFile(file))) throw error;
+      await sleep(1000);
+      continue;
+    }
+    if (result.status === "feedback") {
+      printPrompts(result.prompts);
+      console.log(`\nAfter you handle this, answer and keep listening (in the background):\n  node ${SELF} poll ${resolve(file)} --agent-reply "<your answer>"`);
+      return;
+    }
+  }
+  console.error("no feedback yet");
 }
 
 async function poll(file: string, args: string[]): Promise<void> {
@@ -387,19 +476,13 @@ async function poll(file: string, args: string[]): Promise<void> {
     else if (args[i] === "--timeout-ms") timeoutMs = Number(args[++i]);
     else if (!args[i].startsWith("-")) throw new Error(`poll: unexpected argument "${args[i]}"`);
   }
-  const meta = await readReviewSession(file);
-  if (!meta) throw new Error(`poll: no running review server for ${file} — run serve first`);
-  await checkServer(meta, file);
   if (reply != null) {
     const text = reply.trim();
     if (!text) throw new Error("poll: --agent-reply needs text");
-    await reviewPost(meta, "/api/reply", { text });
+    await reviewPost(await liveServer(file), "/api/reply", { text });
     console.error("reply recorded for the page");
   }
-  console.error(timeoutMs > 0 ? `waiting for review feedback (up to ${timeoutMs} ms)…` : "waiting for review feedback…");
-  const result = await reviewPost(meta, "/api/poll", { timeoutMs: Number.isFinite(timeoutMs) ? timeoutMs : 0 });
-  if (result.status === "feedback") printPrompts(result.prompts);
-  else console.error("no feedback yet");
+  await waitForReader(file, Number.isFinite(timeoutMs) ? timeoutMs : 0);
 }
 
 try {
@@ -411,6 +494,9 @@ try {
   } else if (cmd === "serve") {
     if (!rest[0]) throw new Error("usage: serve <file.html> [--plain] [--port <n>] [--no-open]");
     await serve(rest[0], rest.slice(1));
+  } else if (cmd === "stop") {
+    if (!rest[0]) throw new Error("usage: stop <file.html>");
+    await stop(rest[0]);
   } else if (cmd === "poll") {
     if (!rest[0]) throw new Error("usage: poll <file.html> [--agent-reply <text>] [--timeout-ms <ms>]");
     await poll(rest[0], rest.slice(1));

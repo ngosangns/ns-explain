@@ -9,6 +9,7 @@ declare const process: {
   cwd(): string;
   exitCode?: number;
   exit(code?: number): never;
+  kill(pid: number, signal: string): void;
   stdout: { write(s: string): void };
   on(event: string, handler: () => void): void;
 };
@@ -34,6 +35,8 @@ declare module "node:crypto" {
 declare module "node:fs" {
   export function realpathSync(path: string): string;
   export function existsSync(path: string): boolean;
+  export function openSync(path: string, flags: string, mode?: number): number;
+  export function closeSync(fd: number): void;
   export function readFileSync(path: string, encoding: "utf8"): string;
 }
 
@@ -41,7 +44,8 @@ declare module "node:fs/promises" {
   export function readFile(path: string, encoding: "utf8"): Promise<string>;
   export function readFile(path: string): Promise<Uint8Array & { toString(encoding?: "base64"): string }>;
   export function writeFile(path: string, data: string | Uint8Array, opts?: { mode?: number; flag?: string }): Promise<void>;
-  export function mkdir(path: string, opts: { recursive: boolean }): Promise<unknown>;
+  export function mkdir(path: string, opts: { recursive: boolean; mode?: number }): Promise<unknown>;
+  export function rename(from: string, to: string): Promise<void>;
   export function mkdtemp(prefix: string): Promise<string>;
   export function rm(path: string, opts?: { recursive?: boolean; force?: boolean }): Promise<void>;
   export function stat(path: string): Promise<{ mtimeMs: number; size: number }>;
@@ -82,14 +86,23 @@ declare module "node:child_process" {
     opts: { encoding?: "utf8"; stdio?: "ignore" | "inherit"; maxBuffer?: number } = {},
   ): SpawnSyncResult;
   export interface Child {
+    pid?: number;
     kill(signal: string): void;
+    unref(): void;
     on(event: "exit", handler: (code: number | null) => void): void;
     on(event: "error", handler: (error: unknown) => void): void;
+    stdin: { on(event: "error", handler: () => void): void; end(text: string): void } | null;
+    stdout: { on(event: "data", handler: (chunk: Uint8Array & { toString(): string }) => void): void } | null;
   }
   export function spawn(
     command: string,
     args: string[],
-    opts: { stdio: "inherit" },
+    opts: {
+      stdio: "inherit" | ["ignore", number, number] | ["pipe", "pipe", "ignore"];
+      detached?: boolean;
+      cwd?: string;
+      env?: Record<string, string | undefined>;
+    },
   ): Child;
   export function execFile(command: string, args: string[], cb: () => void): void;
 }
@@ -110,9 +123,10 @@ declare module "node:http" {
     on(event: "close", handler: () => void): void;
   }
   export interface Server {
-    listen(port: number, host: string, cb: () => void): void;
+    listen(port: number, host: string): void;
     address(): { port: number } | string | null;
     close(cb: () => void): void;
+    once(event: "error" | "listening", handler: () => void): void;
     closeAllConnections?: () => void;
   }
   export function createServer(

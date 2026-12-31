@@ -24,14 +24,16 @@ export interface CommentBridge {
   api<T>(path: string, init?: RequestInit): Promise<T>;
 }
 
-interface Message { key: string; from: "reader" | "agent"; text: string }
+interface Message { key: string; from: "reader" | "agent"; text: string; standIn?: boolean }
 
 interface State {
   version: number;
   session: string;
   listening: boolean;
   working: boolean;
-  messages: { id: number; from: "reader" | "agent"; text: string }[];
+  standIn: boolean;
+  answering: boolean;
+  messages: { id: number; from: "reader" | "agent"; text: string; standIn?: boolean }[];
 }
 
 type Strings = Record<string, string>;
@@ -44,7 +46,7 @@ export function mountChat(bridge: CommentBridge): void {
   const scope = `nsx:${ui.name ?? location.pathname}:chat`;
   const live = bridge.token !== "";
   let open = false;
-  let status: "listening" | "working" | "away" | "stopped" | "offline" = live ? "away" : "offline";
+  let status: "listening" | "working" | "standin" | "answering" | "away" | "stopped" | "offline" = live ? "away" : "offline";
   let unread = 0;
   let version: number | null = null;
   /** Old answers that the server still holds are no news: the box opens by itself only for later ones. */
@@ -146,7 +148,8 @@ export function mountChat(bridge: CommentBridge): void {
     send.hidden = !reachable;
     send.disabled = !input.value.trim();
     label(copyButton, ICONS.copy, t.copy!);
-    copyButton.hidden = reachable;
+    // Sending still works when nobody listens; copying is the way to get an answer then.
+    copyButton.hidden = reachable && status !== "away";
     copyButton.disabled = !input.value.trim() && !bridge.report();
     const waiting = reachable ? bridge.pending() : 0;
     attach.hidden = !waiting;
@@ -163,7 +166,7 @@ export function mountChat(bridge: CommentBridge): void {
     for (const m of messages) {
       const item = make("div", `nsx-chat-msg nsx-chat-msg--${m.from}`);
       const who = make("span", "text-xs font-medium text-muted");
-      who.textContent = m.from === "agent" ? t.agent! : t.you!;
+      who.textContent = m.from !== "agent" ? t.you! : m.standIn ? t.copyAgent! : t.agent!;
       const text = make("p", "nsx-chat-text");
       text.textContent = m.text;
       item.append(who, text);
@@ -215,7 +218,7 @@ export function mountChat(bridge: CommentBridge): void {
   function merge(state: State): void {
     const known = new Set(messages.map((m) => m.key));
     const fresh = state.messages
-      .map((m) => ({ key: `${state.session}:${m.id}`, from: m.from, text: m.text }))
+      .map((m) => ({ key: `${state.session}:${m.id}`, from: m.from, text: m.text, standIn: m.standIn }))
       .filter((m) => !known.has(m.key));
     const first = !seen;
     seen = true;
@@ -255,7 +258,7 @@ export function mountChat(bridge: CommentBridge): void {
         location.reload();
         return;
       }
-      status = state.listening ? "listening" : state.working ? "working" : "away";
+      status = state.answering ? "answering" : state.listening ? "listening" : state.working ? "working" : state.standIn ? "standin" : "away";
       merge(state);
     } catch {
       status = "stopped";

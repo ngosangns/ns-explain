@@ -1,6 +1,6 @@
 ---
 name: ns-explain
-description: Two jobs with one CLI. (1) Explain a commit, a branch, or uncommitted changes like the reader is five, through creational, structural, and behavioral lenses, with pseudocode flows in chat and an interactive Cytoscape diagram in the HTML export, replying in whatever language the user asked in (Vietnamese by default when ambiguous). Use when the user runs /ns-explain, or asks to explain or review a commit, a branch, a diff, or uncommitted changes, including eli5, explain like I'm 5, giải thích cho dễ hiểu, tiếng Việt, creational, structural, behavioral, vẽ diagram. When the user asks what a concept means (giải thích khái niệm, từ này là gì), explain it in plain language and, in the HTML export, attach a click popover to each of those words. Also use when the user additionally wants the explanation saved or shared as a file — xuất file, export html, lưu lại, tạo file để xem lại, send this as a doc. (2) Plan work before coding: research the code base, docs, web, and history, then propose options, a decision, ordered steps, risks, and open questions, with sources cited. Use when the user asks for a plan, planning, lên kế hoạch, kế hoạch, design doc, spec, roadmap, "how should we build", or research then propose; the optional HTML export has answer boxes and an Approve / Request changes button. This skill does not open merge requests and is not tied to a forge; the HTML export is a standalone document, not a live browser review session.
+description: Two jobs with one CLI. (1) Explain a commit, a branch, or uncommitted changes like the reader is five, through creational, structural, and behavioral lenses, with pseudocode flows in chat and an interactive Cytoscape diagram in the HTML export, replying in whatever language the user asked in (Vietnamese by default when ambiguous). Use when the user runs /ns-explain, or asks to explain or review a commit, a branch, a diff, or uncommitted changes, including eli5, explain like I'm 5, giải thích cho dễ hiểu, tiếng Việt, creational, structural, behavioral, vẽ diagram. When the user asks what a concept means (giải thích khái niệm, từ này là gì), explain it in plain language and, in the HTML export, attach a click popover to each of those words. Every explain renders one HTML file and serves it on a local URL. Use this skill for xuất file, export html, lưu lại, tạo file để xem lại, and send this as a doc. (2) Plan work before coding: research the code base, docs, web, and history, then propose options, a decision, ordered steps, risks, and open questions, with sources cited. Use when the user asks for a plan, planning, lên kế hoạch, kế hoạch, design doc, spec, roadmap, "how should we build", or research then propose. Every plan renders one HTML file and serves it. That page has answer boxes and an Approve / Request changes button. This skill does not open merge requests and is not tied to a forge; the HTML export is a standalone document, not a live browser review session.
 ---
 
 # ns-explain
@@ -113,9 +113,9 @@ For `wording`, the chat reply is the old words, the new words, and the rule for 
 
 If this conversation already explained the change and the user only asks for the flows, the diagram, or a concept, produce just that and do not repeat the essay.
 
-### Optional: export as an HTML artifact
+### Serve the HTML page
 
-Only do this when the user also asks to save, export, or share the explanation as a file (xuất file, export html, lưu lại, tạo file, send this as a doc) — a bare "explain this commit" stays chat-only, as above.
+Do these steps after every chat reply.
 
 The exported document comes from a fixed template rendered by the skill's own CLI — never hand-write the HTML document, its CSS, or its wiring; you author only a JSON manifest. This is what keeps every export structurally identical. Do not invoke any other skill for this — the export workflow lives here.
 
@@ -151,9 +151,9 @@ Do not change code while you plan. Do not write a plan from memory.
 
 Mark a claim you did not verify as an inference.
 
-### Optional: export as an HTML artifact
+### Serve the HTML page
 
-Do this when the user asks for a file, a document to share, or a page to approve (xuất file, export html, lưu lại, gửi cho team). A plan with many steps SHOULD get the export: the page holds the sources, the matrix, and the answer boxes.
+Do these steps after every chat reply. The page holds the sources, the matrix, and the answer boxes.
 
 1. Run `node <this skill's dir>/scripts/ns-explain.ts playbook planner` and read it end to end. It prints the glossary, the shared rules, and the planner schema. Follow it.
 2. Write the manifest to `.ns-explain/<short-kebab-name>.json` with `"template": "planner"`. Reuse the research you already did. Do not read the sources a second time.

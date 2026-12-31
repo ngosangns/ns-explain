@@ -62,16 +62,12 @@ function repo() {
     const from = join(dir, cwd);
     mkdirSync(join(from, ".ns-explain"), { recursive: true });
     const body = { title: "T", oneLiner: "One.", lang: "en", graph: { nodes: [], edges: [], flows: [] }, ...manifest };
-    if (body.target && (body.case == null || body.case === "change") && !("behavior" in manifest))
-      body.behavior = { cases: [{ trigger: "When the page opens.", before: "The old result shows.", after: "The new result shows." }] };
     if (body.target && !("background" in manifest))
       body.background = { product: "The orders page is an internal tool.", users: "Staff who handle orders use it.", area: "The page size and the list of orders.", problem: "The list did not show the right number of rows.", terms: [{ term: "orders page", explain: "The screen that lists orders." }] };
     if (body.target && !("problem" in manifest)) body.problem = { what: "The old result was wrong.", who: "The people who use the page.", when: "When they open the page.", cause: "The old code chose the old result.", technical: "<p>The code reads the new value.</p>" };
     if (body.target && !("fix" in manifest)) body.fix = { what: "The new result is shown.", why: "This fixes the problem on the page.", technical: "<p>The code reads the new value.</p>" };
+    if (body.target && !("howToReview" in manifest)) body.howToReview = [{ check: "Open the page and look at the new result.", expect: "The new result is shown.", at: "fix" }];
 if (body.target && !("evidence" in manifest)) body.evidence = [];
-    if (body.target && body.featureTree && (body.case == null || body.case === "change") && !("codeChanges" in manifest)) {
-      body.codeChanges = collectHunkPaths(body.featureTree).map((path) => ({ path, role: "Holds the value.", user: "The page shows the new value.", what: `Changed ${path}.`, why: "To fix the problem." }));
-    }
     writeFileSync(join(from, ".ns-explain", "r.json"), JSON.stringify(body));
     const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: from, stdout: "pipe", stderr: "pipe" });
     const err = run.stderr.toString();

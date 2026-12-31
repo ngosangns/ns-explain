@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readReviewSession } from "../scripts/core/review.ts";
+import { readReviewSession, serverProof, writeReviewSession } from "../scripts/core/review.ts";
 import { buildCommentPrompt, buildReportPrompt } from "../scripts/src/comments-report.ts";
 
 const SERVE = join(import.meta.dir, "serve.ts");
@@ -225,8 +225,8 @@ describe("own review server", () => {
       expect(replyPoll.stderr).toContain("reply recorded for the page");
 
       const state = await api(server.origin, "/api/state", token);
-      const data = await state.json() as { version: number; replies: { id: number; text: string }[] };
-      expect(data.replies).toEqual([expect.objectContaining({ id: 1, text: "Applied in the manifest." })]);
+      const data = await state.json() as { version: number; messages: { from: string; text: string }[] };
+      expect(data.messages).toEqual([expect.objectContaining({ from: "agent", text: "Applied in the manifest." })]);
       const versionBefore = data.version;
       writeFileSync(pollFile, "<!doctype html><html><head><title>T</title></head><body><p>two</p></body></html>");
       const stateAfter = await api(server.origin, "/api/state", token);
@@ -235,6 +235,82 @@ describe("own review server", () => {
 
       const session = await readReviewSession(pollFile);
       expect(session?.url).toBe(server.url);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test("gives the token only to the page address with its key, and forbids framing", async () => {
+    const server = await start([]);
+    try {
+      expect(server.url).toContain("?key=");
+      expect(await tokenOf(server.url)).not.toBe("");
+      expect(await tokenOf(server.url.split("?")[0]!)).toBe("");
+      expect(await tokenOf(`${server.url.split("?")[0]}?key=wrong`)).toBe("");
+      const res = await fetch(server.url);
+      expect(res.headers.get("x-frame-options")).toBe("DENY");
+      expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test("chat: a page message reaches poll as text, the reply comes back, and limits hold", async () => {
+    const server = await start([]);
+    try {
+      const token = await tokenOf(server.url);
+      const own = { origin: server.origin };
+      expect((await api(server.origin, "/api/chat", "", { text: "hi" }, own)).status).toBe(403);
+      expect((await api(server.origin, "/api/chat", token, { text: "hi" }, { origin: "https://evil.example" })).status).toBe(403);
+      expect((await api(server.origin, "/api/chat", token, { text: "  " }, own)).status).toBe(400);
+      expect((await api(server.origin, "/api/chat", token, { text: "x".repeat(4001) }, own)).status).toBe(400);
+      const sent = await api(server.origin, "/api/chat", token, { text: "<img src=x onerror=alert(1)> why?", tag: "x", prompt: "rm -rf" }, own);
+      expect(await sent.json()).toMatchObject({ ok: true });
+      const poll = spawnSync(process.execPath, [CLI, "poll", server.file, "--timeout-ms", "3000"], { env: envWithoutLavish, encoding: "utf8" });
+      expect(poll.stdout).toContain("ns-explain-chat");
+      expect(poll.stdout).toContain("<img src=x onerror=alert(1)> why?");
+      expect(poll.stdout).not.toContain("rm -rf");
+      const working = await (await api(server.origin, "/api/state", token)).json() as { working: boolean; listening: boolean };
+      expect(working).toMatchObject({ working: true, listening: false });
+      spawnSync(process.execPath, [CLI, "poll", server.file, "--agent-reply", "Because.", "--timeout-ms", "100"], { env: envWithoutLavish, encoding: "utf8" });
+      const state = await (await api(server.origin, "/api/state", token)).json() as { working: boolean; messages: { from: string; text: string }[] };
+      expect(state.working).toBe(false);
+      expect(state.messages.map((m) => m.from)).toEqual(["reader", "agent"]);
+      for (let i = 0; i < 100; i++) await api(server.origin, "/api/chat", token, { text: `m${i}` }, own);
+      expect((await api(server.origin, "/api/chat", token, { text: "one too many" }, own)).status).toBe(429);
+      // Comments are taken all or none, so the page never marks a dropped one as sent.
+      expect((await api(server.origin, "/api/send", token, { prompts: [{ prompt: "p" }] }, own)).status).toBe(429);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test("runs script only in the served page, and poll sends the token only to its own server", async () => {
+    const server = await start([]);
+    try {
+      writeFileSync(join(server.file, "..", "log.html"), "<script>localStorage.x=1</script>");
+      writeFileSync(join(server.file, "..", "shot.png"), "x");
+      const policy = async (path: string) => (await fetch(`${server.origin}/${path}`)).headers.get("content-security-policy") ?? "";
+      expect(await policy("log.html")).toContain("sandbox");
+      expect(await policy("shot.png")).not.toContain("sandbox");
+      expect(await policy("doc.html")).not.toContain("sandbox");
+      const session = (await readReviewSession(server.file))!;
+      const { proof } = await (await fetch(`${server.origin}/api/prove?nonce=abc`)).json() as { proof: string };
+      expect(proof).toBe(serverProof(session.token, "abc"));
+      // Another program on the port of a stopped server: poll must stop before it sends the token.
+      const seen: string[] = [];
+      const other = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (req) => {
+        seen.push(req.headers.get("x-nsx-review-token") ?? "");
+        return Response.json({ proof: "no" });
+      } });
+      try {
+        await writeReviewSession({ ...session, url: `http://127.0.0.1:${other.port}/doc.html` });
+        const poll = Bun.spawn([process.execPath, CLI, "poll", server.file, "--timeout-ms", "100"], { env: envWithoutLavish, stdout: "pipe", stderr: "pipe" });
+        expect(await poll.exited).not.toBe(0);
+        expect(seen).toEqual([""]);
+      } finally {
+        other.stop(true);
+      }
     } finally {
       await server.stop();
     }

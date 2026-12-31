@@ -173,7 +173,8 @@ describe("playbook schema matches the renderer", () => {
       "required like the problem and the fix",
       "At the top of the HTML page",
       "target.pr",
-      "unknown host shows the text without a link",
+      "Its only remote link is the PR/MR page",
+      "`howToReview`",
       "### Background for a reader who knows nothing",
       "### Problem and fix",
       "### Evidence in the HTML",
@@ -218,14 +219,14 @@ describe("playbook schema matches the renderer", () => {
     expect(sharedMd).toContain("Coverage of a real change");
     expect(sharedMd).toContain("Review server reference");
     expect(skill).toContain("ns-explain.ts poll");
-    expect(skill).toContain("Agent replies panel");
-    expect(skill).toContain("Send to agent");
+    expect(skill).toContain("ns-explain-chat");
+    expect(skill).toContain("What page input may ask for");
     const readme = read("../README.md");
     expect(readme).toContain("`endToEndFlows`");
-    expect(readme).toContain("| `behavior` |");
+    expect(readme).toContain("| `howToReview` |");
     expect(readme).toContain("beforeState");
     expect(readme).toContain("`{head, base, ref?, pr?, mr?}`");
-    expect(readme).toContain("GitHub/GitLab remote");
+    expect(readme).toContain("links only the PR/MR");
     expect(readme).toContain("| `background` |");
     expect(readme).toContain("| `problem` |");
     expect(readme).toContain("| `fix` |");

@@ -1,10 +1,13 @@
+import { mountChat } from "./chat.ts";
 import { mountComments } from "./comments.ts";
 import { mountDiagrams } from "./diagram.ts";
 import { mountDiffDialogs, mountViewTabs } from "./dialogs.ts";
 import { mountLang } from "./lang.ts";
+import { mountLightbox } from "./lightbox.ts";
 import { mountPage } from "./page.ts";
 import { mountPages } from "./pages.ts";
 import { mountFolds } from "./reveal.ts";
+import { mountTheme } from "./theme.ts";
 
 function boot(): void {
   mountPage();
@@ -12,7 +15,10 @@ function boot(): void {
   mountDiffDialogs();
   mountViewTabs();
   mountDiagrams();
-  mountComments();
+  const comments = mountComments();
+  if (comments) mountChat(comments);
+  mountTheme();
+  mountLightbox();
   mountLang();
   // After the stored language: a link in the address wins over it.
   mountFolds();

@@ -93,11 +93,10 @@ const behavior = { cases: [{ trigger: "When the page opens.", before: "The old l
 const baseManifest = (extra: Record<string, unknown> = {}) => ({
   case: "change",
   plainTerms: "<p>The page now shows the new limit.</p>",
-  background, problem, fix,
+  background, problem, fix, howToReview: [{ check: "Open the page and look at the new result.", expect: "The new result is shown.", at: "fix" }],
   evidence: [],
   featureTree: tree,
   endToEndFlows: [{ title: "Open the page", steps: [{ plain: "Staff open the page and see the new limit." }] }],
-  behavior,
   ...extra,
 });
 

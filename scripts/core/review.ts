@@ -7,7 +7,7 @@
 // `scripts/src/comments.ts`, and the "Review server reference" section of README.md.
 // No Lavish code is copied; if future work adapts any of it, keep its MIT notice.
 
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -28,7 +28,15 @@ export function reviewSessionFile(file: string): string {
 }
 
 export async function writeReviewSession(meta: ReviewSessionMeta): Promise<void> {
-  await writeFile(reviewSessionFile(meta.file), JSON.stringify(meta), { mode: 0o600 });
+  // A fresh file, never one that is already there: the mode applies only when the file is created.
+  const path = reviewSessionFile(meta.file);
+  await rm(path, { force: true });
+  await writeFile(path, JSON.stringify(meta), { mode: 0o600, flag: "wx" });
+}
+
+/** What a review server answers to `/api/prove`: it shows that it holds the token without sending it. */
+export function serverProof(token: string, nonce: string): string {
+  return createHmac("sha256", token).update(nonce).digest("hex");
 }
 
 export async function readReviewSession(file: string): Promise<ReviewSessionMeta | null> {

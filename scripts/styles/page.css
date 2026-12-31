@@ -11,7 +11,7 @@
 @import "@heroui/styles/components/card.css" layer(components);
 @import "@heroui/styles/components/chip.css" layer(components);
 @import "@heroui/styles/components/close-button.css" layer(components);
-@import "@heroui/styles/components/disclosure.css" layer(components);
+@import "@heroui/styles/components/button-group.css" layer(components);
 @import "@heroui/styles/components/input.css" layer(components);
 @import "@heroui/styles/components/label.css" layer(components);
 @import "@heroui/styles/components/link.css" layer(components);
@@ -61,16 +61,7 @@
   .nsx-prose > * + * { margin-block-start: 0.75rem; }
   .nsx-prose { overflow-wrap: anywhere; min-inline-size: 0; }
 
-  /* Section toggle: HeroUI's disclosure styles expect its React part, so a native <details> drives the open state. */
-  .nsx-fold, .nsx-fold-body { min-inline-size: 0; }
-  .nsx-fold-sum { display: flex; align-items: center; gap: 0.75rem; min-block-size: 2rem; border-radius: 0.5rem; list-style: none; }
-  .nsx-fold-sum::-webkit-details-marker { display: none; }
-  .nsx-fold-sum > h2 { min-inline-size: 0; overflow-wrap: anywhere; }
   /* The chevron sits by the heading it opens, not at the far edge of the card. */
-  .nsx-fold-sum > .disclosure__indicator { flex: none; margin-inline-start: 0; }
-  .nsx-fold[open] > .nsx-fold-sum > .disclosure__indicator { rotate: 180deg; }
-  .nsx-fold-body.disclosure__body { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.75rem 0 0; }
-  @media (pointer: coarse) { .nsx-fold-sum { min-block-size: 2.75rem; } }
 
   /* The top bar stays on screen; linked places must clear it. */
   :is(section.card, .nsx-pf-field, .ft-hunk, .nsx-j-step) { scroll-margin-block-start: 8rem; }
@@ -82,7 +73,6 @@
   .nsx-pagebar .tabs__tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .nsx-page { min-inline-size: 0; }
   @media (pointer: coarse) { .nsx-pagebar .tabs__tab { min-block-size: 2.75rem; } }
-
   /* A path that cuts in the middle: folders shrink, the file name stays. */
   .nsx-path { display: flex; min-inline-size: 0; max-inline-size: 100%; }
   .nsx-path-head, .nsx-path-parent { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -227,11 +217,32 @@
   .code-line.nsx-c-has .ln { box-shadow: inset 3px 0 0 var(--accent); }
   .nsx-c-dot::after { content: ""; display: inline-block; inline-size: 0.45em; block-size: 0.45em; margin-inline-start: 0.25em; border-radius: 9999px; vertical-align: super; background: var(--accent); }
   .nsx-c-composer { display: none; inline-size: min(22rem, calc(100vw - 16px)); color: var(--foreground); }
+  .nsx-flag { inline-size: 1.125rem; block-size: 0.75rem; flex: none; border-radius: 2px; }
+  .nsx-chat { display: none; position: fixed; inset-block-end: 4.5rem; inset-inline-end: 1rem; z-index: 66; inline-size: min(24rem, calc(100vw - 2rem)); max-block-size: min(75vh, 36rem); color: var(--foreground); }
+  .nsx-chat-log { min-block-size: 6rem; flex: 1 1 auto; }
+  .nsx-chat-msg { display: flex; flex-direction: column; max-inline-size: 90%; border-radius: 0.75rem; padding: 0.375rem 0.75rem; background: var(--surface-secondary); }
+  .nsx-chat-msg--reader { align-self: flex-end; background: var(--accent-soft); }
+  .nsx-chat-msg--agent { align-self: flex-start; }
+  .nsx-chat-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .nsx-chat-status[data-state="away"], .nsx-chat-status[data-state="stopped"] { color: var(--warning-soft-foreground); }
+  .nsx-zoom { cursor: zoom-in; }
+  .nsx-lightbox { position: fixed; inset: 0; margin: 0; inline-size: 100vw; block-size: 100dvh; max-inline-size: none; max-block-size: none; border: 0; padding: 3.5rem 1rem 1rem; background: rgb(0 0 0 / 0.92); color: #fff; }
+  .nsx-lightbox[open] { display: flex; flex-direction: column; gap: 0.5rem; }
+  .nsx-lightbox-stage { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); place-items: center; }
+  .nsx-lightbox-stage > * { max-inline-size: 100%; max-block-size: 100%; object-fit: contain; }
+  .nsx-lightbox-caption { text-align: center; overflow-wrap: anywhere; }
+  .nsx-lightbox-close { position: absolute; inset-block-start: 0.75rem; inset-inline-end: 0.75rem; }
+  .nsx-lightbox-previous, .nsx-lightbox-next { position: absolute; inset-block-start: 50%; translate: 0 -50%; }
+  .nsx-lightbox-previous { inset-inline-start: 0.75rem; }
+  .nsx-lightbox-next { inset-inline-end: 0.75rem; }
   .nsx-c-dock { position: fixed; inset-block-end: max(1rem, env(safe-area-inset-bottom)); inset-inline-end: 1rem; z-index: 65; max-inline-size: calc(100vw - 2rem); }
   /* Phones: the two buttons are a bottom bar, as the shared AppShell has. */
   @media (width < 48rem) {
     .nsx-c-dock { inset-inline: 0; inset-block-end: 0; max-inline-size: none; flex-wrap: wrap; padding: 0.5rem 1rem max(0.5rem, env(safe-area-inset-bottom)); background: var(--surface); border-block-start: 1px solid var(--border); }
-    .nsx-c-dock > .button { flex: 1 1 8rem; min-inline-size: 0; }
+    .nsx-c-dock > .button-group { flex: 1 1 14rem; min-inline-size: 0; }
+    .nsx-c-group > .button { flex: 1 1 auto; min-inline-size: 0; }
+    .nsx-c-dock > .button { flex: 0 0 auto; }
+    .nsx-chat { inset-inline: 0.5rem; inline-size: auto; inset-block-end: 4rem; max-block-size: calc(100dvh - 8rem); }
     /* Full-screen boxes end above the bar, so their own controls stay reachable. */
     dialog.cy-fs-dialog[open] { padding-block-end: 3.75rem; }
     dialog.file-dialog[open], dialog.ft-changes { max-block-size: calc(100dvh - 8rem); }

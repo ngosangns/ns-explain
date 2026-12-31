@@ -20,9 +20,9 @@ export const CASES: Record<CaseId, CaseSpec> = {
       "background",
       "problem",
       "fix",
+      "howToReview",
       "evidence",
       "featureTree",
-      "behavior",
       "endToEndFlows",
       "lenses.creational",
       "lenses.structural",
@@ -37,7 +37,7 @@ export const CASES: Record<CaseId, CaseSpec> = {
   },
   review: {
     id: "review",
-    sections: ["background", "problem", "fix", "evidence", "review", "testResults"],
+    sections: ["background", "problem", "fix", "howToReview", "evidence", "review", "testResults"],
     warnIfMissing: ["review"],
   },
   fault: {
@@ -46,6 +46,7 @@ export const CASES: Record<CaseId, CaseSpec> = {
       "background",
       "problem",
       "fix",
+      "howToReview",
       "evidence",
       "lenses.structural",
       "lenses.behavioral",
@@ -57,12 +58,12 @@ export const CASES: Record<CaseId, CaseSpec> = {
   },
   map: {
     id: "map",
-    sections: ["background", "problem", "fix", "evidence", "lenses.structural", "graph", "flows"],
+    sections: ["background", "problem", "fix", "howToReview", "evidence", "lenses.structural", "graph", "flows"],
     warnIfMissing: ["lenses.structural"],
   },
   wording: {
     id: "wording",
-    sections: ["background", "problem", "fix", "evidence", "edits"],
+    sections: ["background", "problem", "fix", "howToReview", "evidence", "edits"],
     warnIfMissing: ["edits"],
   },
 };

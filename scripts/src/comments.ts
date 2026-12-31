@@ -6,12 +6,9 @@
 // Notes persist in localStorage under `nsx:<report>:comments` (and answers plus
 // the decision under `nsx:<report>:inputs`) so unsent and sent notes survive a
 // reload. When the page is served by ns-explain's own review server, the server
-// injects a loopback-only token meta tag; `Send to agent` posts queued prompts to
-// `/api/send`, the agent's `poll` waits on `/api/poll`, and `poll --agent-reply`
-// posts to `/api/reply`. The page polls `/api/state` for replies and for the
-// server's file version, then reloads itself when `render` writes a new HTML file.
-// A standalone or exported copy has no token meta, so the send button stays hidden
-// and Copy comments works as before.
+// injects a loopback-only token meta tag, and the chat box (chat.ts) can send the
+// notes to `/api/send`. A standalone or exported copy has no token meta: there the
+// notes are copied.
 //
 // Reference for this feature (written reference, not a runtime dependency):
 // Lavish Editor - https://github.com/kunchenguid/lavish-axi - MIT licence,
@@ -45,6 +42,7 @@ import {
 } from "./comments-report.ts";
 import type { ReportInput } from "./comments-report.ts";
 import { createTargets, cut, squash } from "./comments-targets.ts";
+import type { CommentBridge } from "./chat.ts";
 import { DEFAULT_STRINGS, type Anchor, type AnchorKind, type CommentStrings, type StoredAnchor, type Target } from "./comments-types.ts";
 
 interface CommentUi {
@@ -64,17 +62,6 @@ interface ReviewComment {
   revision: number;
   /** Last revision handed to the review server. */
   sentRevision?: number;
-}
-
-interface ReviewReply {
-  id: number;
-  text: string;
-  at?: string;
-}
-
-interface ReviewState {
-  version: number;
-  replies: ReviewReply[];
 }
 
 interface StoredComment {
@@ -146,11 +133,11 @@ function button(cls: string, label: string, onClick: () => void): HTMLButtonElem
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
-export function mountComments(): void {
+export function mountComments(): CommentBridge | null {
   const ui = readUi();
   const t: CommentStrings = { ...DEFAULT_STRINGS, ...(ui.comments ?? {}) };
   const mainEl = document.querySelector("main");
-  if (!mainEl) return;
+  if (!mainEl) return null;
   const main: HTMLElement = mainEl;
 
   const targets = createTargets(t, main);
@@ -171,9 +158,9 @@ export function mountComments(): void {
   let clearArmed = false;
   let clearTimer = 0;
   let sentExtraFingerprint = "";
-  let replies: ReviewReply[] = [];
-  let pageVersion: number | null = null;
-  let stateTimer = 0;
+  const changeListeners: (() => void)[] = [];
+  const listListeners: (() => void)[] = [];
+  const floating: HTMLElement[] = [];
   const blockMarks = new Set<Element>();
   const dotMarks = new Set<Element>();
 
@@ -198,19 +185,23 @@ export function mountComments(): void {
   composer.setAttribute("aria-label", t.comment);
 
   const dock = el("div", "nsx-c-ui nsx-c-dock flex flex-wrap justify-end gap-2");
-  const listBtn = el("button", "nsx-c-listbtn button button--tertiary shadow-overlay");
+  dock.dataset.close = t.close;
+  const group = el("div", "nsx-c-group button-group shadow-overlay");
+  group.setAttribute("role", "group");
+  const listBtn = el("button", "nsx-c-listbtn button button--tertiary");
   listBtn.type = "button";
   listBtn.setAttribute("aria-haspopup", "dialog");
   listBtn.setAttribute("aria-expanded", "false");
-  const replyBtn = el("button", "nsx-c-repliesbtn button button--secondary shadow-overlay");
-  replyBtn.type = "button";
-  replyBtn.style.display = "none";
-  const copyBtn = el("button", "nsx-c-copy button button--primary shadow-overlay");
+  const copyBtn = el("button", "nsx-c-copy button button--tertiary");
   copyBtn.type = "button";
-  const sendBtn = el("button", "nsx-c-send button button--primary shadow-overlay");
-  sendBtn.type = "button";
-  sendBtn.style.display = "none";
-  dock.append(listBtn, replyBtn, copyBtn, sendBtn);
+  group.append(listBtn, copyBtn);
+  dock.append(group);
+
+  /** An icon, then the words. */
+  function label(node: HTMLElement, icon: string, text: string): void {
+    node.innerHTML = icon;
+    node.append(el("span", "", text));
+  }
 
   const panel = el("div", "nsx-c-ui nsx-c-panel popover flex-col overflow-hidden text-sm");
   panel.setAttribute("role", "dialog");
@@ -228,6 +219,7 @@ export function mountComments(): void {
     }
     composer.setAttribute("aria-label", t.comment);
     panel.setAttribute("aria-label", t.list);
+    dock.dataset.close = t.close;
     closeComposer();
     refresh();
   });
@@ -379,6 +371,7 @@ export function mountComments(): void {
     return extra ? JSON.stringify({ answers, decision }) : "";
   }
 
+  /** Comments, answers and the decision that the server has not had. Throws when the server refuses them. */
   async function sendToAgent(): Promise<void> {
     if (!reviewActive) return;
     const title = ui.title ?? document.title;
@@ -410,21 +403,17 @@ export function mountComments(): void {
       });
     }
     if (extra && sendExtra) prompts.push({ ...extra, queueKey: `nsx-report-${extraFp}` });
-    sendBtn.disabled = true;
-    sendBtn.textContent = `${t.sending} (${prompts.length})`;
-    try {
-      await reviewApi("/api/send", { method: "POST", body: JSON.stringify({ prompts }) });
-      for (const c of pending) c.sentRevision = c.revision;
-      if (extra && sendExtra) sentExtraFingerprint = extraFp;
-      saveComments();
-      sendBtn.textContent = `${t.sent} (${prompts.length})`;
-      sendBtn.disabled = true;
-      window.setTimeout(() => refresh(), 1600);
-    } catch {
-      sendBtn.disabled = false;
-      sendBtn.textContent = t.sendFailed;
-      window.setTimeout(() => refresh(), 1600);
-    }
+    const note = [t.sentComments, ...pending.map((c) => `• ${whereOf(c.anchor)}: ${c.text}`)].join("\n");
+    await reviewApi("/api/send", { method: "POST", body: JSON.stringify({ prompts, note }) });
+    for (const c of pending) c.sentRevision = c.revision;
+    if (extra && sendExtra) sentExtraFingerprint = extraFp;
+    saveComments();
+    refresh();
+  }
+
+  function pendingCount(): number {
+    const extra = extraFingerprint();
+    return comments.filter((c) => c.sentRevision !== c.revision).length + (extra !== "" && extra !== sentExtraFingerprint ? 1 : 0);
   }
 
   /** Viewport coordinates in, either fixed (top layer, dialogs) or page-absolute out. */
@@ -464,20 +453,11 @@ export function mountComments(): void {
     syncMarks(blocks, blockMarks, "nsx-c-has");
     syncMarks(triggers, dotMarks, "nsx-c-dot");
     const total = extras().total;
-    copyBtn.textContent = `${t.copy} (${total})`;
+    label(copyBtn, ICONS.copy, t.copy);
     copyBtn.disabled = total === 0;
     copyBtn.title = total === 0 ? t.copyEmpty : "";
-    const pendingComments = comments.filter((c) => c.sentRevision !== c.revision).length;
-    const extra = extraFingerprint();
-    const extraPending = extra !== "" && extra !== sentExtraFingerprint;
-    const pendingSend = pendingComments + (extraPending ? 1 : 0);
-    sendBtn.style.display = reviewActive ? "" : "none";
-    sendBtn.textContent = `${t.send} (${pendingSend})`;
-    sendBtn.disabled = !reviewActive || pendingSend === 0;
-    sendBtn.title = pendingSend === 0 ? t.copyEmpty : "";
-    replyBtn.style.display = reviewActive && replies.length ? "" : "none";
-    replyBtn.textContent = `${t.replies} (${replies.length})`;
-    listBtn.textContent = `${t.list} (${total})`;
+    label(listBtn, ICONS["message-square"], `${t.list} (${total})`);
+    for (const changed of changeListeners) changed();
     if (hoverTarget) badge.textContent = String(commentsAt(hoverTarget.key).length || "");
     if (panelOpen && panelEditing === null) renderPanel();
   }
@@ -729,8 +709,10 @@ export function mountComments(): void {
     listBtn.classList.toggle("button--secondary", open);
     listBtn.classList.toggle("button--tertiary", !open);
     listBtn.setAttribute("aria-expanded", String(open));
-    if (open) renderPanel();
-    else {
+    if (open) {
+      for (const opened of listListeners) opened();
+      renderPanel();
+    } else {
       panelEditing = null;
       disarmClear();
     }
@@ -842,15 +824,7 @@ export function mountComments(): void {
     panel.appendChild(head);
 
     const body = el("div", "nsx-c-pbody flex flex-col gap-2 overflow-y-auto p-2");
-    if (total === 0 && replies.length === 0) body.appendChild(el("div", "nsx-c-pempty p-2 text-muted", t.copyEmpty));
-    if (replies.length) {
-      body.appendChild(el("div", "nsx-c-psection mt-2 text-xs font-medium text-muted", `${t.replies} (${replies.length})`));
-      for (const reply of replies) {
-        const item = el("div", "nsx-c-pitem nsx-c-reply surface surface--secondary rounded-xl p-2");
-        item.appendChild(el("div", "nsx-c-text", reply.text));
-        body.appendChild(item);
-      }
-    }
+    if (total === 0) body.appendChild(el("div", "nsx-c-pempty p-2 text-muted", t.copyEmpty));
     inOrder().forEach((c, i) => body.appendChild(renderPanelItem(c, i)));
     if (answers.length) {
       body.appendChild(el("div", "nsx-c-psection mt-2 text-xs font-medium text-muted", `${t.answers} (${answers.length})`));
@@ -884,45 +858,12 @@ export function mountComments(): void {
   }
 
   listBtn.addEventListener("click", () => setPanel(!panelOpen));
-  replyBtn.addEventListener("click", () => setPanel(!panelOpen));
   panel.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     e.preventDefault();
     setPanel(false);
     listBtn.focus();
   });
-
-  // --- send button (own loopback review server) -----------------------------
-
-  sendBtn.addEventListener("click", () => { void sendToAgent(); });
-
-  function applyReplies(next: ReviewReply[]): void {
-    const known = new Set(replies.map((r) => r.id));
-    const grew = next.some((r) => !known.has(r.id));
-    replies = next;
-    replyBtn.style.display = reviewActive && replies.length ? "" : "none";
-    replyBtn.textContent = `${t.replies} (${replies.length})`;
-    if (grew) setPanel(true);
-    else if (panelOpen && panelEditing === null) renderPanel();
-  }
-
-  async function pollReviewState(): Promise<void> {
-    if (!reviewActive) return;
-    try {
-      const state = await reviewApi<ReviewState>("/api/state", { method: "GET" });
-      const version = Number(state.version) || 0;
-      if (pageVersion === null) pageVersion = version;
-      else if (version !== pageVersion) {
-        window.location.reload();
-        return;
-      }
-      applyReplies(Array.isArray(state.replies) ? state.replies : []);
-    } catch {
-      // Server stopped or not reachable: the page and its saved notes still work.
-    }
-    window.clearTimeout(stateTimer);
-    stateTimer = window.setTimeout(() => { void pollReviewState(); }, 1000);
-  }
 
   // --- copy button ---------------------------------------------------------
 
@@ -932,12 +873,10 @@ export function mountComments(): void {
     if (total === 0) return;
     const ok = await copy(buildReport());
     copyBtn.classList.toggle("button--danger", !ok);
-    copyBtn.classList.toggle("button--primary", ok);
-    copyBtn.textContent = ok ? `${t.copied} (${total})` : t.copyFailed;
+    label(copyBtn, ICONS.copy, ok ? `${t.copied} (${total})` : t.copyFailed);
     window.clearTimeout(copyTimer);
     copyTimer = window.setTimeout(() => {
       copyBtn.classList.remove("button--danger");
-      copyBtn.classList.add("button--primary");
       refresh();
     }, 1600);
   });
@@ -947,16 +886,17 @@ export function mountComments(): void {
   /**
    * The topmost box that hides the page: an open modal dialog (diff, file view, full-screen diagram). It
    * lives in the top layer, so a dock left on `<body>` would sit underneath it. The page itself when nothing
-   * is open. The file view comes last in the document, so it wins over a diff dialog under it.
+   * is open. The file view comes last in the document, so it wins over a diff dialog under it. The media
+   * lightbox holds nothing to comment on, so the floating buttons stay under it.
    */
   function topLayerHost(): HTMLElement {
-    const modal = [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].pop();
+    const modal = [...document.querySelectorAll<HTMLDialogElement>("dialog[open]:not(.nsx-lightbox)")].pop();
     return modal ?? document.body;
   }
 
   function syncDock(): void {
     const host = topLayerHost();
-    for (const node of [dock, panel]) {
+    for (const node of [dock, panel, ...floating]) {
       if (node.parentElement !== host) host.appendChild(node);
     }
     // Inside a box that scrolls, a fixed child still pins to the viewport, so no offset adjusting is needed.
@@ -995,5 +935,21 @@ export function mountComments(): void {
   panel.style.display = "none";
   loadComments();
   refresh();
-  if (reviewActive) void pollReviewState();
+
+  return {
+    dock,
+    adopt(node) {
+      floating.push(node);
+      document.body.append(node);
+      syncDock();
+    },
+    pending: pendingCount,
+    sendPending: sendToAgent,
+    report: buildReport,
+    closeList: () => { if (panelOpen) setPanel(false); },
+    onList: (callback) => listListeners.push(callback),
+    onChange: (callback) => changeListeners.push(callback),
+    token: reviewToken,
+    api: reviewApi,
+  };
 }

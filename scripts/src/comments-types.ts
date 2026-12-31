@@ -12,12 +12,8 @@ export interface CommentStrings {
   copied: string;
   copyFailed: string;
   copyEmpty: string;
-  send: string;
-  sending: string;
-  sent: string;
-  sendFailed: string;
-  replies: string;
   list: string;
+  sentComments: string;
   jump: string;
   clear: string;
   clearConfirm: string;
@@ -49,12 +45,8 @@ export const DEFAULT_STRINGS: CommentStrings = {
   copied: "Copied",
   copyFailed: "Copy failed",
   copyEmpty: "No comments yet. Hover a block, or select text, to add one.",
-  send: "Send to agent",
-  sending: "Sending…",
-  sent: "Sent",
-  sendFailed: "Send failed",
-  replies: "Agent replies",
   list: "Comments",
+  sentComments: "Sent comments:",
   jump: "Jump to",
   clear: "Clear all",
   clearConfirm: "Click again to clear",

@@ -91,9 +91,9 @@ const baseManifest = (extra: Record<string, unknown> = {}) => ({
   background,
   problem,
   fix,
+  howToReview: [{ check: "Open the page and look at the new result.", expect: "The new result is shown.", at: "fix" }],
   evidence: [],
   featureTree: tree,
-  behavior,
   ...extra,
 });
 
@@ -117,8 +117,8 @@ describe("problem, fix, and per-file code changes", () => {
     const page = r.render(baseManifest({ target: { base: r.base, head: r.head } }));
     expect(page.exitCode).toBe(0);
     expect(page.warnings).toEqual([]);
-    for (const id of ["overview", "terms", "behavior", "featureTree", "evidence"]) expect(page.html).toContain(`id="sec-${id}"`);
-    const order = ["overview", "terms", "behavior", "featureTree", "evidence"].map((id) => page.html.indexOf(`id="sec-${id}"`));
+    for (const id of ["overview", "terms", "howToReview", "featureTree", "evidence"]) expect(page.html).toContain(`id="sec-${id}"`);
+    const order = ["overview", "terms", "howToReview", "featureTree", "evidence"].map((id) => page.html.indexOf(`id="sec-${id}"`));
     for (let i = 1; i < order.length; i++) expect(order[i - 1]).toBeLessThan(order[i]);
     for (const text of [">Problem and fix<", "What was wrong or missing", "Cause", "What was done", "Why this way",
       problem.what, problem.cause, fix.what, fix.why, 'data-nsx-field="problem.what"', 'data-nsx-field="fix.why"',

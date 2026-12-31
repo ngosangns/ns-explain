@@ -76,10 +76,8 @@ function repo() {
         if (body.target && !("background" in manifest)) body.background = { product: "The orders page is an internal tool.", users: "Staff who handle orders use it.", area: "The page size and the list of orders.", problem: "The list did not show the right number of rows.", terms: [{ term: "orders page", explain: "The screen that lists orders." }] };
         if (body.target && !("problem" in manifest)) body.problem = { what: "The old result was wrong.", who: "The people who use the page.", when: "When they open the page.", cause: "The old code chose the old result.", technical: "<p>The code reads the new value.</p>" };
         if (body.target && !("fix" in manifest)) body.fix = { what: "The new result is shown.", why: "This fixes the problem on the page.", technical: "<p>The code reads the new value.</p>" };
+        if (body.target && !("howToReview" in manifest)) body.howToReview = [{ check: "Open the page and look at the new result.", expect: "The new result is shown.", at: "fix" }];
 if (body.target && !("evidence" in manifest)) body.evidence = [];
-        if (body.target && body.featureTree && (body.case == null || body.case === "change") && !("codeChanges" in manifest)) {
-          body.codeChanges = collectHunkPaths(body.featureTree).map((path) => ({ path, role: "Holds the value.", user: "The page shows the new value.", what: `Changed ${path}.`, why: "To fix the problem." }));
-        }
         return body;
       })()),
     );
@@ -129,7 +127,7 @@ describe("remote links at the top of the page", () => {
     });
   });
 
-  test("GitHub: links PR, branch, compare view, base and head commits, without credentials", () => {
+  test("GitHub: the only remote link is the pull request, without credentials", () => {
     const r = branchRepo();
     r.git("remote", "add", "origin", "https://user:secret-token@github.com/acme/orders.git");
     r.git("update-ref", "refs/remotes/origin/main", r.base);
@@ -138,84 +136,33 @@ describe("remote links at the top of the page", () => {
     expect(page.exitCode).toBe(0);
     expect(page.warnings).toEqual([]);
     const top = targetHtml(page.html);
-    expect(top).toContain('href="https://github.com/acme/orders/pull/12"');
+    expect(top.match(/href="[^"]*"/g)).toEqual(['href="https://github.com/acme/orders/pull/12"']);
     expect(top).toContain(">PR #12</a>");
-    expect(top).toContain('href="https://github.com/acme/orders/tree/feature"');
-    expect(top).toContain(`href="https://github.com/acme/orders/compare/${r.base}...${r.head}"`);
-    expect(top).toContain(`href="https://github.com/acme/orders/commit/${r.base}"`);
-    expect(top).toContain(`href="https://github.com/acme/orders/commit/${r.head}"`);
-    expect(top).not.toContain("secret-token");
-    expect(top).not.toContain("user@");
     expect(page.html).not.toContain("secret-token");
   });
 
-  test("GitLab self-hosted: links MR, branch with slash, compare view, and commits under /-/", () => {
+  test("GitLab self-hosted: the only remote link is the merge request", () => {
     const r = branchRepo();
-    r.git("branch", "-m", "feature", "release/v2");
     r.git("remote", "add", "origin", "ssh://git@gitlab.example.com:2222/team/sub/orders.git");
     r.git("update-ref", "refs/remotes/origin/main", r.base);
-    r.git("update-ref", "refs/remotes/origin/release/v2", r.head);
-    const page = r.render({ target: { base: r.base, head: r.head, ref: "release/v2", mr: "!7" } });
+    const page = r.render({ target: { base: r.base, head: r.head, ref: "feature", mr: "!7" } });
     expect(page.exitCode).toBe(0);
-    expect(page.warnings).toEqual([]);
     const top = targetHtml(page.html);
-    expect(top).toContain('href="https://gitlab.example.com/team/sub/orders/-/merge_requests/7"');
+    expect(top.match(/href="[^"]*"/g)).toEqual(['href="https://gitlab.example.com/team/sub/orders/-/merge_requests/7"']);
     expect(top).toContain(">MR !7</a>");
-    expect(top).toContain('href="https://gitlab.example.com/team/sub/orders/-/tree/release/v2"');
-    expect(top).toContain(`href="https://gitlab.example.com/team/sub/orders/-/compare/${r.base}...${r.head}"`);
-    expect(top).toContain(`href="https://gitlab.example.com/team/sub/orders/-/commit/${r.base}"`);
-    expect(top).toContain(`href="https://gitlab.example.com/team/sub/orders/-/commit/${r.head}"`);
-    expect(top).not.toContain("2222");
-    expect(top).not.toContain("git@");
   });
 
-  test("unpushed head and local-only branch say so instead of dead links; base commit links", () => {
+  test("without a request, or on an unknown host, the top note has no remote link or remote line", () => {
     const r = branchRepo();
     r.git("remote", "add", "origin", "https://github.com/acme/orders.git");
-    r.git("update-ref", "refs/remotes/origin/main", r.base);
-    const page = r.render({ target: { base: r.base, head: r.head, ref: "feature" } });
-    expect(page.exitCode).toBe(0);
-    const top = targetHtml(page.html);
-    expect(top).toContain(`href="https://github.com/acme/orders/commit/${r.base}"`);
-    expect(top).not.toContain(`/commit/${r.head}`);
-    expect(top).not.toContain("/tree/feature");
-    expect(top).not.toContain("/compare/");
-    expect(top).toContain(`Commit ${r.head.slice(0, 10)} — not on the remote`);
-    expect(top).toContain("Branch feature — local only, not on the remote");
-  });
-
-  test("uncommitted changes link the base commit", () => {
-    const r = repo();
-    const base = r.commit({ "a.ts": "const a = 1;\n" });
-    r.write({ "a.ts": "const a = 2;\n" });
-    r.git("remote", "add", "origin", "https://github.com/acme/orders.git");
-    r.git("update-ref", "refs/remotes/origin/main", base);
-    const page = r.render({ target: { base } });
-    expect(page.exitCode).toBe(0);
-    const top = targetHtml(page.html);
-    expect(top).toContain("Explains uncommitted code");
-    expect(top).toContain(`href="https://github.com/acme/orders/commit/${base}"`);
-    expect(top).toContain(`Base commit ${base.slice(0, 10)}`);
-    expect(top).not.toContain("/tree/");
-    expect(top).not.toContain("/pull/");
-  });
-
-  test("unknown host shows the text without links; no remote says so", () => {
-    const r = branchRepo();
-    r.git("remote", "add", "origin", "https://git.example.org/team/repo.git");
-    r.git("update-ref", "refs/remotes/origin/main", r.base);
     r.git("update-ref", "refs/remotes/origin/feature", r.head);
-    const unknown = r.render({ target: { base: r.base, head: r.head, ref: "feature", pr: 3 } });
-    expect(unknown.exitCode).toBe(0);
-    const top = targetHtml(unknown.html);
-    expect(top).toContain("Remote git.example.org/team/repo is not a known GitHub or GitLab host — link omitted.");
-    expect(top).toContain("PR #3");
-    expect(top).toContain("Branch feature");
-    expect(top).not.toContain("nsx-remote-link");
-    expect(top).not.toContain("git.example.org/team/repo/pull");
-    r.git("remote", "remove", "origin");
-    const noRemote = r.render({ target: { base: r.base, head: r.head } });
-    expect(targetHtml(noRemote.html)).toContain("No remote is configured for this repository.");
+    const none = r.render({ target: { base: r.base, head: r.head, ref: "feature" } });
+    expect(targetHtml(none.html)).toContain("(feature)");
+    expect(targetHtml(none.html)).not.toContain("href=");
+    r.git("remote", "set-url", "origin", "https://git.example.org/team/repo.git");
+    const unknown = r.render({ target: { base: r.base, head: r.head, pr: 3 } });
+    expect(targetHtml(unknown.html)).not.toContain("href=");
+    expect(targetHtml(unknown.html)).not.toContain("git.example.org");
   });
 
   test("ref written as PR #n still becomes a pull request link", () => {

@@ -36,13 +36,13 @@ The page has four tabs, and a tab with nothing to show is left out:
 
 | Tab | Holds |
 | --- | --- |
-| Overview / Tổng quan | one "Problem and fix" card, the few terms, the how-to-review guide |
-| Before and after / Trước và sau | behaviour cases, end-to-end flow |
-| For readers of code / Phần cho người đọc code | feature tree, changed files and coverage, "How the code works", diagram, flows |
+| Overview / Tổng quan | one "Problem and fix" card, the few terms, "How to review" |
+| Changes / Thay đổi | feature tree with before and after; for readers of code: changed files and coverage, "How the code works" |
+| Flows / Luồng | end-to-end flow; for readers of code: diagram, pseudocode flows |
 | Checks / Kiểm chứng | review, evidence, plan, test results |
 
-Say each fact once, in one place. Do not retell the problem, the fix, or a
-behaviour case in another field.
+No section folds shut. Say each fact once, in one place. Do not retell the
+problem, the fix, or a behaviour case in another field.
 
 - The product, the problem, and the fix: one or two sentences for each field.
 - `behavior`: only the cases that differ, plus the error and edge cases that a
@@ -51,20 +51,39 @@ behaviour case in another field.
 - `lenses`: two or three sentences each. Leave a lens out when the feature tree
   or the diagram already says it.
 
-## How-to-review guide
+## How to review
 
-`render` adds a "How to review" (`Cách review`) guide to the Overview tab from
-the sections that the page has. Write nothing for it. A review comment that says
-`Approve` (`Đồng ý`) is an approval, not an edit request.
+`howToReview` is required with a `target` in every case (missing exits 2). It is
+a list of `{check, expect, at}` that you write from this change, usually two to
+five items:
+
+- `check` — one action to try or one thing to read, with the real screen, input,
+  or value of this change.
+- `expect` — the result that means the change is right.
+- `at` — the place on the page that says more: `problem`, `fix`,
+  `endToEndFlows[i].steps[j]`, `hunk:path:line`, `featureTree`, `graph`,
+  `flows`, `edits`, `review`, `evidence`, or `testResults`.
+
+Start from the risk: the main path, then the edge or error case that this change
+can break. An item that would fit another change is wrong. Do not write "read the
+problem", "check the tests", or how to comment.
+
+Bad: `check: "Check that the fix works."`
+Good: `check: "Open the orders list of a shop with more than 50 orders."`,
+`expect: "The first page lists 50 orders and shows the next button."`
+
+`render` warns on a missing `check` or `expect`, a repeated `check`, and an `at`
+that names no place on the page. It cannot judge the wording: you must. A review
+comment that says `Approve` (`Đồng ý`) is an approval, not an edit request.
 
 ## Field mapping for review comments
 
 When a pasted comment has no `Field:` line, find the manifest field from the
-section: `Tóm tắt`/`Summary` is `oneLiner`, the feature section is `featureTree`,
+section: `Tóm tắt`/`Summary` is `oneLiner`, the feature section and its before and after are
+`featureTree`, `Cách review`/`How to review` is `howToReview`,
 `Vấn đề và cách sửa`/`Problem and fix` is `background.product`, `problem`, or
 `fix`, the terms are `background.terms`, evidence is `evidence`,
-`Hành vi trước và sau`/`Behaviour before and after` is
-`behavior`, `Luồng từ đầu đến cuối`/`End-to-end flow` is
+`Luồng từ đầu đến cuối`/`End-to-end flow` is
 `endToEndFlows`, the review section is `review`, `Cách mã hoạt động`/
 `How the code works` is `lenses.*`, `Sửa câu chữ`/
 `Edits` is `edits`, `Sơ đồ`/`Diagram` is `graph`, flows are `pseudocode`,
@@ -193,25 +212,13 @@ carries the `Field:` line already.
       ]
     }
   ],
-  "behavior": {
-    "cases": [
-      {
-        "trigger": "Ai đó mở trang đơn hàng.",
-        "before": "Trang hiện 10 đơn mỗi trang.",
-        "after": "Trang hiện 50 đơn mỗi trang.",
-        "evidence": [
-          { "stage": "before", "note": "Mã gốc đặt giới hạn 10 đơn mỗi trang." },
-          { "stage": "after", "path": "internal/orders/filter.go", "line": 42, "quote": "const pageSize = 50" }
-        ]
-      },
-      {
-        "trigger": "Đơn hàng cuối còn ít hơn một trang.",
-        "kind": "edge",
-        "before": "Trang cuối hiện tối đa 10 đơn.",
-        "after": "Trang cuối hiện tối đa 50 đơn."
-      }
-    ]
-  },
+  "howToReview": [
+    {
+      "check": "Mở trang đơn hàng của một cửa hàng có hơn 50 đơn.",
+      "expect": "Trang đầu liệt kê 50 đơn.",
+      "at": "featureTree"
+    }
+  ],
   "endToEndFlows": [
     {
       "title": "Xem một trang đơn hàng",
@@ -328,12 +335,10 @@ Fields:
     is known.
   Write commit ids, not branch names: a branch moves, and the next render would
   explain other code. A target that git cannot find stops `render` with exit code 2.
-  At the top of the page the target note links the explained PR/MR, branch and
-  compare view, and base/head commits on the repository's own remote for GitHub
-  or GitLab (including self-hosted hosts). Credentials are stripped from the
-  remote URL. Only what exists on the remote gets a link: an unpushed commit or
-  local-only branch says so instead of a dead link, uncommitted changes show the
-  base commit, an unknown host shows text without a link, and no remote says so.
+  At the top of the page the target note says what is explained. Its only remote
+  link is the PR/MR page, on GitHub or GitLab (including self-hosted hosts).
+  Credentials are stripped from the remote URL. Without `pr` or `mr` the note has
+  no link.
 - `skipped` — `change` only. `[{path, why}]`: changed files that the page does not
   explain. The page shows the list. With a `target`, main source files cannot be
   skipped: name file or ranges that fall in one of the exclusion classes below
@@ -347,11 +352,11 @@ Fields:
 
   | case | sections |
   | --- | --- |
-  | `change` | `background`, `problem`, `fix`, `evidence`, `behavior`, `endToEndFlows`, `featureTree`, `coverage` (generated), `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
-  | `review` | `background`, `problem`, `fix`, `evidence`, `review`, `testResults` |
-  | `fault` | `background`, `problem`, `fix`, `evidence`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
-  | `map` | `background`, `problem`, `fix`, `evidence`, `lenses.structural`, `graph`, `flows` |
-  | `wording` | `background`, `problem`, `fix`, `evidence`, `edits` |
+  | `change` | `background`, `problem`, `fix`, `howToReview`, `evidence`, `endToEndFlows`, `featureTree`, `coverage` (generated), `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
+  | `review` | `background`, `problem`, `fix`, `howToReview`, `evidence`, `review`, `testResults` |
+  | `fault` | `background`, `problem`, `fix`, `howToReview`, `evidence`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
+  | `map` | `background`, `problem`, `fix`, `howToReview`, `evidence`, `lenses.structural`, `graph`, `flows` |
+  | `wording` | `background`, `problem`, `fix`, `howToReview`, `evidence`, `edits` |
 
   `fault` warns when `lenses.behavioral` is empty. `map` warns when
   `lenses.structural` is empty. `wording` warns when `edits` is missing, and
@@ -374,8 +379,7 @@ Fields:
   behavior, hunks}`, or `{kind:"removed", text, behavior, hunks}`. Features
   only — what the user sees and does. The tree shows the item names, and it
   strikes through what was removed. Choose an item to see its details in a
-  floating dialog. `behavior` on a change is optional: add it only when it says
-  more than the whole-change `behavior`.
+  floating dialog. `behavior` on a change holds its before and after (below).
   **No identifiers or hidden values of any kind**: a config flag becomes its
   user-visible effect (`theo cờ cấu hình dịch vụ preview: tắt thì chụp ngay trên máy`),
   never `previewService`; a file is "ảnh preview", never `preview-utils.ts`;
@@ -459,10 +463,11 @@ Fields:
   credential or token URLs, environment/login files, uncheckable binary files,
   and files over the caps (5 MB each, 20 MB total, 20,000 characters inline)
   are left out with a visible reason. Never upload anything.
-- `behavior` — `change` only. Required for the whole change. This is the one
-  place for before and after; do not repeat its cases on feature changes or flow
-  steps. With a `target`, a missing top-level `behavior`
-  stops `render` with exit code 2. The HTML shows one side-by-side card per case:
+- `behavior` — `change` only, on a `featureTree` change. This is the one place
+  for before and after: put each case on the change it belongs to, and do not
+  repeat it elsewhere. With a `target`, a tree where no change has `behavior`
+  stops `render` with exit code 2. A top-level `behavior` is not shown and warns.
+  The item's dialog shows one side-by-side card per case:
   the same `trigger` above two columns, `before` on the left and `after` on the
   right, plus evidence where you have it. Shape:
   `{cases:[{trigger, kind?, beforeState?, afterState?, before?, after?,
@@ -483,14 +488,13 @@ Fields:
   (otherwise `render` warns; use a note without path when there is no base
   file). Evidence may keep code names and values; the plain fields stay plain.
   `render` warns on missing triggers/text, invalid states, and evidence quotes
-  or lines that do not match the source. The section opens the Before and after
-  tab.
+  or lines that do not match the source. 
 - `lenses.*` — **HTML fragments**, shown together in one "How the code works"
   card. Name components with `.ref` spans. Technical naming, status codes, retry
   counts, buffer times, and internal measurements belong to `endToEndFlows`
   technical detail, the lenses, and the graph.
 - `endToEndFlows` — `change` only. HTML only; never paste it into chat. The
-  section sits in the Before and after tab. Write one
+  section sits in the Flows tab. Write one
   entry per flow the change touches. Walk the whole journey from the user's
   first action to what they finally see, not only the changed part: keep the
   unchanged steps too, mark which steps the change touched, and say what was
@@ -665,7 +669,7 @@ answer in its own words:
 
 Pass only when the reader answers all four questions correctly from the HTML
 alone and lists no unexplained term. If it cannot, guesses, or lists a term,
-fix the manifest — `background`, `problem`, `fix`, `evidence`, `behavior`,
+fix the manifest — `background`, `problem`, `fix`, `howToReview`, `evidence`, `behavior`,
 technical detail `terms`/`.ref` descriptions, or hunk `explain` — and render
 again; repeat until
 the fresh reader passes. The four-item chat reply stays

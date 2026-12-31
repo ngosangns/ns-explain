@@ -12,7 +12,7 @@ before and after, how it differs from other changes in the same story, and a
 short retelling in everyday words. The HTML export adds an end-to-end flow
 from the user's first action to what they finally see: plain sentences first,
 with expandable technical detail and technical terms explained beside each
-step. After that, the feature tree, the three lenses (creational, structural,
+step. The feature tree shows before and after per change. The three lenses (creational, structural,
 behavioral), the pseudocode flows, and the diagram live under the heading
 "Phần cho người đọc code" ("For readers of code"). Or it researches a request
 and writes a plan. After the chat reply, the agent writes a JSON manifest and
@@ -57,8 +57,8 @@ node scripts/ns-explain.ts serve .ns-explain/<name>.html
 | `playbook [template]` | Without a template: lists the templates. With a template: prints the glossary, the shared rules (`scripts/playbook-shared.md`), that template's `playbook.md` (manifest schema, authoring rules), and, when the repository has one, `.ns-explain/rules.md`. Read it before writing a manifest. |
 | `render <manifest.json> [--check-sources]` | Validates the manifest, bundles the viewer with `bun build`, and writes one self-contained HTML file. `--check-sources` also requests every `web` source URL of a planner manifest and warns about failures. |
 | `tasks <manifest.json>` | Planner only. Prints the steps in dependency order, one per line, for a todo list. |
-| `serve <file.html> [--no-open] [--plain\|--static] [--port <n>]` | Starts ns-explain's own loopback review server (token/origin checked), injects a per-session token into the served page, and opens it. Comments go to the agent through `Send to agent`, replies show in the page, and the page live-reloads when `render` writes the file again. `--plain`/`--static` serves the directory copy-only without the review API. |
-| `poll <file.html> [--agent-reply <text>] [--timeout-ms <ms>]` | Long-polls the review server for queued comments/answers/decision. `--agent-reply` posts an agent reply (shown on the page) and keeps listening; `--timeout-ms` ends a test wait. |
+| `serve <file.html> [--no-open] [--plain\|--static] [--port <n>]` | Starts ns-explain's own loopback review server (token/origin checked), injects a per-session token into the served page, and opens it. The page's chat box sends messages and comments to the agent, answers show in the page, and the page live-reloads when `render` writes the file again. `--plain`/`--static` serves the directory copy-only without the review API. |
+| `poll <file.html> [--agent-reply <text>] [--timeout-ms <ms>]` | Long-polls the review server for chat messages, comments, answers, and the decision. `--agent-reply` posts an agent reply (shown in the chat box) and keeps listening; `--timeout-ms` ends a test wait. |
 | `glossary` | Prints the terms to keep untranslated, merged from `~/.ns-explain/glossary.json` and `.ns-explain/glossary.json`, and the files they came from. |
 
 ### glossary
@@ -110,22 +110,36 @@ Pin terms that the agent must not translate, such as product or editor names:
   again.
 - A missing `title`, `oneLiner`, or `graph` exits with code 2. The `wording`
   case needs no `graph`. A `target` that git cannot find also exits with code 2;
-  a missing whole-change `behavior` on a `change` page with a `target`, a
+  a `change` page with a `target` and no `behavior` on any feature change, a missing `howToReview` with a `target`, a
   missing `background`, `problem`, or `fix` on any reviewer explanation with a
   `target`, and an uncovered real change also exit with code 2.
 
 ### serve
 
-- `serve <file.html>` starts ns-explain's own review server in `scripts/serve.ts` and opens the page at a local URL; the process runs until Ctrl-C or SIGTERM. It binds to `127.0.0.1` only and uses a random port unless `--port <n>` is given. The HTML file's directory is the web root; paths outside it return 403, malformed escapes return 400, and responses carry `cache-control: no-store`.
-- In review mode (the default) the server generates a random per-session token, injects `<meta name="nsx-review-token">` into the served artifact only (never into the file on disk or a standalone copy), and writes session metadata to a `0600` file in the temp dir for `poll`. `/api/*` requires that token, rejects cross-site requests and bad `Origin`, and requires JSON for POST bodies. The `/api/send`, `/api/poll`, `/api/reply`, and `/api/state` endpoints carry the round trip: `Send to agent` queues comments, `poll` long-polls for them, `--agent-reply` posts a reply that the page shows, and the page polls `/api/state` for replies and for the artifact file version so it reloads itself when `render` writes a new file.
-- Comments (unsent and sent) persist in the page's `localStorage` per report, so a reload keeps them, their sent state, and their marks. The agent runs `node <skill>/scripts/ns-explain.ts poll <file.html>` to receive queued prompts and `node <skill>/scripts/ns-explain.ts poll <file.html> --agent-reply "<text>"` to show its reply and keep listening.
-- `--plain` or `--static` serves without the token or review API; comments stay copy-only and `Copy comments` still works. `--no-open` skips opening the browser. Standalone/exported HTML copies opened without the server have no token meta, so `Send to agent` stays hidden and `Copy comments` works as before.
+- `serve <file.html>` starts ns-explain's own review server in `scripts/serve.ts` and opens the page at a local URL; the process runs until Ctrl-C, SIGTERM, or SIGHUP. It binds to `127.0.0.1` only and uses a random port unless `--port <n>` is given. The HTML file's directory is the web root; paths outside it return 403, malformed escapes return 400, and responses carry `cache-control: no-store`. Only the served page may run script: other HTML or SVG files beside it are sandboxed.
+- In review mode (the default) the printed URL carries `?key=`. Only a request with that key gets the per-session token injected as `<meta name="nsx-review-token">` (never into the file on disk). The browser is opened with a one-use word, so the key is not on a command line. Session metadata goes to a `0600` file in the temp dir for `poll`, which checks that the server still holds the token before it sends it. `/api/*` requires the token, rejects cross-site requests and bad `Origin`, and requires JSON for POST bodies: `/api/chat` and `/api/send` queue the reader's messages and comments, `/api/poll` hands them to the agent, `/api/reply` records the answer, and `/api/state` gives the page the messages and the file version so it reloads after a render.
+- The server never runs anything from page input. The page's Content-Security-Policy allows only the scripts that `render` wrote, by hash, and messages are drawn as text.
+- Anyone on this computer who finds the port can still **read** the served folder; the key protects writing only.
+- `--plain` or `--static` serves without the key or review API. `--no-open` skips opening the browser.
+
+## Chat with the agent
+
+A served page has a **Chat** button beside the comment buttons. The reader types; the agent gets the message from
+`poll` and answers with `poll --agent-reply`. The box says whether an agent is listening, working, or away. Messages
+wait while the server runs. The transcript lives in the server's memory and the browser's storage. A page opened from
+a file or a static host, or after the server stopped, has no agent: the box then copies the message and the comments
+to paste into the agent. The agent treats page input as questions and page edit requests only.
+
+## Theme, media, and links
+
+The header has a theme switch: system (default), light, and dark, remembered in the browser. Images and videos open
+large in a lightbox. The target note's only remote link is the PR/MR.
 
 ## How to review
 
-Every reviewer page has a short **How to review** guide on the Overview tab, in the page language: what to check,
-how to comment and send the review back, and when to approve. `render` writes it from the sections that the page
-has; a manifest has no field for it. The text is in `scripts/templates/reviewer/how-to.ts`.
+Every reviewer page has a **How to review** list on the Overview tab, written by the agent from that change: what to
+try or read, the expected result, and a link to the place on the page. It is the manifest field `howToReview`,
+required with a `target`.
 
 ## Two languages
 
@@ -144,26 +158,18 @@ paper all tabs show in order.
 
 | Page | Tabs |
 | --- | --- |
-| Reviewer | Overview (problem and fix, terms, how to review) · Before and after (behaviour cases, end-to-end flow) · For readers of code (feature tree, coverage, how the code works, diagram, flows) · Checks (review, evidence, plan, test results) |
+| Reviewer | Overview (problem and fix, terms, how to review) · Changes (feature tree with before and after; coverage, how the code works) · Flows (end-to-end flow; diagram, pseudocode) · Checks (review, evidence, plan, test results) |
 | Plan | Request · Research and options · Plan · Decide |
 
 ## Feature tree
 
 The tree shows only the item names, and it strikes through what was removed. Choosing an item opens a floating
-dialog with its details: the old and new behaviour (the old wording struck through), then each real hunk with its
+dialog with its details: the old and new wording (the old struck through), the before and after cases, then each real hunk with its
 explanation above the diff. The dialog is modal, closes with Escape, the close button, or a click outside, and
 gives focus back to the item. Without scripts it is a native popover, and printing puts the details under each item.
 
 The user view and the technical view (problem, fix, and a hunk that has a `technical` line) are tabs. Without
 scripts and on paper both views show under their own headings.
-
-## Section toggles
-
-Long sections have a toggle beside their heading, and every one of them starts shut: the few terms to know, how
-to review, end-to-end flow, changed files, how the code works, diagram, pseudocode flows, test results, evidence,
-and on a plan page the changes since the last render, starting point, goals, research, options, plan, risks, and
-charts. In-page links, saved comments, and printing open what they need. The list is `FOLDS` in
-`scripts/core/ui.ts`.
 
 ## Manifest
 
@@ -175,15 +181,15 @@ marked `*` are required.
 | `name` | Output file name. Defaults to the manifest filename stem. |
 | `lang` | `"vi"` (default) or `"en"`. Language of the manifest text: section labels and the diagram legend. |
 | `translations` | `{"en": {…}}` or `{"vi": {…}}`: the text in the other language, in the manifest's shape. Adds the second tab. |
-| `target` | `{head, base, ref?, pr?, mr?}`: the commit ids of the explained version. Without `head`, the change ends in the working tree. Without `target`, the page reads the files on disk. `ref` is the source branch; `pr`/`mr` is the request number. At the top of the page the target note links the PR/MR, branch + compare view, and base/head commits on the repository's own GitHub/GitLab remote (self-hosted included), stripping credentials; unpushed commits/local-only branches show a note instead of a dead link, uncommitted changes link the base commit, unknown hosts show text without a link. |
+| `target` | `{head, base, ref?, pr?, mr?}`: the commit ids of the explained version. Without `head`, the change ends in the working tree. Without `target`, the page reads the files on disk. `ref` is the source branch; `pr`/`mr` is the request number. The target note links only the PR/MR, on GitHub or GitLab (self-hosted included), with credentials stripped. |
 | `title`* | Document title. |
 | `oneLiner`* | First chat sentence: who does what, then what the user sees. Plain, no function or file names, status codes, or unseen numbers. |
 | `background` | Required for every reviewer explanation with a `target` (missing exits code 2). `{product, terms}`: one sentence on what the product is and who uses it, and at least one `{term, explain}` in everyday words. Take facts from the project README, docs, and code; never guess. Never use a project/code term, abbreviation, or component nickname before explaining it in place; `render` warns on unexplained uppercase abbreviations (`reader: "CSV" ...`). |
 | `problem` | Required for every reviewer explanation with a `target` (missing exits code 2). `{what, cause?, causeState?, technical}` (`technical`: HTML for code readers): what was wrong or missing, who saw it and when, and the cause from the code, commit message, or issue. If the cause cannot be established, set `causeState: "unknown"` and leave `cause` out; the page says so. `what` and `cause` are plain fields: no identifiers, status codes, or hidden measurements. |
 | `fix` | Required for every reviewer explanation with a `target` (missing exits code 2), in the same card as the problem. `{what, why, technical}`: what was done and why this way, both plain fields, plus the `technical` HTML for code readers. |
 | `evidence` | Shown on the Checks tab of every reviewer page. Missing warns with a `target`; use `[]` when none was found and the page states so. `[{kind: "screenshot" \| "video" \| "log" \| "console" \| "file", title, supports, source, when, stage?: "before" \| "after", url?, file?, text?, alt?}]`. `supports` is `problem`, `fix`, `endToEndFlows[i].steps[j]`, or `hunk:path:line` and links to that place; invalid targets warn. Use a public `url` when one exists, otherwise a local `file` copied into `.ns-explain/artifacts/<name>/` with a relative path, or inline `text`. Text is scrubbed of secrets, tokens, cookies, credential URLs, emails, phones, and home-directory names; credential/token URLs, env/login files, uncheckable binary files, and files over 5 MB each, 20 MB total, or 20,000 inline characters are left out with a reason. Never fabricate or stage evidence, and never upload anything. |
-| `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, behavior, hunks: [{path, line, diff, explain, technical?}]}`. Features only: no identifiers, file names, status codes, or unseen measurements. `behavior` on a change is optional; add it only when it says more than the whole-change `behavior`. With a `target` and `case: "change"`, every real changed hunk of a main source file must be quoted in full in one hunk with a plain `explain`; partial quotes, catch-all items such as "Other changes", and unquoted added/deleted/renamed files fail with exit code 2 and list `coverage: <path>:<range>`. Only tests, formal specifications, generated files, lockfiles, vendored code, build output, snapshots, and binary files are excluded; the page lists them with reasons. Configuration counts as main source. |
-| `behavior` | `change` only; required with a `target` (missing exits 2). Whole-change before/after behaviour: `{cases: [{trigger, kind?, beforeState?, afterState?, before?, after?, evidence?, untraced?}], untraced?}` (single case or list also accepted). The page shows each case card with its shared trigger above side-by-side **Before** / **After** columns, plus evidence. `kind` is `main`, `error`, `edge`, `wait`, or `retry`; include error and edge cases. `beforeState`/`afterState` are `present`, `none` (new/removed feature), or `unknown` (say why instead of guessing). Take `before` from base code or a real run. `evidence` items are `{stage: "before" \| "after", path?, line?, quote?, note?}`; `quote`/`line` are checked against the base version for `before` and the explained version for `after`; a `before` path needs `target`. Plain fields stay plain; evidence may keep code paths, quotes, and values. This is the one place for before and after. |
+| `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, behavior, hunks: [{path, line, diff, explain, technical?}]}`. Features only: no identifiers, file names, status codes, or unseen measurements. `behavior` (`change` only; at least one change needs it with a `target`, or exit 2) is `{cases: [{trigger, kind?, beforeState?, afterState?, before?, after?, evidence?, untraced?}], untraced?}`, shown as side-by-side Before / After cards. `kind` is `main`, `error`, `edge`, `wait`, or `retry`; states are `present`, `none`, or `unknown`; evidence `quote`/`line` are checked against the base or explained version. With a `target` and `case: "change"`, every real changed hunk of a main source file must be quoted in full in one hunk with a plain `explain`; partial quotes, catch-all items such as "Other changes", and unquoted added/deleted/renamed files fail with exit code 2 and list `coverage: <path>:<range>`. Only tests, formal specifications, generated files, lockfiles, vendored code, build output, snapshots, and binary files are excluded; the page lists them with reasons. Configuration counts as main source. |
+| `howToReview` | Required with a `target` (missing exits 2). `[{check, expect, at}]` written from this change: an action to try or thing to read, the expected result, and a place (`problem`, `fix`, `endToEndFlows[i].steps[j]`, `hunk:path:line`, `featureTree`, `graph`, `flows`, `edits`, `review`, `evidence`, `testResults`). |
 | `endToEndFlows` | `change` only. `[{title, steps, untraced?}]`: one entry per flow, from the user's first action to what they finally see. Each step is `{plain, detail?, terms?, change?, trigger?, beforeState?, before?, after?, afterState?, evidence?, branch?, untraced?}`. Plain sentences come first; `detail` is HTML with `.ref` spans, and `terms` explains each technical term in place. `change` marks touched steps (`same`, `added`, `modified`, `removed`). A step's before/after pair (`trigger`, `before`, `beforeState`, `after`, `afterState`, `evidence`) is optional. `branch` marks `main`, `error`, `wait`, or `retry`. Plain fields stay free of code names, status codes, and unseen numbers; technical detail is expandable in the page. `untraced` records what was not traced. |
 | `lenses` | `{creational, structural, behavioral}` HTML fragments. Components are named with `<span class="ref" data-path data-line data-desc>`, and technical names, status codes, retry counts, buffer times, and internal measurements live in the end-to-end flow's technical detail, these lenses, and the diagram. |
 | `pseudocode` | `[{title, code}]`, one per flow, HTML only. |
@@ -219,7 +225,7 @@ playbook. Run `node scripts/ns-explain.ts templates` to list them.
 ### Reviewer
 
 Explains a code change. The chat reply has the four plain items the skill lists.
-The top note links the explained commit(s), branch/compare view, and PR/MR on the repository's own remote when it is GitHub or GitLab (including self-hosted), from the manifest `target` fields; credentials are stripped and remote links appear only for what exists on the remote. The page is short and has four tabs. **Overview**: one card with what the product is, the problem (and its cause, or that it cannot be established), and the fix, then a few terms and how to review. **Before and after**: each case shows its shared trigger above side-by-side **Before** / **After** columns, including error and edge cases, with base/current evidence where available, then one end-to-end flow per journey with plain steps, touched steps marked, and expandable technical detail. **For readers of code**: the feature tree, the changed-files coverage list, how the code works, the diagram, and the pseudocode flows. **Checks**: review findings, evidence, plan coverage, and test results. The manifest field `case` picks the sections. Omit
+The top note says what is explained and links the PR/MR. The page is short and has four tabs (see Page tabs). The manifest field `case` picks the sections. Omit
 `case` and the page is `change`; `fault` drops the feature tree and the
 creational lens, `map` explains existing code and does not need a diff,
 `wording` shows before-and-after edits, and `review` shows
@@ -330,7 +336,7 @@ Rendered from the example above in Chrome at 1440 px wide.
 
 The exported page, scrolled to the end of the lenses, the interactive diagram
 (changed nodes and edges are coloured; the legend is below it), and the Flows
-section, on the tab for readers of code.
+section, on the Flows tab.
 
 ![Feature dialog showing an explanation above its diff](docs/screenshots/feature-dialog.png)
 
@@ -360,7 +366,7 @@ tool:
 - A commented block gets a bar on its left edge. The row or underlined word that
   opens a commented popover gets a dot, so you can see where comments are
   without opening anything.
-- Comments persist in `localStorage` per report, so unsent and sent notes survive a reload (as do their marks and sent state). Agent replies and queued prompts stay in the running review server; reloading the page fetches the replies again. `Clear all` clears the saved notes.
+- Comments persist in `localStorage` per report, so unsent and sent notes survive a reload (as do their marks and sent state). Chat messages are kept too. `Clear all` clears the saved notes.
 - The `Comments (n)` button, bottom right (a bottom bar on a phone), opens the list in document order. Each
   entry shows its place, an excerpt, and the note, with `Jump to`, `Edit` and
   `Delete`. `Jump to` scrolls to the block, or reopens the dialog, popover, or file that
@@ -370,21 +376,11 @@ tool:
   path, popover, or file and line), an excerpt, the selected text, the files the
   block refers to, and the comment. Paste it into the agent, which edits the
   manifest and renders again.
-- With ns-explain's own review server (`ns-explain serve`), a `Send to agent`
-  button appears beside `Copy comments`. It sends every new or edited comment,
-  plus answers and the decision when present, to `/api/send`; the page has its
-  own `Agent replies` panel instead of a wrapper. The agent runs
-  `ns-explain poll <file.html>` and receives one prompt per comment, with
-  `tag: "ns-explain-comment"` and `Context data` JSON carrying `title`,
-  `report`, `where`, `field`, `excerpt`, `quote`, `files`, and `comment`.
-  Answers and the decision arrive as a `ns-explain-report` prompt. After
-  editing the manifest and re-rendering, the page live-reloads and the agent
-  runs `ns-explain poll <file.html> --agent-reply "<text>"`; the reply appears
-  in the Agent replies panel and the poll keeps listening. The comment layer
-  keeps ns-explain's precise targets (flow steps, lens lines, diagram, feature
-  hunks, reference popovers, and file lines). On a standalone or exported copy
-  opened without the server, `Send to agent` is hidden and `Copy comments`
-  works as before.
+- The comment list and `Copy comments` buttons form one group, with the `Chat` button beside them.
+- With `ns-explain serve`, the chat box sends every new or edited comment, plus answers and the decision when
+  present, to `/api/send`. `poll` receives one prompt per comment, with `tag: "ns-explain-comment"` and `Context data`
+  JSON carrying `title`, `report`, `where`, `field`, `excerpt`, `quote`, `files`, and `comment`. Answers and the
+  decision arrive as a `ns-explain-report` prompt.
 
 Button and dialog text follow the manifest `lang` (`vi` or `en`). The buttons
 move into an open dialog or popover, because those sit above the page.
@@ -407,8 +403,8 @@ reference kept here and in the headers of `scripts/serve.ts` and
     WebSocket, and `watchSession` file watcher).
   - `poll` and `--agent-reply` in `scripts/ns-explain.ts` ↔ `lavish-axi poll`
     and `lavish-axi poll --agent-reply`.
-  - `scripts/src/comments.ts` bridge, `Send to agent`, agent-reply polling,
-    conversation panel, and `localStorage` note persistence ↔ Lavish's injected
+  - `scripts/src/comments.ts` bridge and `scripts/src/chat.ts` chat box
+     and `localStorage` note persistence ↔ Lavish's injected
     `window.lavish.queuePrompt` / `sendQueuedPrompts` SDK and Conversation panel
     in `dist/chrome-client.js` (sessionStorage unsent annotation/queued prompt
     persistence).

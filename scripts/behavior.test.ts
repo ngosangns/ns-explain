@@ -73,10 +73,8 @@ function repo() {
         if (body.target && !("background" in manifest)) body.background = { product: "The orders page is an internal tool.", users: "Staff who handle orders use it.", area: "The page size and the list of orders.", problem: "The list did not show the right number of rows.", terms: [{ term: "orders page", explain: "The screen that lists orders." }] };
         if (body.target && !("problem" in manifest)) body.problem = { what: "The old result was wrong.", who: "The people who use the page.", when: "When they open the page.", cause: "The old code chose the old result.", technical: "<p>The code reads the new value.</p>" };
         if (body.target && !("fix" in manifest)) body.fix = { what: "The new result is shown.", why: "This fixes the problem on the page.", technical: "<p>The code reads the new value.</p>" };
+        if (body.target && !("howToReview" in manifest)) body.howToReview = [{ check: "Open the page and look at the new result.", expect: "The new result is shown.", at: "fix" }];
 if (body.target && !("evidence" in manifest)) body.evidence = [];
-        if (body.target && body.featureTree && (body.case == null || body.case === "change") && !("codeChanges" in manifest)) {
-          body.codeChanges = collectHunkPaths(body.featureTree).map((path) => ({ path, role: "Holds the value.", user: "The page shows the new value.", what: `Changed ${path}.`, why: "To fix the problem." }));
-        }
         return body;
       })()),
     );
@@ -111,18 +109,16 @@ const featureTree = (behavior: unknown = featureBehavior) => [{
 }];
 
 describe("behaviour before and after", () => {
-  test("requires whole-change behaviour with a target and renders side-by-side cases with evidence", () => {
+  test("requires behaviour on a feature change with a target and renders side-by-side cases with evidence", () => {
     const r = changedRepo();
-    const missing = r.render({ target: { base: r.base, head: r.head }, featureTree: featureTree() });
+    const missing = r.render({ target: { base: r.base, head: r.head }, featureTree: featureTree(null) });
     expect(missing.exitCode).toBe(2);
     expect(missing.wrote).toBe(false);
-    expect(missing.err).toContain("behavior: missing — required for a change with a target");
+    expect(missing.err).toContain("featureTree: no change has behavior");
 
     const page = r.render({
       target: { base: r.base, head: r.head },
-      plainTerms: "<p>The list shows more rows.</p>",
-      featureTree: featureTree(),
-      behavior: {
+      featureTree: featureTree({
         cases: [
           {
             trigger: "When the list shows.",
@@ -139,75 +135,51 @@ describe("behaviour before and after", () => {
             after: "The page reports it cannot load.", untraced: ["The old error path was not traced."],
           },
         ],
-      },
+      }),
     });
     expect(page.exitCode).toBe(0);
     expect(page.warnings).toEqual([]);
-    expect(page.html).toContain('id="sec-behavior"');
-    expect(page.html).toContain("Behaviour before and after");
+    expect(page.html).not.toContain('id="sec-behavior"');
+    expect(page.html).toContain("ft-behavior");
     expect(page.html).toContain("nsx-ba-sides");
     expect(page.html).toContain("When the list shows.");
-    expect(page.html).toContain("The old limit applies.");
-    expect(page.html).toContain("The new limit applies.");
     expect(page.html).toContain("There was no behaviour before — this is new.");
     expect(page.html).toContain("The behaviour before could not be established from the base code.");
     expect(page.html).toContain("Edge case");
-    expect(page.html).toContain("Error");
     expect(page.html).toContain("Not established:");
-    expect(page.html).toContain('data-nsx-field="behavior.cases[0]"');
+    expect(page.html).toContain('data-nsx-field="featureTree[0].children[0].changes[0].behavior.cases[0]"');
     expect(page.html).toContain('data-nsx-open-path="src/a.ts"');
-    expect(page.html).toContain("export const LIMIT = 10;");
-    expect(page.html).toContain("export const LIMIT = 50;");
     expect(page.store["src/a.ts"]).toBe("export const LIMIT = 50;\nconst two = 2;\n");
-    expect(page.html.indexOf('id="sec-overview"')).toBeLessThan(page.html.indexOf('id="sec-behavior"'));
-    expect(page.html.indexOf('id="sec-behavior"')).toBeLessThan(page.html.indexOf('data-nsx-group="code-readers"'));
   });
 
   test("checks before evidence against the base code and after evidence against the explained code", () => {
     const r = changedRepo();
-    const behavior = (evidence: unknown[]) => ({ cases: [{ trigger: "When the list shows.", before: "Old.", after: "New.", evidence }] });
+    const tree = (evidence: unknown[]) => featureTree({ cases: [{ trigger: "When the list shows.", before: "Old.", after: "New.", evidence }] });
     const beforeWrong = r.render({
-      target: { base: r.base, head: r.head }, featureTree: featureTree(),
-      behavior: behavior([{ stage: "before", path: "src/a.ts", line: 1, quote: "export const LIMIT = 50;" }]),
+      target: { base: r.base, head: r.head },
+      featureTree: tree([{ stage: "before", path: "src/a.ts", line: 1, quote: "export const LIMIT = 50;" }]),
     });
     expect(beforeWrong.exitCode).toBe(0);
     expect(beforeWrong.warnings.join("\n")).toContain("before quote is not in the base version of src/a.ts");
 
     const afterWrong = r.render({
-      target: { base: r.base, head: r.head }, featureTree: featureTree(),
-      behavior: behavior([{ stage: "after", path: "src/a.ts", line: 1, quote: "export const LIMIT = 10;" }]),
+      target: { base: r.base, head: r.head },
+      featureTree: tree([{ stage: "after", path: "src/a.ts", line: 1, quote: "export const LIMIT = 10;" }]),
     });
     expect(afterWrong.warnings.join("\n")).toContain("after quote is not in src/a.ts");
 
-    const noTarget = r.render({
-      featureTree: featureTree(),
-      behavior: behavior([{ stage: "before", path: "src/a.ts", line: 1, quote: "export const LIMIT = 10;" }]),
-    });
+    const noTarget = r.render({ featureTree: tree([{ stage: "before", path: "src/a.ts", line: 1, quote: "export const LIMIT = 10;" }]) });
     expect(noTarget.exitCode).toBe(0);
     expect(noTarget.warnings.join("\n")).toContain("before evidence for src/a.ts needs a target");
   });
 
-  test("accepts a feature change without behaviour and renders a given one inside the feature change", () => {
+  test("tells the author to move a whole-change behaviour onto the feature changes", () => {
     const r = changedRepo();
-    const missing = r.render({
-      target: { base: r.base, head: r.head },
-      featureTree: featureTree(null),
-      behavior: { cases: [{ trigger: "When the list shows.", before: "Old.", after: "New." }] },
-    });
-    expect(missing.exitCode).toBe(0);
-    expect(missing.warnings).toEqual([]);
-    expect(missing.html).not.toContain('class="ft-behavior"');
-
     const page = r.render({
-      target: { base: r.base, head: r.head },
       featureTree: featureTree(),
       behavior: { cases: [{ trigger: "When the list shows.", before: "Old.", after: "New." }] },
     });
-    expect(page.warnings).toEqual([]);
-    expect(page.html).toContain("ft-behavior");
-    expect(page.html).toContain('data-nsx-field="featureTree[0].children[0].changes[0].behavior.cases[0]"');
-    expect(page.html).toContain("The old limit applies.");
-    expect(page.html).toContain("The new limit applies.");
+    expect(page.warnings.join("\n")).toContain("behavior: move each case onto the featureTree change");
   });
 
   test("renders flow-step pairs when given, needs none, and defaults new and removed states", () => {

@@ -52,6 +52,11 @@ export async function library(name: string): Promise<string> {
   return `<script>\n${inlineSafe(await readFile(join(VENDOR, name), "utf8"))}\n</script>`;
 }
 
+/** The text of a vendored library as the browser gets it after unpacking. */
+export async function librarySource(name: string): Promise<string> {
+  return (await readFile(join(VENDOR, name), "utf8")).replace(/^\uFEFF/, "");
+}
+
 /** A gzipped, base64 library kept as text until the page needs it: smaller on disk and not parsed at boot. */
 export async function packedLibrary(name: string): Promise<string> {
   const source = await readFile(join(VENDOR, name));

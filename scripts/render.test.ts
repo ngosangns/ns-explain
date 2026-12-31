@@ -815,13 +815,24 @@ describe("code-reader part", () => {
     const r = page("vi");
     expect(r.warnings).toEqual([]);
     expect(r.html).toContain("Phần cho người đọc code");
+    // The tree is plain language, so it stands outside the heading; what names code stands under it.
     const start = r.html.indexOf('data-nsx-group="code-readers"');
     const group = r.html.slice(start, r.html.indexOf("</main>", start));
-    expect(group).toContain("Tính năng bị ảnh hưởng");
+    expect(r.html.indexOf("Tính năng bị ảnh hưởng")).toBeLessThan(start);
     expect(group).toContain(">Cấu trúc<");
     expect(group).toContain(">Sơ đồ<");
     expect(group).toContain(">Luồng chạy<");
     expect(r.html).not.toContain(">Nói cho dễ hiểu<");
+  });
+
+  test("runs only the scripts the renderer wrote: each is named by its hash in the content policy", () => {
+    const r = page("en");
+    const policy = /script-src ([^;]+);/.exec(r.html)?.[1] ?? "";
+    expect(policy).toContain("'sha256-");
+    expect(policy).not.toContain("unsafe-inline");
+    const head = r.html.slice(0, r.html.indexOf("</head>"));
+    const theme = /<script>([\s\S]*?)<\/script>/.exec(head)![1]!;
+    expect(policy).toContain(`'sha256-${new Bun.CryptoHasher("sha256").update(theme).digest("base64")}'`);
   });
 
   test("uses the English heading when the page is in English", () => {
@@ -988,10 +999,9 @@ describe("review page wiring", () => {
     expect(r.html).toContain("connect-src 'self'");
     expect(r.html).not.toContain('<meta name="nsx-review-token" content=');
     expect(r.html).not.toContain("data-lavish-ui");
-    const ui = jsonBlock(r.html, "nsx-ui") as { comments: Record<string, string> };
-    expect(ui.comments.send).toBe("Send to agent");
-    expect(ui.comments.sent).toBe("Sent");
-    expect(ui.comments.replies).toBe("Agent replies");
+    const ui = jsonBlock(r.html, "nsx-ui") as { chat: Record<string, string> };
+    expect(ui.chat.send).toBe("Send");
+    expect(ui.chat.offline).toContain("has no agent");
   });
 });
 

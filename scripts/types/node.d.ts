@@ -23,11 +23,12 @@ declare class Buffer extends Uint8Array {
 declare module "node:crypto" {
   export interface Hash {
     update(data: string): Hash;
-    digest(encoding: "hex"): string;
+    digest(encoding: "hex" | "base64"): string;
   }
   export function createHash(algorithm: string): Hash;
   export function randomBytes(size: number): { toString(encoding: "base64url"): string };
   export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean;
+  export function createHmac(algorithm: string, key: string): Hash;
 }
 
 declare module "node:fs" {
@@ -39,7 +40,7 @@ declare module "node:fs" {
 declare module "node:fs/promises" {
   export function readFile(path: string, encoding: "utf8"): Promise<string>;
   export function readFile(path: string): Promise<Uint8Array & { toString(encoding?: "base64"): string }>;
-  export function writeFile(path: string, data: string | Uint8Array, opts?: { mode?: number }): Promise<void>;
+  export function writeFile(path: string, data: string | Uint8Array, opts?: { mode?: number; flag?: string }): Promise<void>;
   export function mkdir(path: string, opts: { recursive: boolean }): Promise<unknown>;
   export function mkdtemp(prefix: string): Promise<string>;
   export function rm(path: string, opts?: { recursive?: boolean; force?: boolean }): Promise<void>;

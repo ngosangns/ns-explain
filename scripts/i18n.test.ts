@@ -125,7 +125,7 @@ describe("bilingual page", () => {
       background: { product: "Trang đơn.", terms: [{ term: "dòng", explain: "Một đơn." }] },
       problem: { what: "Ít dòng.", cause: "Giới hạn cũ.", technical: "<p>Giới hạn là mười.</p>" },
       fix: { what: "Tăng số dòng.", why: "Đỡ bấm.", technical: "<p>Đổi một hằng số.</p>" },
-      behavior,
+      howToReview: [{ check: "Mở trang có sáu mươi đơn.", expect: "Trang hiện năm mươi dòng.", at: "featureTree" }],
       featureTree: [{ label: "trang đơn", children: [{ label: "số dòng", changes: [{
         kind: "modified", old: "mười", new: "năm mươi", behavior,
         hunks: [{ path: FILE, line: 1, diff: "-export const SIZE = 10;\n+export const SIZE = 50;", explain: "Số dòng đổi.", technical: "Hằng số đổi giá trị." }],
@@ -135,7 +135,7 @@ describe("bilingual page", () => {
         background: { product: "An order page.", terms: [{ term: "row", explain: "One order." }] },
         problem: { what: "Few rows.", cause: "The old limit.", technical: "<p>The limit was ten.</p>" },
         fix: { what: "More rows.", why: "Fewer clicks.", technical: "<p>One constant changes.</p>" },
-        behavior: behaviorEn,
+        howToReview: [{ check: "Open a page with sixty orders.", expect: "The page shows fifty rows." }],
         featureTree: [{ label: "order page", children: [{ label: "rows", changes: [{ old: "ten", new: "fifty", behavior: behaviorEn, hunks: [{ explain: "The row count changes.", technical: "A constant changes value." }] }] }] }],
       } },
     };
@@ -150,7 +150,7 @@ describe("bilingual page", () => {
     expect(html).toContain('id="sec-featureTree"');
     expect(html).toContain('id="en-sec-featureTree"');
     expect(html).toMatch(/id="en-nsx-hunk-[\w-]+-1"/);
-    expect(html).toContain('href="#en-sec-behavior"');
+    expect(html).toContain('href="#en-sec-featureTree"');
     expect(html).toContain("Góc nhìn kỹ thuật");
     expect(html).toContain("Technical view");
     for (const text of ["Hằng số đổi giá trị.", "A constant changes value.", "One constant changes."]) expect(html).toContain(text);

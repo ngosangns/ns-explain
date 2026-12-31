@@ -1,7 +1,6 @@
 // HeroUI class names used by more than one template.
 
 import { escAttr, escHtml } from "./html.ts";
-import { ICONS } from "./icons.ts";
 
 export type Color = "success" | "warning" | "danger" | "accent" | "default";
 
@@ -12,17 +11,6 @@ export function chipClass(color: Color): string {
 export function chipSpan(cls: string, text: string): string {
   return `<span class="${cls}"><span class="chip__label">${escHtml(text)}</span></span>`;
 }
-
-/**
- * Sections with a toggle. All of them start shut. A section that is not listed always shows: the plain
- * summary (background, problem, fix, plain terms) and the places where the reader has to act.
- */
-const FOLDS = new Set([
-  "terms", "howToReview", "endToEndFlows", "coverage", "lenses", "graph", "flows",
-  "testResults", "evidence", "plan",
-  // Planner.
-  "revision", "goals", "decision-matrix", "starting", "research", "risks", "charts",
-]);
 
 /**
  * A path that shortens in the middle of a narrow box: the far folders give way first, then the parent folder,
@@ -38,25 +26,12 @@ export function shortPath(path: string, line?: number): string {
     `${span("nsx-path-file", line != null ? `${file}:${line}` : file)}</span>`;
 }
 
-const CHEVRON = ICONS["chevron-down"].replace('class="size-4"', 'class="size-4 disclosure__indicator"');
-
-/**
- * One page section: a HeroUI card with its heading. `title` is HTML, escaped by the caller. A section with a
- * toggle is a native `<details>` in HeroUI's disclosure styles, shut until the reader or a link opens it.
- * `fold: false` drops the toggle.
- */
-export function sectionCard(id: string, title: string, inner: string, extra = "", cls = "", fold = FOLDS.has(id)): string {
-  const heading = `<h2 class="card__title text-lg">${title}</h2>`;
-  const body = !fold
-    ? `${heading}
-    ${inner}`
-    : `<details class="disclosure nsx-fold">
-    <summary class="disclosure__trigger nsx-fold-sum">${heading}${CHEVRON}</summary>
-    <div class="disclosure__body nsx-fold-body">${inner}</div>
-    </details>`;
+/** One page section: a HeroUI card with its heading. `title` is HTML, escaped by the caller. */
+export function sectionCard(id: string, title: string, inner: string, extra = "", cls = ""): string {
   const classes = ["card card--default scroll-mt-20", cls].filter(Boolean).join(" ");
   return `<section id="sec-${id}" class="${classes}"${extra}>
-    ${body}
+    <h2 class="card__title text-lg">${title}</h2>
+    ${inner}
   </section>`;
 }
 

@@ -72,21 +72,9 @@ export interface BackgroundCopy {
   terms: string;
 }
 export interface RemoteCopy {
-  title: string;
-  noRemote: string;
-  unknownRemote: (name: string) => string;
-  unknownHost: (host: string, project: string) => string;
   request: (kind: "pr" | "mr", n: number) => string;
-  branch: (name: string) => string;
-  branchLocal: (name: string) => string;
-  branchNotRemote: (name: string) => string;
-  compare: (base: string, head: string) => string;
-  baseCommit: (sha: string) => string;
-  headCommit: (sha: string) => string;
-  notOnRemote: (label: string) => string;
 }
 export interface BehaviorCopy {
-  title: string;
   trigger: string;
   before: string;
   after: string;
@@ -113,7 +101,8 @@ export interface Copy {
   codeHint: string;
   overview: string;
   lensesTitle: string;
-  tabs: { overview: string; change: string; checks: string };
+  tabs: { overview: string; change: string; flows: string; checks: string };
+  howTo: { title: string; expect: string; open: string };
   background: BackgroundCopy;
   evidence: EvidenceCopy;
   problem: ProblemCopy;
@@ -142,7 +131,8 @@ export const L10N: Record<Lang, Copy> = {
     target: (to, from, ref) => `${to ? `Giải thích mã ở bản lưu ${to}` : "Giải thích mã đang sửa, chưa lưu"}${ref ? ` (nhánh ${ref})` : ""}, so với bản lưu ${from}.`,
     overview: "Vấn đề và cách sửa",
     lensesTitle: "Cách mã hoạt động",
-    tabs: { overview: "Tổng quan", change: "Trước và sau", checks: "Kiểm chứng" },
+    tabs: { overview: "Tổng quan", change: "Thay đổi", flows: "Luồng", checks: "Kiểm chứng" },
+    howTo: { title: "Cách review", expect: "Đúng khi", open: "Xem chỗ này" },
     codeHint: "Mã thật của chương trình. Lời giải thích phía trên nói đoạn này làm gì bằng lời thường.",
     problem: {
       title: "Vấn đề",
@@ -196,18 +186,7 @@ export const L10N: Record<Lang, Copy> = {
       terms: "Vài từ cần biết",
     },
     remote: {
-      title: "Remote",
-      noRemote: "Bản mã này chưa nối với bản trên mạng.",
-      unknownRemote: (name) => `Bản trên mạng ${name} không rõ là GitHub hay GitLab — không có link.`,
-      unknownHost: (host, project) => `Bản trên mạng ở ${host}/${project} không rõ là GitHub hay GitLab — không có link.`,
       request: (kind, n) => (kind === "mr" ? `MR !${n}` : `PR #${n}`),
-      branch: (name) => `Nhánh ${name}`,
-      branchLocal: (name) => `Nhánh ${name} — chỉ có ở máy này, chưa có trên remote`,
-      branchNotRemote: (name) => `Nhánh ${name} — không có trên remote`,
-      compare: (base, head) => `So sánh ${base}...${head}`,
-      baseCommit: (sha) => `Commit gốc ${sha}`,
-      headCommit: (sha) => `Commit ${sha}`,
-      notOnRemote: (label) => `${label} — chưa đẩy lên remote`,
     },
     skipped: "File đã đổi nhưng không giải thích",
     plan: {
@@ -228,7 +207,6 @@ export const L10N: Record<Lang, Copy> = {
     },
     features: "Tính năng bị ảnh hưởng", plain: "Nói cho dễ hiểu",
     behavior: {
-      title: "Hành vi trước và sau",
       trigger: "Khi", before: "Trước", after: "Sau",
       noBefore: "Trước đây không có hành vi này — đây là tính năng mới.",
       noAfter: "Hành vi này không còn nữa.",
@@ -275,7 +253,8 @@ export const L10N: Record<Lang, Copy> = {
     target: (to, from, ref) => `${to ? `Explains the code at commit ${to}` : "Explains uncommitted code"}${ref ? ` (${ref})` : ""}, compared with ${from}.`,
     overview: "Problem and fix",
     lensesTitle: "How the code works",
-    tabs: { overview: "Overview", change: "Before and after", checks: "Checks" },
+    tabs: { overview: "Overview", change: "Changes", flows: "Flows", checks: "Checks" },
+    howTo: { title: "How to review", expect: "Right when", open: "Open this place" },
     codeHint: "Real code. The explanation above says in plain words what this does.",
     problem: {
       title: "Problem",
@@ -329,18 +308,7 @@ export const L10N: Record<Lang, Copy> = {
       terms: "A few terms to know",
     },
     remote: {
-      title: "Remote",
-      noRemote: "No remote is configured for this repository.",
-      unknownRemote: (name) => `Remote ${name} is not a GitHub or GitLab host — link omitted.`,
-      unknownHost: (host, project) => `Remote ${host}/${project} is not a known GitHub or GitLab host — link omitted.`,
       request: (kind, n) => (kind === "mr" ? `MR !${n}` : `PR #${n}`),
-      branch: (name) => `Branch ${name}`,
-      branchLocal: (name) => `Branch ${name} — local only, not on the remote`,
-      branchNotRemote: (name) => `Branch ${name} — not on the remote`,
-      compare: (base, head) => `Compare ${base}...${head}`,
-      baseCommit: (sha) => `Base commit ${sha}`,
-      headCommit: (sha) => `Commit ${sha}`,
-      notOnRemote: (label) => `${label} — not on the remote`,
     },
     skipped: "Changed files not explained here",
     plan: {
@@ -370,7 +338,6 @@ export const L10N: Record<Lang, Copy> = {
     },
     features: "Features affected", plain: "In plain terms",
     behavior: {
-      title: "Behaviour before and after",
       trigger: "When", before: "Before", after: "After",
       noBefore: "There was no behaviour before — this is new.",
       noAfter: "This behaviour is gone now.",

@@ -57,7 +57,41 @@
                       "diff": "- export const PAGE_SIZE = 10;\n+ export const PAGE_SIZE = 50;",
                       "explain": "Each page now lists 50 orders instead of 10."
                     }
-                  ]
+                  ],
+                  "behavior": {
+                    "cases": [
+                      {
+                        "trigger": "Someone opens the orders page.",
+                        "before": "The page shows ten orders at a time.",
+                        "after": "The page shows fifty orders at a time.",
+                        "evidence": [
+                          {
+                            "stage": "before",
+                            "note": "The base code sets the page size to 10."
+                          },
+                          {
+                            "stage": "after",
+                            "path": "orders/filter.ts",
+                            "line": 7,
+                            "quote": "export const PAGE_SIZE = 50;",
+                            "note": "The explained file sets the page size to 50."
+                          }
+                        ]
+                      },
+                      {
+                        "trigger": "There are fewer orders left than one page holds.",
+                        "kind": "edge",
+                        "before": "The last page shows at most ten orders.",
+                        "after": "The last page shows at most fifty orders."
+                      },
+                      {
+                        "trigger": "The orders cannot be loaded.",
+                        "kind": "error",
+                        "before": "The page reports that the orders cannot be loaded.",
+                        "after": "The same error message stays; this change does not alter failure handling."
+                      }
+                    ]
+                  }
                 }
               ]
             }
@@ -68,40 +102,6 @@
       "changes": []
     }
   ],
-  "behavior": {
-    "cases": [
-      {
-        "trigger": "Someone opens the orders page.",
-        "before": "The page shows ten orders at a time.",
-        "after": "The page shows fifty orders at a time.",
-        "evidence": [
-          {
-            "stage": "before",
-            "note": "The base code sets the page size to 10."
-          },
-          {
-            "stage": "after",
-            "path": "orders/filter.ts",
-            "line": 7,
-            "quote": "export const PAGE_SIZE = 50;",
-            "note": "The explained file sets the page size to 50."
-          }
-        ]
-      },
-      {
-        "trigger": "There are fewer orders left than one page holds.",
-        "kind": "edge",
-        "before": "The last page shows at most ten orders.",
-        "after": "The last page shows at most fifty orders."
-      },
-      {
-        "trigger": "The orders cannot be loaded.",
-        "kind": "error",
-        "before": "The page reports that the orders cannot be loaded.",
-        "after": "The same error message stays; this change does not alter failure handling."
-      }
-    ]
-  },
   "endToEndFlows": [
     {
       "title": "View a page of orders",
@@ -319,7 +319,34 @@
                         {
                           "explain": "Mỗi trang giờ liệt kê 50 đơn thay vì 10."
                         }
-                      ]
+                      ],
+                      "behavior": {
+                        "cases": [
+                          {
+                            "trigger": "Ai đó mở trang đơn hàng.",
+                            "before": "Trang hiện mười đơn một lần.",
+                            "after": "Trang hiện năm mươi đơn một lần.",
+                            "evidence": [
+                              {
+                                "note": "Mã gốc đặt số đơn mỗi trang là 10."
+                              },
+                              {
+                                "note": "File được giải thích đặt số đơn mỗi trang là 50."
+                              }
+                            ]
+                          },
+                          {
+                            "trigger": "Số đơn còn lại ít hơn một trang.",
+                            "before": "Trang cuối hiện tối đa mười đơn.",
+                            "after": "Trang cuối hiện tối đa năm mươi đơn."
+                          },
+                          {
+                            "trigger": "Không tải được đơn hàng.",
+                            "before": "Trang báo rằng không tải được đơn hàng.",
+                            "after": "Thông báo lỗi vẫn như cũ; thay đổi này không sửa cách xử lý lỗi."
+                          }
+                        ]
+                      }
                     }
                   ]
                 }
@@ -328,33 +355,6 @@
           ]
         }
       ],
-      "behavior": {
-        "cases": [
-          {
-            "trigger": "Ai đó mở trang đơn hàng.",
-            "before": "Trang hiện mười đơn một lần.",
-            "after": "Trang hiện năm mươi đơn một lần.",
-            "evidence": [
-              {
-                "note": "Mã gốc đặt số đơn mỗi trang là 10."
-              },
-              {
-                "note": "File được giải thích đặt số đơn mỗi trang là 50."
-              }
-            ]
-          },
-          {
-            "trigger": "Số đơn còn lại ít hơn một trang.",
-            "before": "Trang cuối hiện tối đa mười đơn.",
-            "after": "Trang cuối hiện tối đa năm mươi đơn."
-          },
-          {
-            "trigger": "Không tải được đơn hàng.",
-            "before": "Trang báo rằng không tải được đơn hàng.",
-            "after": "Thông báo lỗi vẫn như cũ; thay đổi này không sửa cách xử lý lỗi."
-          }
-        ]
-      },
       "endToEndFlows": [
         {
           "title": "Xem một trang đơn hàng",
@@ -458,7 +458,38 @@
             ]
           }
         ]
-      }
+      },
+      "howToReview": [
+        {
+          "check": "Mở trang đơn hàng của một cửa hàng có hơn 50 đơn.",
+          "expect": "Trang đầu liệt kê 50 đơn và có nút sang trang."
+        },
+        {
+          "check": "Đi tới trang cuối khi còn ít hơn 50 đơn.",
+          "expect": "Trang chỉ liệt kê số đơn còn lại và không còn nút sang trang."
+        },
+        {
+          "check": "Đếm thử trên đường truyền chậm, vì mỗi trang giờ dài gấp năm lần.",
+          "expect": "Danh sách vẫn hiện mà nhân viên không phải chờ lâu hơn rõ rệt; việc này chưa được đo."
+        }
+      ]
     }
-  }
+  },
+  "howToReview": [
+    {
+      "check": "Open the orders page of a shop that has more than 50 orders.",
+      "expect": "The first page lists 50 orders and shows the next button.",
+      "at": "hunk:orders/filter.ts:7"
+    },
+    {
+      "check": "Go to the last page when fewer than 50 orders are left.",
+      "expect": "It lists only the orders that are left, and the next button is gone.",
+      "at": "featureTree"
+    },
+    {
+      "check": "Count the orders on a page with a slow connection, since each page is now five times longer.",
+      "expect": "The list still appears without a wait that staff would notice; this was not measured.",
+      "at": "endToEndFlows[0].steps[2]"
+    }
+  ]
 }

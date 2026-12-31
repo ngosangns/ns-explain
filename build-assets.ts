@@ -11,6 +11,7 @@ const pkg = (path: string) => join(root, "node_modules", path);
 
 const ICONS = [
   "chevron-down", "chevron-left", "chevron-right", "list", "maximize", "message-square", "minimize", "pause",
+  "copy", "message-circle", "monitor", "moon", "send", "sun", "zoom-in",
   "play", "x",
 ];
 const LIBS: [string, string][] = [

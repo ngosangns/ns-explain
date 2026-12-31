@@ -18,7 +18,7 @@ import type { CodeVersion, Target, TargetRemote } from "../../core/target.ts";
 import type { RenderContext, Template, TemplateResult } from "../../core/template.ts";
 import { SHARED_COPY } from "../../core/l10n.ts";
 import { L10N } from "./l10n.ts";
-import { howToTitle, renderHowToReview } from "./how-to.ts";
+import { renderHowToReview } from "./how-to.ts";
 import { END_TO_END_CSS } from "./flow-css.ts";
 import { BEHAVIOR_CSS } from "./behavior-css.ts";
 import { BACKGROUND_CSS } from "./background-css.ts";
@@ -91,7 +91,7 @@ interface FixModel {
   why: string;
   technical: string;
 }
-interface EvidenceHunkRef { path: string; line?: number }
+export interface EvidenceHunkRef { path: string; line?: number }
 interface EvidenceItem {
   index: number;
   kind: EvidenceKind;
@@ -133,7 +133,7 @@ interface EndToEndStep {
   behaviorUntraced: string[];
   branch: string;
 }
-interface EndToEndFlow { title: string; steps: EndToEndStep[]; untraced: string[] }
+export interface EndToEndFlow { title: string; steps: EndToEndStep[]; untraced: string[] }
 const FT_CLASS: Record<string, string> = { added: "ft-added", modified: "ft-modified", removed: "ft-removed" };
 const FT_KINDS = new Set(["added", "modified", "removed"]);
 const END_CHANGES = new Set(["same", "added", "modified", "removed"]);
@@ -383,7 +383,7 @@ interface EvidenceSupport {
   href?: string;
 }
 
-function resolveEvidenceSupport(raw: unknown, t: Copy, opts: {
+export function resolveEvidenceSupport(raw: unknown, t: Copy, opts: {
   hasProblem: boolean;
   hasFix: boolean;
   flows: EndToEndFlow[];
@@ -626,9 +626,6 @@ function renderEvidenceSection(items: EvidenceItem[], t: Copy): string {
       escHtml(t.evidence.title),
       `<div class="nsx-ev"><p class="nsx-ev-none">${escHtml(t.evidence.none)}</p></div>`,
       ' data-nsx-field="evidence"',
-      "",
-      // One sentence: nothing to open.
-      false,
     );
   }
   const cards = items.map((item) => {
@@ -1041,6 +1038,15 @@ function cleanChange(
   };
 }
 
+/** True when at least one change of the raw tree says what happens before and after. */
+function hasBehavior(raw: unknown): boolean {
+  if (Array.isArray(raw)) return raw.some(hasBehavior);
+  if (!raw || typeof raw !== "object") return false;
+  const node = raw as { changes?: unknown; children?: unknown; items?: unknown };
+  return (Array.isArray(node.changes) && node.changes.some((c) => (c as { behavior?: unknown } | null)?.behavior != null))
+    || hasBehavior(node.children) || hasBehavior(node.items);
+}
+
 function normalizeNode(raw: unknown, code: CodeVersion, warnings: string[], path: string): FeatureNode | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     warnings.push(`featureTree: ${path} is not a {label, children, changes} node`);
@@ -1273,7 +1279,9 @@ function treeTexts(nodes: unknown): unknown[] {
     if (!value || typeof value !== "object") return;
     if (Array.isArray(value)) { value.forEach(walk); return; }
     const rec = value as Record<string, unknown>;
-    for (const key of ["label", "text", "old", "new", "explain"]) if (key in rec) out.push(rec[key]);
+    for (const key of ["label", "text", "old", "new", "explain", "trigger", "before", "after"]) if (key in rec) out.push(rec[key]);
+    if (rec.behavior && typeof rec.behavior === "object") walk(rec.behavior);
+    if (Array.isArray(rec.cases)) rec.cases.forEach(walk);
     if (Array.isArray(rec.items)) rec.items.forEach(walk);
     if (Array.isArray(rec.children)) rec.children.forEach(walk);
     if (Array.isArray(rec.changes)) rec.changes.forEach(walk);
@@ -1491,6 +1499,7 @@ function renderReview(raw: unknown, t: ReviewCopy, concepts: Concept[], warnings
 }
 
 interface Manifest {
+  howToReview?: unknown;
   /** Changed files that the page leaves out on purpose. */
   skipped?: { path?: string; why?: string }[];
   review?: unknown;
@@ -1592,44 +1601,18 @@ function renderSkipped(raw: Manifest["skipped"], heading: string, warnings: stri
     : "";
 }
 
-function renderRemoteLinks(remote: TargetRemote, t: Copy): string {
-  const note = (text: string) => `<span class="nsx-remote-note">${escHtml(text)}</span>`;
-  const link = (url: string, label: string) =>
-    `<a class="nsx-remote-link" href="${escAttr(url)}" target="_blank" rel="noopener noreferrer">${escHtml(label)}</a>`;
-  const sep = `<span class="nsx-remote-sep" aria-hidden="true">·</span>`;
-  if (!remote.remote) return note(t.remote.noRemote);
-  const items: string[] = [];
-  const known = Boolean(remote.forge && remote.webUrl);
-  if (!known) {
-    items.push(note(remote.host ? t.remote.unknownHost(remote.host, remote.project ?? "") : t.remote.unknownRemote(remote.remote)));
-  }
-  if (remote.request) {
-    const label = t.remote.request(remote.request.kind, remote.request.number);
-    items.push(known && remote.request.url ? link(remote.request.url, label) : note(label));
-  }
-  if (remote.branch) {
-    const label = remote.branch.onRemote
-      ? t.remote.branch(remote.branch.name)
-      : remote.branch.local ? t.remote.branchLocal(remote.branch.name) : t.remote.branchNotRemote(remote.branch.name);
-    items.push(known && remote.branch.url && remote.branch.onRemote ? link(remote.branch.url, label) : note(label));
-  }
-  if (remote.compareUrl && known && remote.head) {
-    items.push(link(remote.compareUrl, t.remote.compare(remote.base.sha.slice(0, 10), remote.head.sha.slice(0, 10))));
-  }
-  const baseLabel = t.remote.baseCommit(remote.base.sha.slice(0, 10));
-  items.push(known && remote.base.onRemote && remote.base.url ? link(remote.base.url, baseLabel) : note(t.remote.notOnRemote(baseLabel)));
-  if (remote.head) {
-    const headLabel = t.remote.headCommit(remote.head.sha.slice(0, 10));
-    items.push(known && remote.head.onRemote && remote.head.url ? link(remote.head.url, headLabel) : note(t.remote.notOnRemote(headLabel)));
-  }
-  return `<span class="nsx-remote-k">${escHtml(t.remote.title)}:</span> ${items.join(sep)}`;
+/** The only remote link on the page: the pull or merge request. */
+function renderRequestLink(remote: TargetRemote, t: Copy): string {
+  const request = remote.request;
+  if (!request?.url) return "";
+  return `<br><a class="nsx-remote-link" href="${escAttr(request.url)}" target="_blank" rel="noopener noreferrer">${escHtml(t.remote.request(request.kind, request.number))}</a>`;
 }
 
 function targetNote(target: Target | null, t: Copy): string {
   if (!target) return "";
   const id = (commit: string) => `<code class="font-mono">${escHtml(commit.slice(0, 10))}</code>`;
   const main = t.target(target.head && id(target.head), id(target.base), escHtml(target.ref ?? ""));
-  return `${main}<br><span class="nsx-remote">${renderRemoteLinks(target.remote, t)}</span>`;
+  return `${main}${renderRequestLink(target.remote, t)}`;
 }
 
 // The plan this change implements: which of its steps touch a file of the change.
@@ -1701,7 +1684,7 @@ function warnCase(manifest: Manifest, spec: CaseSpec, warnings: string[]) {
   if (manifest.background != null && !show("background")) extra.push("background");
   if (manifest.problem != null && !show("problem")) extra.push("problem");
   if (manifest.fix != null && !show("fix")) extra.push("fix");
-  if (manifest.behavior != null && !show("behavior")) extra.push("behavior");
+  if (manifest.behavior != null && !show("behavior") && spec.id !== "change") extra.push("behavior");
   if (manifest.endToEndFlows != null && !show("endToEndFlows")) extra.push("endToEndFlows");
   if (Array.isArray(manifest.featureTree) && manifest.featureTree.length > 0 && !show("featureTree"))
     extra.push("featureTree");
@@ -1739,16 +1722,6 @@ function renderEdits(
     );
   });
   return sectionCard("edits", heading, items.join("\n"), ' data-nsx-field="edits"');
-}
-
-function renderBehaviorSection(set: BehaviorSet, t: Copy, concepts: Concept[], baseKnown: boolean): string {
-  if (!set.cases.length && !set.untraced.length) return "";
-  return sectionCard(
-    "behavior",
-    escHtml(t.behavior.title),
-    renderBehaviorCases(set.cases, set.untraced, t, concepts, "behavior", false, baseKnown),
-    ' data-nsx-field="behavior"',
-  );
 }
 
 function normalizeEndToEnd(raw: unknown, code: CodeVersion, warnings: string[]): EndToEndFlow[] {
@@ -2020,9 +1993,11 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     for (const error of coverage.errors) console.error(error);
     process.exit(2);
   }
-  if (spec?.id === "change" && code.target && show("behavior") && manifest.behavior == null) {
+  if (manifest.behavior != null && show("featureTree"))
+    warnings.push("behavior: move each case onto the featureTree change it belongs to — the page no longer has a separate before and after list");
+  if (spec?.id === "change" && code.target && show("featureTree") && !hasBehavior(manifest.featureTree)) {
     console.error(
-      "behavior: missing — required for a change with a target; add triggered before/after behaviour cases with evidence from the base and current code",
+      "featureTree: no change has behavior — required for a change with a target; add the triggered before/after cases to each featureTree change",
     );
     process.exit(2);
   }
@@ -2044,6 +2019,12 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     );
     process.exit(2);
   }
+  if (spec && code.target && show("howToReview") && manifest.howToReview == null) {
+    console.error(
+      "howToReview: missing — required with a target; list what a reviewer must try or read for this change, each with the result to expect and the place on the page",
+    );
+    process.exit(2);
+  }
   if (spec && code.target && show("evidence") && manifest.evidence == null)
     warnings.push(
       "evidence: missing — add screenshots, video, logs, console output, or files tied to problem, fix, a step, or a hunk, or use [] when none was found",
@@ -2051,9 +2032,6 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const background = show("background") ? normalizeBackground(manifest.background, warnings) : null;
   const problem = show("problem") ? normalizeProblem(manifest.problem, warnings) : null;
   const fix = show("fix") ? normalizeFix(manifest.fix, warnings) : null;
-  const behaviorSet = show("behavior")
-    ? normalizeBehaviorSet(manifest.behavior, "behavior", code, warnings)
-    : { cases: [], untraced: [] };
   if (coverage) {
     for (const [i, item] of items(manifest.skipped).entries()) {
       const skippedPath = filled(item?.path) ? plainPath(item.path) : "";
@@ -2094,12 +2072,6 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
         { where: "fix.why", text: fix.why },
       ] : [],
       { where: "oneLiner", text: plainText(manifest.oneLiner ?? "") },
-      ...behaviorSet.cases.flatMap((c, i) => [
-        { where: `behavior.cases[${i}].trigger`, text: c.trigger },
-        { where: `behavior.cases[${i}].before`, text: c.before },
-        { where: `behavior.cases[${i}].after`, text: c.after },
-        ...c.untraced.map((note, k) => ({ where: `behavior.cases[${i}].untraced[${k}]`, text: note })),
-      ]),
       ...treeTexts(manifest.featureTree).filter((text): text is string => typeof text === "string")
         .map((text) => ({ where: "featureTree", text })),
       ...endToEndFlows.flatMap((flow, i) => [
@@ -2184,7 +2156,6 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const overviewSection = renderOverview(background, problem, fix, t, concepts);
   const termsSection = background ? renderTerms(background, t, concepts) : "";
   const evidenceSection = show("evidence") ? renderEvidenceSection(evidenceItems, t) : "";
-  const behaviorSection = show("behavior") ? renderBehaviorSection(behaviorSet, t, concepts, Boolean(code.target)) : "";
   const endToEndSection = show("endToEndFlows") && endToEndFlows.length
     ? renderEndToEnd(endToEndFlows, t, concepts, Boolean(code.target))
     : "";
@@ -2207,46 +2178,29 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     ? sectionCard("graph", t.diagram, `<div class="lens-diagram rounded-2xl"><script class="graph-model" type="application/json">${escJson(graph)}</script></div>`, ' data-nsx-field="graph"')
     : "";
 
-  // Four tabs, in the order a reader asks: what is this, what changes for them, how the code does it,
-  // how we know. A tab with nothing in it is left out.
-  type Entry = [string, string, string];
-  const group = (entries: Entry[]) => entries.filter((entry) => Boolean(entry[2]));
-  const overview = group([["overview", t.overview, overviewSection], ["terms", t.background.terms, termsSection]]);
-  const change = group([
-    ["behavior", t.behavior.title, behaviorSection],
-    ["endToEndFlows", t.endToEnd.title, endToEndSection],
-    ["edits", t.edits, editsSection],
-  ]);
-  const readers = group([
-    ["featureTree", t.features, featureTree ? sectionCard("featureTree", t.features, featureTree, ' data-nsx-field="featureTree"') : ""],
-    ["coverage", t.coverage.title, coverageSection],
-    ["skipped", t.skipped, skippedSection],
-    ["lenses", t.lensesTitle, lensSection],
-    ["graph", t.diagram, graphSection],
-    ["flows", t.flows, flowsSection],
-  ]);
-  const checks = group([
-    ["review", t.review.title, reviewSection],
-    ["evidence", t.evidence.title, evidenceSection],
-    ["plan", t.plan.title, planSection ?? ""],
-    ["testResults", t.tests.title, testsSection],
-  ]);
-  // Written last, from the sections that exist.
-  const listed = [...overview, ...change, ...readers, ...checks].map(([id, title]) => ({ id: `sec-${id}`, title }));
-  if (overview.length)
-    overview.push(["howToReview", howToTitle(lang), renderHowToReview(listed, lang, show("testResults") || spec?.id === "change")]);
-  const html = (entries: Entry[]) => entries.map((entry) => entry[2]).join("\n  ");
+  // Four tabs, in the order a reader asks: what is this, what changes for them, how it runs, how we know.
+  // A tab with nothing in it is left out. The parts that name code sit under the code-reader heading.
+  const join = (...parts: string[]) => parts.filter(Boolean).join("\n  ");
+  const readers = (...parts: string[]) => {
+    const inner = join(...parts);
+    return inner
+      ? `<div class="nsx-code-readers flex flex-col gap-4 md:gap-6" data-nsx-group="code-readers">\n  <h2 class="card__title text-lg font-semibold">${escHtml(t.codeReaders)}</h2>\n  ${inner}\n  </div>`
+      : "";
+  };
+  const treeSection = featureTree ? sectionCard("featureTree", t.features, featureTree, ' data-nsx-field="featureTree"') : "";
+  const changes = join(treeSection, editsSection, readers(coverageSection, skippedSection, lensSection));
+  const flows = join(endToEndSection, readers(graphSection, flowsSection));
+  const checks = join(reviewSection, evidenceSection, planSection ?? "", testsSection);
+  // Written from the manifest: what to check on this very change.
+  const guide = renderHowToReview(manifest.howToReview, {
+    t, lang, warnings, flows: endToEndFlows, hunkRefs: featureHunks(manifest.featureTree),
+    hasProblem: Boolean(problem), hasFix: Boolean(fix), sections: overviewSection + changes + flows + checks,
+  });
   const { sections, nav } = pageTabs([
-    { id: "overview", title: t.tabs.overview, html: html(overview) },
-    { id: "change", title: t.tabs.change, html: html(change) },
-    {
-      id: "code", title: t.codeReaders,
-      // The heading stays for paper and for a reader without script, who get no tabs.
-      html: readers.length
-        ? `<div class="nsx-code-readers flex flex-col gap-4 md:gap-6" data-nsx-group="code-readers">\n  <h2 class="card__title text-lg font-semibold">${escHtml(t.codeReaders)}</h2>\n  ${html(readers)}\n  </div>`
-        : "",
-    },
-    { id: "checks", title: t.tabs.checks, html: html(checks) },
+    { id: "overview", title: t.tabs.overview, html: join(overviewSection, termsSection, guide) },
+    { id: "change", title: t.tabs.change, html: changes },
+    { id: "flows", title: t.tabs.flows, html: flows },
+    { id: "checks", title: t.tabs.checks, html: checks },
   ]);
 
   checkFeaturesOnly("oneLiner", [stripTags(manifest.oneLiner || "")], warnings);
@@ -2288,10 +2242,10 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
       overviewSection || featureTree ? VIEWS_CSS : "",
       evidenceSection ? EVIDENCE_CSS : "",
       endToEndSection ? END_TO_END_CSS : "",
-      behaviorSection || featureTree || endToEndSection ? BEHAVIOR_CSS : "",
+      featureTree || endToEndSection ? BEHAVIOR_CSS : "",
       coverageSection ? COVERAGE_CSS : "",
     ].filter(Boolean).join("") || undefined,
-    prose: [oneLiner, overviewSection, termsSection, behaviorSection, endToEndSection, featureTree, lensSection, reviewSection, editsSection],
+    prose: [oneLiner, overviewSection, termsSection, endToEndSection, featureTree, lensSection, reviewSection, editsSection],
     labels,
     refFragments: fragments,
     afterWrite: () => checkBareCode(bareFields, warnings),

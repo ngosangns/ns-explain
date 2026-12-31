@@ -32,7 +32,7 @@ import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { execFile } from "node:child_process";
 import { gzipSync } from "node:zlib";
-import { removeReviewSession, writeReviewSession } from "./core/review.ts";
+import { removeReviewSession, serverProof, writeReviewSession } from "./core/review.ts";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -62,11 +62,19 @@ interface QueuedPrompt {
   data?: unknown;
 }
 
-interface ReviewReply {
+/** One line of the chat on the page. */
+interface ChatMessage {
   id: number;
+  from: "reader" | "agent";
   text: string;
   at: string;
 }
+
+const MAX_CHAT_TEXT = 4000;
+const MAX_QUEUE = 100;
+const MAX_MESSAGES = 500;
+/** After this long without a reply, the page stops saying that the agent is working. */
+const WORKING_MS = 10 * 60 * 1000;
 
 interface Waiter {
   res: ServerResponse;
@@ -96,11 +104,21 @@ const abs = resolve(file);
 const root = resolve(abs, "..");
 const baseName = abs.slice(root.length + 1);
 const token = randomBytes(32).toString("base64url");
+// The page gets the token only when its address carries this key, which `serve` prints and opens. Another
+// user of this computer can reach the port, but cannot read the key.
+const pageKey = randomBytes(16).toString("base64url");
+// The browser is opened with a one-use word instead of the key: a command line can be read by other users
+// (`ps`). The first request that carries it is sent on to the address with the key; after that it is dead.
+let openOnce = randomBytes(16).toString("base64url");
+// Tells the page that message ids start again after a restart.
+const session = randomBytes(8).toString("base64url");
 const queue: QueuedPrompt[] = [];
 const activeKeys = new Set<string>();
-const replies: ReviewReply[] = [];
+const messages: ChatMessage[] = [];
 const waiters: Waiter[] = [];
-let replySeq = 0;
+let messageSeq = 0;
+/** When queued text last reached an agent that has not replied yet; 0 when none. */
+let deliveredAt = 0;
 let version = 1;
 let lastMtime = 0;
 let lastSize = 0;
@@ -133,10 +151,25 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
-function sameSecret(given: string | string[] | undefined): boolean {
+function record(from: ChatMessage["from"], text: string): ChatMessage {
+  const message: ChatMessage = { id: ++messageSeq, from, text, at: new Date().toISOString() };
+  messages.push(message);
+  if (messages.length > MAX_MESSAGES) messages.shift();
+  return message;
+}
+
+/** Take the whole queue for one agent. */
+function takeQueue(): QueuedPrompt[] {
+  const prompts = queue.splice(0, queue.length);
+  for (const p of prompts) if (p.queueKey) activeKeys.delete(p.queueKey);
+  deliveredAt = Date.now();
+  return prompts;
+}
+
+function sameSecret(given: string | string[] | null | undefined, secret = token): boolean {
   if (typeof given !== "string") return false;
   const a = Buffer.from(given);
-  const b = Buffer.from(token);
+  const b = Buffer.from(secret);
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
@@ -182,9 +215,7 @@ function deliver(): void {
     if (waiter.done) continue;
     waiter.done = true;
     if (waiter.timer) clearTimeout(waiter.timer);
-    const prompts = queue.splice(0, queue.length);
-    for (const p of prompts) if (p.queueKey) activeKeys.delete(p.queueKey);
-    sendJson(waiter.res, 200, { status: "feedback", prompts });
+    sendJson(waiter.res, 200, { status: "feedback", prompts: takeQueue() });
   }
 }
 
@@ -201,6 +232,13 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, pathname: st
     return;
   }
   const headers = req.headers ?? {};
+  // `poll` asks this before it sends the token: only the server that wrote the session file can answer, so
+  // another program that took the port of a stopped server gets nothing.
+  if (req.method === "GET" && pathname === "/api/prove") {
+    const nonce = new URL(req.url ?? "/", "http://x").searchParams.get("nonce") ?? "";
+    sendJson(res, 200, { proof: serverProof(token, nonce.slice(0, 100)) });
+    return;
+  }
   if (!sameSecret(headers["x-nsx-review-token"])) {
     sendJson(res, 403, { error: "forbidden" });
     return;
@@ -214,9 +252,11 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, pathname: st
     await readStat();
     sendJson(res, 200, {
       version,
+      session,
       listening: waiters.length > 0,
+      working: deliveredAt > 0 && Date.now() - deliveredAt < WORKING_MS,
       queued: queue.length,
-      replies,
+      messages,
     });
     return;
   }
@@ -243,6 +283,11 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, pathname: st
 
   if (pathname === "/api/send") {
     const promptsRaw = Array.isArray(rec.prompts) ? rec.prompts : [];
+    // All or nothing: the page marks every comment as sent when this answers ok.
+    if (queue.length && queue.length + promptsRaw.length > MAX_QUEUE) {
+      sendJson(res, 429, { error: "too many messages waiting" });
+      return;
+    }
     let queued = 0;
     for (const raw of promptsRaw) {
       if (!isObject(raw)) continue;
@@ -261,8 +306,28 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, pathname: st
       if (queueKey) activeKeys.add(queueKey);
       queued += 1;
     }
+    const note = typeof rec.note === "string" ? rec.note.trim().slice(0, MAX_CHAT_TEXT) : "";
+    if (queued && note) record("reader", note);
     deliver();
     sendJson(res, 200, { ok: true, queued, listening: waiters.length > 0 });
+    return;
+  }
+
+  if (pathname === "/api/chat") {
+    const text = typeof rec.text === "string" ? rec.text.trim() : "";
+    if (!text || text.length > MAX_CHAT_TEXT) {
+      sendJson(res, 400, { error: "message text required" });
+      return;
+    }
+    if (queue.length >= MAX_QUEUE) {
+      sendJson(res, 429, { error: "too many messages waiting" });
+      return;
+    }
+    // Text only: the server writes the prompt, and nothing here runs a command.
+    queue.push({ prompt: `Chat message from the page reader:\n${text}`, tag: "ns-explain-chat", text, data: { kind: "ns-explain-chat", text } });
+    record("reader", text);
+    deliver();
+    sendJson(res, 200, { ok: true, listening: waiters.length > 0 });
     return;
   }
 
@@ -272,18 +337,15 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, pathname: st
       sendJson(res, 400, { error: "reply text required" });
       return;
     }
-    const reply: ReviewReply = { id: ++replySeq, text, at: new Date().toISOString() };
-    replies.push(reply);
-    sendJson(res, 200, { ok: true, reply });
+    deliveredAt = 0;
+    sendJson(res, 200, { ok: true, reply: record("agent", text) });
     return;
   }
 
   if (pathname === "/api/poll") {
     const timeout = Number(rec.timeoutMs);
     if (queue.length) {
-      const prompts = queue.splice(0, queue.length);
-      for (const p of prompts) if (p.queueKey) activeKeys.delete(p.queueKey);
-      sendJson(res, 200, { status: "feedback", prompts });
+      sendJson(res, 200, { status: "feedback", prompts: takeQueue() });
       return;
     }
     const waiter: Waiter = { res, timer: null, done: false };
@@ -319,8 +381,13 @@ const server = createServer(async (req, res) => {
   }
   // A malformed %escape or odd URL must fail this request, not crash the server.
   let pathname: string;
+  let key: string | null;
+  let once: string | null;
   try {
-    pathname = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
+    const url = new URL(req.url ?? "/", "http://x");
+    key = url.searchParams.get("key");
+    once = url.searchParams.get("once");
+    pathname = decodeURIComponent(url.pathname);
   } catch {
     res.writeHead(400).end("bad request");
     return;
@@ -333,6 +400,12 @@ const server = createServer(async (req, res) => {
     }
     return;
   }
+  if (review && openOnce && sameSecret(once, openOnce)) {
+    openOnce = "";
+    res.writeHead(303, { location: `/${encodeURIComponent(baseName)}?key=${pageKey}`, "cache-control": "no-store", "referrer-policy": "no-referrer" });
+    res.end();
+    return;
+  }
   const target = normalize(join(root, pathname === "/" ? baseName : pathname));
 
   if (target !== root && !target.startsWith(root + sep)) {
@@ -342,7 +415,7 @@ const server = createServer(async (req, res) => {
 
   try {
     let raw = await readFile(target);
-    if (review && target === abs) raw = injectReviewToken(raw);
+    if (review && target === abs && sameSecret(key, pageKey)) raw = injectReviewToken(raw);
     const type = MIME[extname(target)] ?? "application/octet-stream";
     // A rendered page is ~1 MB of HTML; gzip it for browsers that accept it.
     const compressible = /^(text\/|application\/(json|javascript|xml)|image\/svg)/.test(type);
@@ -355,7 +428,14 @@ const server = createServer(async (req, res) => {
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
+      // No other site may put this page in a frame and lead the reader's clicks.
+      "x-frame-options": "DENY",
+      "content-security-policy": "frame-ancestors 'none'",
     };
+    // Only the served page may run script on this origin. A file beside it (an evidence log saved as HTML or
+    // SVG) comes from the explained project and could otherwise write the page's stored comments and chat.
+    if (target !== abs && !/^(image\/(?!svg)|video\/|audio\/|application\/pdf)/.test(type))
+      headers["content-security-policy"] = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'";
     if (compressible) headers.vary = "Accept-Encoding";
     if (gzip) headers["content-encoding"] = "gzip";
     res.writeHead(200, headers);
@@ -368,7 +448,7 @@ const server = createServer(async (req, res) => {
 server.listen(port, "127.0.0.1", async () => {
   const addr = server.address();
   boundPort = typeof addr === "object" && addr ? addr.port : port;
-  const url = `http://127.0.0.1:${boundPort}/${encodeURIComponent(baseName)}`;
+  const url = `http://127.0.0.1:${boundPort}/${encodeURIComponent(baseName)}${review ? `?key=${pageKey}` : ""}`;
   if (review) {
     await writeReviewSession({
       file: abs,
@@ -382,7 +462,8 @@ server.listen(port, "127.0.0.1", async () => {
   console.log(url);
   if (openBrowser) {
     const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
-    const cmdArgs = process.platform === "win32" ? ["/c", "start", url] : [url];
+    const opened = review ? url.replace(`?key=${pageKey}`, `?once=${openOnce}`) : url;
+    const cmdArgs = process.platform === "win32" ? ["/c", "start", opened] : [opened];
     execFile(cmd, cmdArgs, () => {});
   }
 });
@@ -400,3 +481,5 @@ function shutdown(): void {
 
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
+// Closing the terminal must remove the session file too.
+process.on("SIGHUP", shutdown);

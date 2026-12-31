@@ -1,103 +1,64 @@
-// The "How to review" guide on a reviewer page. The renderer writes it, so a manifest has nothing to fill. It
-// names only the sections that the page has, and the comment buttons by their real labels.
+// The "How to review" list on a reviewer page. Every line comes from the manifest, so it is about this change:
+// what to try or read, the result to expect, and the place on the page that says more. The renderer adds no
+// general advice.
 
-import { escHtml } from "../../core/html.ts";
-import { SHARED_COPY } from "../../core/l10n.ts";
+import { escAttr, escHtml } from "../../core/html.ts";
 import type { Lang } from "../../core/template.ts";
 import { sectionCard } from "../../core/ui.ts";
+import type { Copy } from "./l10n.ts";
+import { resolveEvidenceSupport, type EndToEndFlow, type EvidenceHunkRef } from "./index.ts";
 
-export interface PageSection { id: string; title: string }
-
-type Link = (id: string) => string;
-
-interface Guide {
-  title: string;
-  checkHead: string;
-  checks: Record<"behavior" | "endToEndFlows" | "featureTree" | "evidence" | "review" | "edits" | "testResults", (link: string) => string>;
-  noTests: string;
-  commentHead: string;
-  comment: (c: Record<string, string>) => string[];
-  approveHead: string;
-  approve: string[];
-}
-
-const GUIDE: Record<Lang, Guide> = {
-  vi: {
-    title: "Cách review",
-    checkHead: "Kiểm tra",
-    checks: {
-      behavior: (l) => `${l}: từng trường hợp có đúng như bạn mong không? Có thiếu lúc lỗi hoặc lúc hiếm gặp không?`,
-      endToEndFlows: (l) => `${l}: đi theo từng bước như một người dùng. Bước nào khó hiểu, thiếu, hoặc sai?`,
-      featureTree: (l) => `${l}: chọn từng mục, mã có làm đúng như lời giải thích không? Có thay đổi nào ngoài việc cần sửa không? Nếu bạn không đọc mã, hãy nhờ người đọc mã xem phần này.`,
-      evidence: (l) => `${l}: có thật sự cho thấy điều trang này nói không?`,
-      review: (l) => `${l}: lỗi nào còn chưa sửa, việc nào phải làm trước khi gộp?`,
-      edits: (l) => `${l}: câu mới có giữ đúng nghĩa và dễ hiểu hơn câu cũ không?`,
-      testResults: (l) => `${l}: đã chạy chưa, có đạt hết không, chạy rộng tới đâu?`,
-    },
-    noTests: "Trang này không có kết quả test. Hãy hỏi người làm đã kiểm tra bằng cách nào.",
-    commentHead: "Bình luận và gửi lại",
-    comment: (c) => [
-      `Trên máy tính, rê chuột vào một đoạn hoặc bôi đen chữ; trên điện thoại, chạm vào đoạn đó. Bấm nút ${c.comment}, viết, rồi bấm ${c.save}.`,
-      `Xong thì bấm “${c.send}”. Nếu không thấy nút đó, bấm “${c.copy}” rồi dán cho người đã gửi trang này.`,
-    ],
-    approveHead: "Khi nào đồng ý",
-    approve: [
-      "Đồng ý khi việc trang này nói đúng là việc cần làm, các trường hợp đều đúng, test đạt (hoặc bạn chấp nhận lý do chưa chạy), và không còn lỗi hay câu hỏi nào chưa trả lời.",
-      "Để đồng ý, bình luận “Đồng ý” vào tiêu đề trang rồi gửi. Chưa đồng ý thì nói rõ cần sửa gì.",
-    ],
-  },
-  en: {
-    title: "How to review",
-    checkHead: "Check",
-    checks: {
-      behavior: (l) => `${l}: is each case what you expect? Is a failure or a rare case missing?`,
-      endToEndFlows: (l) => `${l}: follow the steps as a user would. Is a step unclear, missing, or wrong?`,
-      featureTree: (l) => `${l}: choose each item; does the code do what the explanation says? Is there a change beyond the fix? If you do not read code, ask someone who does to check this part.`,
-      evidence: (l) => `${l}: does it really show what this page claims?`,
-      review: (l) => `${l}: which fault is still open, and what must happen before merge?`,
-      edits: (l) => `${l}: does each new wording keep the meaning and read better than the old one?`,
-      testResults: (l) => `${l}: were the tests run, did all pass, and how much did they cover?`,
-    },
-    noTests: "This page has no test results. Ask the author how the change was checked.",
-    commentHead: "Comment and send back",
-    comment: (c) => [
-      `On a computer, point at a block or select text; on a phone, tap the block. Press the ${c.comment} button, write, then press ${c.save}.`,
-      `When you finish, press “${c.send}”. If you do not see that button, press “${c.copy}” and paste the result to the person who sent you this page.`,
-    ],
-    approveHead: "When to approve",
-    approve: [
-      "Approve when the page describes the right job, every case is right, the tests pass (or you accept why they were not run), and no fault or question is still open.",
-      "To approve, comment “Approve” on the page title and send it. If you do not approve, say what must change.",
-    ],
-  },
+/** Places that `at` can name besides the targets that evidence can name, with the id each one has on the page. */
+const PLACES: Record<string, string> = {
+  evidence: "sec-evidence", review: "sec-review", testResults: "sec-testResults", edits: "sec-edits",
+  graph: "sec-graph", flows: "sec-flows", featureTree: "sec-featureTree",
 };
 
-const CHECKS = ["behavior", "endToEndFlows", "featureTree", "review", "edits", "evidence", "testResults"] as const;
+const flat = (value: unknown) => String(value ?? "").replace(/\s+/g, " ").trim();
 
-/** `sections` are the other sections of this page, in page order. `testsExpected`: this case can show test results. */
-export function renderHowToReview(sections: PageSection[], lang: Lang, testsExpected: boolean): string {
-  const g = GUIDE[lang];
-  const titles = new Map(sections.map((s) => [s.id.replace(/^sec-/, ""), s.title]));
-  const link: Link = (id) => `<a class="link underline underline-offset-2" href="#sec-${id}">${escHtml(titles.get(id)!)}</a>`;
-  const list = (items: string[], tag = "ul", cls = "list-disc") =>
-    items.length ? `<${tag} class="${cls} flex flex-col gap-1 ps-5 text-sm">${items.map((i) => `<li>${i}</li>`).join("")}</${tag}>` : "";
-  const part = (head: string, body: string) => (body ? `<h3 class="text-base font-semibold">${head}</h3>${body}` : "");
-
-  const checks = CHECKS.filter((id) => titles.has(id)).map((id) => g.checks[id](link(id)));
-  if (testsExpected && !titles.has("testResults")) checks.push(g.noTests);
-  const comments = SHARED_COPY[lang].comments;
-
-  return sectionCard(
-    "howToReview",
-    escHtml(g.title),
-    [
-      part(g.checkHead, list(checks)),
-      part(g.commentHead, list(g.comment(comments).map(escHtml))),
-      part(g.approveHead, list(g.approve)),
-    ].join(""),
-  );
-}
-
-export function howToTitle(lang: Lang): string {
-  return GUIDE[lang].title;
+export function renderHowToReview(raw: unknown, opts: {
+  t: Copy;
+  lang: Lang;
+  warnings: string[];
+  flows: EndToEndFlow[];
+  hunkRefs: EvidenceHunkRef[];
+  hasProblem: boolean;
+  hasFix: boolean;
+  /** HTML of the other sections: a place must exist in it. */
+  sections: string;
+}): string {
+  const { t, warnings } = opts;
+  if (raw == null) return "";
+  if (!Array.isArray(raw) || !raw.length) {
+    warnings.push("howToReview: needs a list of {check, expect, at} about this change");
+    return "";
+  }
+  const seen = new Set<string>();
+  const items = raw.map((item, i) => {
+    const where = `howToReview[${i}]`;
+    const rec = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    const check = flat(rec.check);
+    const expect = flat(rec.expect);
+    const at = flat(rec.at);
+    if (!check) warnings.push(`${where}: missing check — name the action to try or the thing to read in this change`);
+    if (!expect) warnings.push(`${where}: missing expect — say the result that means this change is right`);
+    if (check && seen.has(check.toLowerCase())) warnings.push(`${where}: the same check is listed twice`);
+    seen.add(check.toLowerCase());
+    let href = "";
+    if (Object.hasOwn(PLACES, at)) {
+      if (opts.sections.includes(`id="${PLACES[at]}"`)) href = `#${PLACES[at]}`;
+    } else {
+      const found = resolveEvidenceSupport(at, t, opts);
+      if (found.ok && found.href) href = found.href;
+    }
+    if (!href) warnings.push(`${where}: at "${at}" names no place on this page — use problem, fix, endToEndFlows[i].steps[j], hunk:path:line, or ${Object.keys(PLACES).join(", ")}`);
+    if (!check) return "";
+    return `<li data-nsx-field="howToReview[${i}]"><p class="font-medium">${escHtml(check)}</p>` +
+      (expect ? `<p><span class="text-muted">${escHtml(t.howTo.expect)}:</span> ${escHtml(expect)}</p>` : "") +
+      (href ? `<p><a class="link underline underline-offset-2" href="${escAttr(href)}">${escHtml(t.howTo.open)}</a></p>` : "") +
+      `</li>`;
+  }).join("");
+  return items
+    ? sectionCard("howToReview", escHtml(t.howTo.title), `<ol class="list-decimal flex flex-col gap-3 ps-5 text-sm">${items}</ol>`, ' data-nsx-field="howToReview"')
+    : "";
 }

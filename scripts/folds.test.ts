@@ -1,51 +1,44 @@
-// Section toggles: which sections start open, which stay shut, and which have no toggle.
+// Page sections, the page tabs, and the "How to review" list.
 import { describe, expect, test } from "bun:test";
 import { pageTabs, sectionCard } from "./core/ui.ts";
 import { renderHowToReview } from "./templates/reviewer/how-to.ts";
+import { L10N } from "./templates/reviewer/l10n.ts";
 
-const stateOf = (html: string) =>
-  /<details class="disclosure nsx-fold" open>/.test(html) ? "open" : /<details class="disclosure nsx-fold">/.test(html) ? "shut" : "plain";
-
-describe("section toggle", () => {
-  test("plain summary and action sections have no toggle", () => {
-    for (const id of ["overview", "behavior", "featureTree", "review", "request", "questions", "verdict"])
-      expect(stateOf(sectionCard(id, "T", "<p>x</p>"))).toBe("plain");
-  });
-
-  test("every section with a toggle starts shut", () => {
-    for (const id of ["terms", "evidence", "graph", "research", "endToEndFlows", "testResults", "goals", "plan"])
-      expect(stateOf(sectionCard(id, "T", "<p>x</p>"))).toBe("shut");
-  });
-
-  test("the heading is inside the summary and the content inside the body", () => {
-    const html = sectionCard("graph", "Diagram", "<p>x</p>");
-    expect(html).toMatch(/<summary[^>]*><h2 class="card__title text-lg">Diagram<\/h2><svg[^>]*disclosure__indicator[\s\S]*<\/summary>\s*<div[^>]*nsx-fold-body"><p>x<\/p><\/div>/);
-  });
-
-  test("a caller can drop the toggle", () => {
-    expect(stateOf(sectionCard("evidence", "T", "", "", "", false))).toBe("plain");
+describe("page sections", () => {
+  test("no section has a toggle", () => {
+    for (const id of ["terms", "evidence", "graph", "research", "endToEndFlows", "testResults", "goals", "plan"]) {
+      const html = sectionCard(id, "Title", "<p>x</p>");
+      expect(html).not.toContain("<details");
+      expect(html).toContain('<h2 class="card__title text-lg">Title</h2>');
+    }
   });
 });
 
 describe("how to review", () => {
-  const page = [{ id: "sec-background", title: "Background" }, { id: "sec-behavior", title: "Behaviour" }, { id: "sec-testResults", title: "Tests" }];
-
-  test("starts shut and names only the sections of the page", () => {
-    const html = renderHowToReview(page, "en", true);
-    expect(stateOf(html)).toBe("shut");
-    expect(html).toContain('href="#sec-behavior"');
-    expect(html).toContain('href="#sec-testResults"');
-    expect(html).not.toContain("#sec-featureTree");
-    expect(html).toContain("Send to agent");
-    expect(html).not.toContain("This page has no test results");
+  const render = (raw: unknown, warnings: string[] = []) => renderHowToReview(raw, {
+    t: L10N.en, lang: "en", warnings, flows: [], hunkRefs: [{ path: "a.ts", line: 3 }], hasProblem: true, hasFix: true,
+    sections: '<section id="sec-evidence"></section>',
   });
 
-  test("follows the page language and says when tests are missing", () => {
-    const html = renderHowToReview([], "vi", true);
-    expect(html).toContain("Cách review");
-    expect(html).toContain("Gửi cho agent");
-    expect(html).toContain("Trang này không có kết quả test");
-    expect(renderHowToReview([], "vi", false)).not.toContain("không có kết quả test");
+  test("lists what the manifest says to check, each with its result and place", () => {
+    const warnings: string[] = [];
+    const html = render([
+      { check: "Open a list of 60 orders.", expect: "50 rows and a next button.", at: "hunk:a.ts:3" },
+      { check: "Read the two run results.", expect: "All pass.", at: "evidence" },
+    ], warnings);
+    expect(warnings).toEqual([]);
+    expect(html).toContain("Open a list of 60 orders.");
+    expect(html).toContain("50 rows and a next button.");
+    expect(html).toContain('href="#nsx-hunk-a-ts-3"');
+    expect(html).toContain('href="#sec-evidence"');
+  });
+
+  test("adds nothing of its own, and warns about an item that points nowhere or says no result", () => {
+    expect(render(undefined)).toBe("");
+    const warnings: string[] = [];
+    render([{ check: "Look.", at: "testResults" }], warnings);
+    expect(warnings.join("\n")).toContain("howToReview[0]: missing expect");
+    expect(warnings.join("\n")).toContain('at "testResults" names no place on this page');
   });
 });
 

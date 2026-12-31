@@ -109,19 +109,15 @@ describe("newcomer background", () => {
     });
     expect(page.exitCode).toBe(0);
     expect(page.warnings).toEqual([]);
-    expect(page.html).toContain('id="sec-background"');
-    expect(page.html).toContain(">Background<");
-    expect(page.html).toContain("What the product is");
-    expect(page.html).toContain("Who uses it");
-    expect(page.html).toContain("The part this change is about");
-    expect(page.html).toContain("What was wrong or missing");
+    expect(page.html).toContain('id="sec-overview"');
+    expect(page.html).toContain(">Problem and fix<");
     expect(page.html).toContain("A few terms to know");
     expect(page.html).toContain("The orders page is an internal tool for the shop team.");
     expect(page.html).toContain("<dt>CSV</dt><dd>A simple table file that opens in a spreadsheet.</dd>");
     expect(page.html).toContain('data-nsx-field="background.product"');
     expect(page.html).toContain('data-nsx-field="background.terms[0]"');
-    expect(page.html.indexOf('id="sec-background"')).toBeLessThan(page.html.indexOf('id="sec-plainTerms"'));
-    expect(page.html.indexOf('id="sec-plainTerms"')).toBeLessThan(page.html.indexOf('data-nsx-group="code-readers"'));
+    expect(page.html.indexOf('id="sec-overview"')).toBeLessThan(page.html.indexOf('id="sec-terms"'));
+    expect(page.html.indexOf('id="sec-terms"')).toBeLessThan(page.html.indexOf('data-nsx-group="code-readers"'));
   });
 
   test("warns on missing background fields, terms, and unexplained abbreviations", () => {
@@ -134,9 +130,6 @@ describe("newcomer background", () => {
     });
     const warnings = missing.warnings.join("\n");
     expect(warnings).toContain("background: missing product");
-    expect(warnings).toContain("background: missing users");
-    expect(warnings).toContain("background: missing area");
-    expect(warnings).toContain("background: missing problem");
     expect(warnings).toContain("background: terms needs at least one");
 
     const unexplained = r.render({

@@ -406,8 +406,8 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
     if (panel) {
       const li = start.closest<HTMLElement>("li.ft-hunk");
       if (li && panel.contains(li)) return hunkTarget(li, panel);
-      // What a file dialog says above its diffs takes comments too.
-      const own = start.closest<HTMLElement>(".nsx-view, .nsx-cc-meta-field");
+      // What a dialog says above its diffs takes comments too.
+      const own = start.closest<HTMLElement>(".nsx-view, .ft-change");
       return own && panel.contains(own) ? blockTarget(own) : null;
     }
 

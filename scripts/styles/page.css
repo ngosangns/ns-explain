@@ -72,9 +72,16 @@
   .nsx-fold-body.disclosure__body { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.75rem 0 0; }
   @media (pointer: coarse) { .nsx-fold-sum { min-block-size: 2.75rem; } }
 
-  /* Language tabs stay under the phone top bar; linked sections must clear both. */
-  .nsx-bilingual :is(section.card, .nsx-cc-hunk, .nsx-comp, .nsx-j-step) { scroll-margin-block-start: 4rem; }
-  @media (width < 48rem) { .nsx-bilingual :is(section.card, .nsx-cc-hunk, .nsx-comp, .nsx-j-step) { scroll-margin-block-start: 7.5rem; } }
+  /* The top bar stays on screen; linked places must clear it. */
+  :is(section.card, .nsx-pf-field, .ft-hunk, .nsx-j-step) { scroll-margin-block-start: 8rem; }
+  /* Page tabs: HeroUI's tab list, underlined, scrolling sideways in a narrow box. */
+  .nsx-pagebar { overflow-x: auto; scrollbar-width: none; }
+  .nsx-pagebar .tabs__list { gap: 0.25rem; padding: 0; }
+  .nsx-pagebar .tabs__tab { flex: none; inline-size: auto; block-size: auto; min-block-size: 2.5rem; padding-inline: 0.75rem; border-radius: 0.5rem 0.5rem 0 0; border-block-end: 3px solid transparent; white-space: nowrap; }
+  .nsx-pagebar .tabs__tab[aria-selected="true"] { color: var(--foreground); border-block-end-color: var(--accent); }
+  .nsx-pagebar .tabs__tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .nsx-page { min-inline-size: 0; }
+  @media (pointer: coarse) { .nsx-pagebar .tabs__tab { min-block-size: 2.75rem; } }
 
   /* A path that cuts in the middle: folders shrink, the file name stays. */
   .nsx-path { display: flex; min-inline-size: 0; max-inline-size: 100%; }
@@ -94,6 +101,8 @@
   .ftree, .ftree ul { padding-inline-start: 1.25rem; }
   /* A dialog sits inside the tree: its lists take no tree indent. */
   .ftree dialog ul { padding-inline-start: 0; }
+  /* A removed feature or wording is struck through. */
+  .ftree del, .ft-change del { @apply text-danger line-through; }
   .ft-item { position: relative; min-inline-size: 0; }
   .ft-item::before { content: ""; position: absolute; inset-inline-start: -0.75rem; inset-block: 0; border-inline-start: 1px solid var(--border); }
   .ft-item:last-child::before { block-size: 1.25rem; inset-block-end: auto; }
@@ -238,9 +247,12 @@
   @media (prefers-reduced-motion: reduce) { .nsx-c-flash { animation: none; outline: 2px solid var(--focus); } }
 }
 
+/* Outside every layer: the page blocks carry the `flex` utility, which would win over a layered rule. */
+@media screen { .is-paged > .nsx-page:not(.is-active) { display: none; } }
+
 /* Print: the page as a document. */
 @media print {
-  .nsx-shell-nav, .nsx-tabs, .nsx-c-ui, .cy-fullscreen, #ref-popover, .nsx-filter { display: none !important; }
+  .nsx-topbar, .nsx-c-ui, .cy-fullscreen, #ref-popover, .nsx-filter { display: none !important; }
   .card { box-shadow: none; border: 1px solid var(--border); break-inside: auto; }
   h2, h3 { break-after: avoid; }
   /* The graph is a bitmap drawn for the screen: scale it down to the paper. */
@@ -252,6 +264,8 @@
   .ft-diff, pre { white-space: pre-wrap !important; overflow-wrap: anywhere; }
   /* Paper has no dialogs: each diff prints under its tree item. */
   .ft-row { flex-wrap: wrap; }
+  /* A parent repeats the diffs under it: paper prints each one once. */
+  .ft-nested { display: none !important; }
   dialog.ft-changes { display: block !important; position: static; inline-size: 100%; block-size: auto; max-block-size: none; overflow: visible; margin: 0.5rem 0; border: 1px solid var(--border); box-shadow: none; }
   .nsx-dlg-body { overflow: visible; }
   .nsx-dlg-close { display: none; }

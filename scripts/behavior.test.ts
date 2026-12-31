@@ -159,7 +159,7 @@ describe("behaviour before and after", () => {
     expect(page.html).toContain("export const LIMIT = 10;");
     expect(page.html).toContain("export const LIMIT = 50;");
     expect(page.store["src/a.ts"]).toBe("export const LIMIT = 50;\nconst two = 2;\n");
-    expect(page.html.indexOf('id="sec-plainTerms"')).toBeLessThan(page.html.indexOf('id="sec-behavior"'));
+    expect(page.html.indexOf('id="sec-overview"')).toBeLessThan(page.html.indexOf('id="sec-behavior"'));
     expect(page.html.indexOf('id="sec-behavior"')).toBeLessThan(page.html.indexOf('data-nsx-group="code-readers"'));
   });
 
@@ -187,7 +187,7 @@ describe("behaviour before and after", () => {
     expect(noTarget.warnings.join("\n")).toContain("before evidence for src/a.ts needs a target");
   });
 
-  test("warns on missing feature behaviour and renders it inside the feature change", () => {
+  test("accepts a feature change without behaviour and renders a given one inside the feature change", () => {
     const r = changedRepo();
     const missing = r.render({
       target: { base: r.base, head: r.head },
@@ -195,7 +195,8 @@ describe("behaviour before and after", () => {
       behavior: { cases: [{ trigger: "When the list shows.", before: "Old.", after: "New." }] },
     });
     expect(missing.exitCode).toBe(0);
-    expect(missing.warnings.join("\n")).toContain("change has no behaviour before/after");
+    expect(missing.warnings).toEqual([]);
+    expect(missing.html).not.toContain('class="ft-behavior"');
 
     const page = r.render({
       target: { base: r.base, head: r.head },
@@ -209,7 +210,7 @@ describe("behaviour before and after", () => {
     expect(page.html).toContain("The new limit applies.");
   });
 
-  test("renders flow-step pairs, requires a trigger on touched steps, and defaults new and removed states", () => {
+  test("renders flow-step pairs when given, needs none, and defaults new and removed states", () => {
     const r = repo();
     r.commit({ "src/a.ts": "const one = 1;\n" });
     const flow = {
@@ -242,15 +243,11 @@ describe("behaviour before and after", () => {
     expect(page.html).toContain("This behaviour is gone now.");
     expect(page.html).toContain("nsx-ba-sides");
 
-    const bad = r.render({
-      endToEndFlows: [{
-        title: "Show the list",
-        steps: [{ plain: "The page shows the list.", change: "modified" }],
-      }],
+    const bare = r.render({
+      endToEndFlows: [{ title: "Show the list", steps: [{ plain: "The page shows the list.", change: "modified" }] }],
     });
-    const warnings = bad.warnings.join("\n");
-    expect(warnings).toContain("endToEndFlows[0].steps[0]: touched step needs trigger");
-    expect(warnings).toContain("endToEndFlows[0].steps[0]: touched step needs before");
+    expect(bare.warnings).toEqual([]);
+    expect(bare.html).not.toContain('class="nsx-ba-sides"');
   });
 
   test("warns when behavior is present in a case that does not show it", () => {

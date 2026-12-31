@@ -1,6 +1,6 @@
 // Section toggles: which sections start open, which stay shut, and which have no toggle.
 import { describe, expect, test } from "bun:test";
-import { sectionCard } from "./core/ui.ts";
+import { pageTabs, sectionCard } from "./core/ui.ts";
 import { renderHowToReview } from "./templates/reviewer/how-to.ts";
 
 const stateOf = (html: string) =>
@@ -8,12 +8,12 @@ const stateOf = (html: string) =>
 
 describe("section toggle", () => {
   test("plain summary and action sections have no toggle", () => {
-    for (const id of ["background", "problem", "fix", "codeChanges", "plainTerms", "request", "questions", "verdict"])
+    for (const id of ["overview", "behavior", "featureTree", "review", "request", "questions", "verdict"])
       expect(stateOf(sectionCard(id, "T", "<p>x</p>"))).toBe("plain");
   });
 
   test("every section with a toggle starts shut", () => {
-    for (const id of ["terms", "evidence", "featureTree", "graph", "research", "behavior", "endToEndFlows", "review", "testResults", "goals", "plan"])
+    for (const id of ["terms", "evidence", "graph", "research", "endToEndFlows", "testResults", "goals", "plan"])
       expect(stateOf(sectionCard(id, "T", "<p>x</p>"))).toBe("shut");
   });
 
@@ -35,7 +35,7 @@ describe("how to review", () => {
     expect(stateOf(html)).toBe("shut");
     expect(html).toContain('href="#sec-behavior"');
     expect(html).toContain('href="#sec-testResults"');
-    expect(html).not.toContain("#sec-codeChanges");
+    expect(html).not.toContain("#sec-featureTree");
     expect(html).toContain("Send to agent");
     expect(html).not.toContain("This page has no test results");
   });
@@ -46,5 +46,17 @@ describe("how to review", () => {
     expect(html).toContain("Gửi cho agent");
     expect(html).toContain("Trang này không có kết quả test");
     expect(renderHowToReview([], "vi", false)).not.toContain("không có kết quả test");
+  });
+});
+
+describe("page tabs", () => {
+  test("wraps each non-empty tab in a page block and lists it", () => {
+    const { sections, nav } = pageTabs([
+      { id: "overview", title: "Overview", html: "<p>a</p>" },
+      { id: "checks", title: "Checks", html: "" },
+    ]);
+    expect(nav).toEqual([{ id: "overview", title: "Overview" }]);
+    expect(sections).toContain('id="page-overview"');
+    expect(sections).not.toContain("page-checks");
   });
 });

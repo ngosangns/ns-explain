@@ -4,10 +4,7 @@
   "title": "Orders page shows 50 rows instead of 10",
   "oneLiner": "Orders page shows 50 rows per page instead of 10.",
   "background": {
-    "product": "The orders page is an internal tool to view and handle the shop's orders.",
-    "users": "Staff who handle orders use it every day.",
-    "area": "The part that changes is how the page splits the order list into pages, and its CSV download button.",
-    "problem": "Each page showed only 10 orders, so staff changed pages often, and the page still had a CSV download button.",
+    "product": "The orders page is an internal tool where staff view and handle the shop's orders.",
     "terms": [
       {
         "term": "orders page",
@@ -28,9 +25,7 @@
     ]
   },
   "problem": {
-    "what": "Each orders page showed only 10 orders, so staff had to change pages many times.",
-    "who": "Staff who handle orders, when they open the orders page.",
-    "when": "Every time they look at the order list.",
+    "what": "Staff saw only 10 orders per orders page, so every look at the list meant many page changes.",
     "cause": "The old code put only 10 orders on a page.",
     "technical": "<p>The page size constant was 10.</p>"
   },
@@ -39,15 +34,6 @@
     "why": "So staff see more orders at once without many clicks.",
     "technical": "<p>The constant goes to 50 and the reply says if more orders follow.</p>"
   },
-  "codeChanges": [
-    {
-      "path": "orders/filter.ts",
-      "role": "Splits the order list into pages.",
-      "user": "Each page lists more orders.",
-      "what": "The page limit goes from 10 to 50 orders.",
-      "why": "So the orders page takes 50 orders at a time."
-    }
-  ],
   "evidence": [],
   "featureTree": [
     {
@@ -71,29 +57,7 @@
                       "diff": "- export const PAGE_SIZE = 10;\n+ export const PAGE_SIZE = 50;",
                       "explain": "Each page now lists 50 orders instead of 10."
                     }
-                  ],
-                  "behavior": {
-                    "cases": [
-                      {
-                        "trigger": "Someone opens a page of orders.",
-                        "before": "The page lists ten orders.",
-                        "after": "The page lists fifty orders.",
-                        "evidence": [
-                          {
-                            "stage": "before",
-                            "note": "The base code sets the page size to 10."
-                          },
-                          {
-                            "stage": "after",
-                            "path": "orders/filter.ts",
-                            "line": 7,
-                            "quote": "export const PAGE_SIZE = 50;",
-                            "note": "The explained file sets the page size to 50."
-                          }
-                        ]
-                      }
-                    ]
-                  }
+                  ]
                 }
               ]
             }
@@ -104,7 +68,6 @@
       "changes": []
     }
   ],
-  "plainTerms": "<p>Someone opens the orders page. Before, they saw ten orders and had to press next again and again.</p><p>Now they see fifty orders at once. The next button appears only when more orders are waiting.</p>",
   "behavior": {
     "cases": [
       {
@@ -163,10 +126,7 @@
               "explain": "How many rows one page holds: 10 before, 50 now."
             }
           ],
-          "change": "modified",
-          "before": "Before, the page asked for ten rows and showed ten.",
-          "branch": "main",
-          "trigger": "When the page asks for a page of orders."
+          "change": "modified"
         },
         {
           "plain": "Someone sees a longer list: fifty orders instead of ten.",
@@ -185,110 +145,7 @@
       ]
     }
   ],
-  "components": [
-    {
-      "id": "page",
-      "name": "orders page",
-      "what": "The screen where someone opens the list of orders.",
-      "receives": "A request to open the page and one page of orders.",
-      "handsOn": "The list of orders shown on the screen, or an error sentence.",
-      "talksTo": [
-        "handler"
-      ],
-      "change": "same",
-      "flowSteps": [
-        {
-          "flow": 0,
-          "step": 0
-        },
-        {
-          "flow": 0,
-          "step": 2
-        }
-      ],
-      "graphNodes": [
-        "handler"
-      ],
-      "detail": "<p>The page renders the rows through <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Answers the list-orders request for one page.\">handleListOrders</span>.</p>",
-      "terms": [
-        {
-          "term": "handleListOrders",
-          "explain": "The part of the orders service that answers a request for one page."
-        }
-      ],
-      "untraced": [
-        "The code that draws each order row on the screen was not traced."
-      ]
-    },
-    {
-      "id": "handler",
-      "name": "orders request handler",
-      "what": "Takes a request for one page of orders from the page and asks the filter to cut that page.",
-      "receives": "A request for one page of orders from the page.",
-      "handsOn": "The rows of that page and whether another page is waiting.",
-      "talksTo": [
-        "page",
-        "filter"
-      ],
-      "change": "same",
-      "flowSteps": [
-        {
-          "flow": 0,
-          "step": 1
-        }
-      ],
-      "graphNodes": [
-        "handler",
-        "hasMore"
-      ],
-      "detail": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Answers the list-orders request for one page.\">handleListOrders</span> calls <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cuts one page out of the full list of orders.\">pageOfOrders</span> and reads <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Tells the page whether a next button is needed.\">hasMore</span>.</p>",
-      "terms": [
-        {
-          "term": "handleListOrders",
-          "explain": "The part of the orders service that answers a request for one page."
-        },
-        {
-          "term": "hasMore",
-          "explain": "A yes or no value that tells the page whether a next button is needed."
-        }
-      ]
-    },
-    {
-      "id": "filter",
-      "name": "page cutter",
-      "what": "Cuts the full list of orders into one page of rows.",
-      "receives": "The full list of orders and the page number to show.",
-      "handsOn": "Only the orders that belong to that page.",
-      "talksTo": [
-        "handler"
-      ],
-      "change": "modified",
-      "before": "Before, the cutter kept ten orders per page.",
-      "flowSteps": [
-        {
-          "flow": 0,
-          "step": 1
-        },
-        {
-          "flow": 0,
-          "step": 2
-        }
-      ],
-      "graphNodes": [
-        "page",
-        "size"
-      ],
-      "detail": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cuts one page out of the full list of orders.\">pageOfOrders</span> reads <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"How many orders one page holds.\">PAGE_SIZE</span>, now 50 rows per page.</p>",
-      "terms": [
-        {
-          "term": "PAGE_SIZE",
-          "explain": "How many rows one page holds: 10 before, 50 now."
-        }
-      ]
-    }
-  ],
   "lenses": {
-    "creational": "<p>Nothing new is constructed. <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"How many orders one page holds.\">PAGE_SIZE</span> is a constant read by both functions; only its value changed.</p>",
     "structural": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Answers the list-orders request for one page.\">handleListOrders</span> asks <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cuts one page out of the full list of orders.\">pageOfOrders</span> for the rows. Both read <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"How many orders one page holds.\">PAGE_SIZE</span>, so the page size lives in one place.</p>",
     "behavioral": "<p>With 120 orders, page 0 returns 50 rows and <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Tells the page whether a next button is needed.\">hasMore</span> is true; page 2 returns the last 20 and <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Tells the page whether a next button is needed.\">hasMore</span> is false.</p>"
   },
@@ -431,15 +288,10 @@
             "explain": "Một bản lưu mã tại một thời điểm."
           }
         ],
-        "product": "Trang đơn hàng là công cụ nội bộ để xem và xử lý đơn hàng của cửa hàng.",
-        "users": "Nhân viên xử lý đơn hàng dùng trang này hằng ngày.",
-        "area": "Phần thay đổi là cách trang chia danh sách đơn thành từng trang và nút tải file CSV.",
-        "problem": "Trước đây mỗi trang chỉ hiện 10 đơn nên phải chuyển trang nhiều lần, và trang còn nút tải file CSV."
+        "product": "Trang đơn hàng là công cụ nội bộ để nhân viên xem và xử lý đơn hàng của cửa hàng."
       },
       "problem": {
-        "what": "Mỗi trang đơn hàng chỉ hiện 10 đơn nên nhân viên phải bấm chuyển trang nhiều lần.",
-        "who": "Nhân viên xử lý đơn hàng thấy điều này khi mở trang đơn hàng.",
-        "when": "Mỗi lần họ xem danh sách đơn hàng.",
+        "what": "Mỗi trang đơn hàng chỉ hiện 10 đơn, nên lần nào xem danh sách nhân viên cũng phải chuyển trang nhiều lần.",
         "cause": "Mã cũ đặt mỗi trang chỉ có 10 đơn.",
         "technical": "<p>Hằng số số đơn mỗi trang bằng 10.</p>"
       },
@@ -448,14 +300,6 @@
         "why": "Để nhân viên xem được nhiều đơn hơn trong một lần mà không phải bấm nhiều lần.",
         "technical": "<p>Hằng số tăng lên 50 và phản hồi báo còn đơn hay không.</p>"
       },
-      "codeChanges": [
-        {
-          "what": "Đổi giới hạn mỗi trang từ 10 đơn thành 50 đơn.",
-          "why": "Để trang đơn hàng lấy 50 đơn mỗi lần.",
-          "role": "Chia danh sách đơn thành từng trang.",
-          "user": "Mỗi trang liệt kê nhiều đơn hơn."
-        }
-      ],
       "title": "Trang đơn hàng hiện 50 dòng thay vì 10",
       "oneLiner": "Trang đơn hàng hiện 50 dòng mỗi trang thay vì 10.",
       "featureTree": [
@@ -475,24 +319,7 @@
                         {
                           "explain": "Mỗi trang giờ liệt kê 50 đơn thay vì 10."
                         }
-                      ],
-                      "behavior": {
-                        "cases": [
-                          {
-                            "trigger": "Ai đó mở một trang đơn hàng.",
-                            "before": "Trang liệt kê mười đơn.",
-                            "after": "Trang liệt kê năm mươi đơn.",
-                            "evidence": [
-                              {
-                                "note": "Mã gốc đặt số đơn mỗi trang là 10."
-                              },
-                              {
-                                "note": "File được giải thích đặt số đơn mỗi trang là 50."
-                              }
-                            ]
-                          }
-                        ]
-                      }
+                      ]
                     }
                   ]
                 }
@@ -501,7 +328,6 @@
           ]
         }
       ],
-      "plainTerms": "<p>Ai đó mở trang đơn hàng. Trước đây họ thấy mười đơn và phải bấm sang trang nhiều lần.</p><p>Giờ họ thấy năm mươi đơn một lúc. Nút sang trang chỉ hiện khi còn đơn.</p>",
       "behavior": {
         "cases": [
           {
@@ -549,9 +375,7 @@
                 {
                   "explain": "Một trang chứa bao nhiêu dòng: trước là 10, giờ là 50."
                 }
-              ],
-              "before": "Trước đây trang xin mười dòng và hiện mười dòng.",
-              "trigger": "Khi trang xin một trang đơn."
+              ]
             },
             {
               "plain": "Người dùng thấy danh sách dài hơn: năm mươi đơn thay vì mười.",
@@ -568,53 +392,7 @@
           ]
         }
       ],
-      "components": [
-        {
-          "name": "trang đơn hàng",
-          "what": "Màn hình nơi người dùng mở danh sách đơn.",
-          "receives": "Yêu cầu mở trang và một trang đơn.",
-          "handsOn": "Danh sách đơn trên màn hình, hoặc một câu báo lỗi.",
-          "detail": "<p>Trang vẽ các dòng qua <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Trả lời yêu cầu xem một trang đơn.\">handleListOrders</span>.</p>",
-          "terms": [
-            {
-              "explain": "Phần của dịch vụ đơn hàng trả lời yêu cầu xem một trang."
-            }
-          ],
-          "untraced": [
-            "Chưa lần theo phần vẽ từng dòng đơn trên màn hình."
-          ]
-        },
-        {
-          "name": "bộ xử lý yêu cầu đơn hàng",
-          "what": "Nhận yêu cầu xem một trang đơn từ màn hình và nhờ bộ cắt trang cắt đúng trang đó.",
-          "receives": "Yêu cầu xem một trang đơn từ màn hình.",
-          "handsOn": "Các dòng của trang đó và còn trang sau hay không.",
-          "detail": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Trả lời yêu cầu xem một trang đơn.\">handleListOrders</span> gọi <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cắt một trang ra khỏi toàn bộ danh sách đơn.\">pageOfOrders</span> và đọc <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Báo cho trang biết có cần nút sang trang không.\">hasMore</span>.</p>",
-          "terms": [
-            {
-              "explain": "Phần của dịch vụ đơn hàng trả lời yêu cầu xem một trang."
-            },
-            {
-              "explain": "Một giá trị có hoặc không, cho trang biết có cần nút sang trang."
-            }
-          ]
-        },
-        {
-          "name": "bộ cắt trang",
-          "what": "Cắt toàn bộ danh sách đơn thành một trang.",
-          "receives": "Toàn bộ danh sách đơn và số trang cần hiện.",
-          "handsOn": "Chỉ các đơn thuộc trang đó.",
-          "before": "Trước đây bộ cắt trang giữ mười đơn mỗi trang.",
-          "detail": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cắt một trang ra khỏi toàn bộ danh sách đơn.\">pageOfOrders</span> đọc <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"Một trang chứa bao nhiêu đơn.\">PAGE_SIZE</span>, giờ là 50 dòng mỗi trang.</p>",
-          "terms": [
-            {
-              "explain": "Một trang chứa bao nhiêu dòng: trước là 10, giờ là 50."
-            }
-          ]
-        }
-      ],
       "lenses": {
-        "creational": "<p>Không tạo thêm gì mới. <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"Một trang chứa bao nhiêu đơn.\">PAGE_SIZE</span> là hằng số cả hai hàm cùng đọc; chỉ giá trị của nó đổi.</p>",
         "structural": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Trả lời yêu cầu xem một trang đơn.\">handleListOrders</span> xin <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cắt một trang ra khỏi toàn bộ danh sách đơn.\">pageOfOrders</span> các dòng. Cả hai đọc <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"Một trang chứa bao nhiêu đơn.\">PAGE_SIZE</span>, nên số dòng mỗi trang nằm ở một chỗ.</p>",
         "behavioral": "<p>Với 120 đơn, trang 0 trả 50 dòng và <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Báo cho trang biết có cần nút sang trang không.\">hasMore</span> đúng; trang 2 trả 20 dòng cuối và <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Báo cho trang biết có cần nút sang trang không.\">hasMore</span> sai.</p>"
       },

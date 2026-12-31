@@ -2,10 +2,13 @@
 // address bar, saved comments and printing open what they need.
 import { openDiffDialog, selectView } from "./dialogs.ts";
 import { activate } from "./lang.ts";
+import { selectPage } from "./pages.ts";
 
-/** Open every toggle, view tab and diff dialog around `el`, and the section's own toggle when `el` is a section. */
+/** Open the page tab, every toggle, view tab and diff dialog around `el`, and the section's own toggle when `el` is a section. */
 export function reveal(el: Element): void {
   activate(el.closest<HTMLElement>("[data-nsx-panel][hidden]")?.dataset.nsxPanel);
+  const page = el.closest(".nsx-page");
+  if (page) selectPage(page);
   const own = el.matches("section") ? el.querySelector<HTMLDetailsElement>(":scope > details.nsx-fold") : null;
   if (own) own.open = true;
   for (let box = el.closest("details"); box; box = box.parentElement?.closest("details") ?? null) box.open = true;

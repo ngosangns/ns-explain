@@ -9,6 +9,7 @@ import { wrapConcepts } from "../../core/concepts.ts";
 import { diffManifests } from "../../core/revision.ts";
 import type { RevisionChange } from "../../core/revision.ts";
 import { checkPlace, holdsQuote } from "../../core/locate.ts";
+import { pageTabs } from "../../core/ui.ts";
 import type { CodeVersion } from "../../core/target.ts";
 import type { RenderContext, Template, TemplateResult } from "../../core/template.ts";
 import { CHART_CSS } from "../../core/charts.ts";
@@ -22,6 +23,10 @@ import { checkSources } from "./sources.ts";
 import type { Env, Sec } from "./ui.ts";
 
 const CHECK_TIMEOUT_MS = 8000;
+const TAB_TITLES = {
+  vi: { request: "Yêu cầu", research: "Research và phương án", work: "Kế hoạch", decide: "Quyết định" },
+  en: { request: "Request", research: "Research and options", work: "Plan", decide: "Decide" },
+};
 const REF_ID_RE = /\[([SF]\d+)\]/g;
 const DATA_PATH_RE = /data-path=["']([^"']+)["']/g;
 
@@ -113,8 +118,18 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     questionsSection(env),
     verdictSection(env),
   ];
-  const sections = body.filter((s): s is Sec => s !== null);
-  const [first, ...rest] = [statusStrip(env), ...sections.map((s) => s.html)];
+  const shown = body.filter((s): s is Sec => s !== null);
+  const pick = (...ids: string[]) => shown.filter((s) => ids.includes(s.id)).map((s) => s.html).join("\n  ");
+  const titles = TAB_TITLES[lang];
+  // The verdict ends the last tab, after the questions it depends on.
+  const { sections, nav } = pageTabs([
+    { id: "request", title: titles.request, html: [statusStrip(env), pick("revision", "request", "starting", "goals")].filter(Boolean).join("\n  ") },
+    { id: "research", title: titles.research, html: pick("research", "options", "decision-matrix") },
+    { id: "work", title: titles.work, html: pick("plan", "risks", "charts") },
+    { id: "decide", title: titles.decide, html: pick("questions", "verdict") },
+  ]);
+  const left = shown.filter((s) => !sections.includes(`id="sec-${s.id}"`)).map((s) => s.id);
+  if (left.length) throw new Error(`planner sections without a tab: ${left.join(", ")}`);
 
   const webSources = plan.sources.filter((s) => s.kind === "web");
   const afterWrite = async () => {
@@ -132,8 +147,8 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
 
   return {
     oneLiner,
-    sections: [first, ...rest].filter(Boolean).join("\n  "),
-    nav: sections.map((s) => ({ id: `sec-${s.id}`, title: s.title })),
+    sections,
+    nav,
     embed: [...env.embed],
     ui: { plain: env.t.plain, comments: env.t.comments },
     css: CHART_CSS,

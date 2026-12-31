@@ -16,21 +16,19 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    template id; leave it out for `reviewer`. For a reviewer report, the chat
    reply has the four plain items the skill lists (`oneLiner`, before/after,
    difference from other changes in the same story, plain retelling). Put
-   `oneLiner` and `plainTerms` from that reply into the manifest. Write the
-   newcomer background (`background`), the problem and fix (`problem`, `fix`),
-   the per-file code changes (`codeChanges`), evidence tied to what it supports
-   (`evidence`), before/after behaviour (`behavior`), end-to-end flow, the
-   feature tree, the three lenses, the pseudocode flows, and the graph model
-   only for the HTML export, from the same reading of the diff and its callers
-   and callees. Background facts come
+   `oneLiner` from that reply into the manifest; the retelling stays in chat.
+   Write the product and terms (`background`), the problem and fix (`problem`,
+   `fix`), evidence tied to what it supports (`evidence`), before/after
+   behaviour (`behavior`), end-to-end flow, the feature tree, the three lenses,
+   the pseudocode flows, and the graph model only for the HTML export, from the
+   same reading of the diff and its callers and callees. Background facts come
    from the project README, docs, and code, not guesses. Say in `problem.cause`
    what the code, commit message, or issue shows; when the cause cannot be
-   established, set `causeState: "unknown"` and do not invent one.
-   Behaviour before/after sits between `plainTerms` and the end-to-end flow; the
-   end-to-end flow and components then sit before the code-reader heading; the
-   feature tree, lenses, pseudocode flows, and graph sit under the heading
-   "Phần cho người đọc code" ("For readers of code"). Never put them in chat.
-   Do not re-derive them from the diff.
+   established, set `causeState: "unknown"` and do not invent one. The reviewer
+   page is short and has four tabs; say each fact once. The feature tree,
+   lenses, pseudocode flows, and graph sit under the heading
+   "Phần cho người đọc code" ("For readers of code"). Never put them in chat. Do not re-derive them
+   from the diff.
 2. `node <this skill's dir>/scripts/ns-explain.ts render .ns-explain/<name>.json`
    — builds the TypeScript viewer, writes one `.ns-explain/<name>.html` with
    that bundle inlined, and embeds every referenced file's body into the file
@@ -41,13 +39,12 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    match the code (see "Places must match the code"), a bare `<code>identifier</code>` that should
    be a `.ref`, and the checks of the template (the reviewer warns on
    identifier, status-code, and hidden-measurement leaks into plain fields,
-   missing end-to-end step details such as `plain`, `trigger`/`before` on a
-   touched step, and `terms` beside technical detail, plus behaviour
-   before/after cases, base/current evidence mismatches, missing feature
-   behaviour, missing background fields/terms, missing problem/fix fields or a
-   known cause text, missing or incomplete code changes, missing evidence or
-   bad evidence ties, left-out evidence (`evidence:`), identifier leaks in
-   background and problem/fix, and unexplained uppercase abbreviations
+   missing end-to-end step details such as `plain` and `terms` beside technical
+   detail, plus behaviour before/after cases, base/current evidence mismatches,
+   missing background fields/terms, missing problem/fix fields or a known cause
+   text, missing evidence or bad evidence ties, left-out evidence (`evidence:`),
+   identifier leaks in background and problem/fix, and unexplained uppercase
+   abbreviations
    (`reader:`)); `missing file` lines
    mean a referenced file could not be read. For a reviewer explanation, run
    the Newcomer check in the reviewer playbook before serving. A missing required field, an unknown
@@ -93,7 +90,7 @@ glossary instead of repeating the rule in each chat:
 `ns-explain.ts glossary` prints the merged list and which files it came from;
 `playbook` prints the same list before this text. When the list is not empty,
 keep every term exactly as written in the `title`, `oneLiner`, feature tree,
-end-to-end flow, plain terms, lenses, pseudocode comments, graph labels and
+end-to-end flow, lenses, pseudocode comments, graph labels and
 notes, and `concepts`.
 
 **If the user asks you to stop translating a word, add it to the glossary.**
@@ -166,7 +163,7 @@ Note: <text>
 ```
 
 - `Field:` names the manifest path of the block (`oneLiner`, `featureTree`,
-  `endToEndFlows[0].steps[1]`, `components[0]`, `lenses.creational`,
+  `endToEndFlows[0].steps[1]`, `lenses.creational`,
   `pseudocode[0]`, `questions[Q1]`, `phases[P1].steps[T1.2]`).
   The line is there when the page knows the field. Change that field in the
   manifest. When there is no `Field:` line, find the field from the section name
@@ -183,40 +180,34 @@ Note: <text>
 
 Comments made inside a box are marked by their position text:
 
-- `<feature path> › <file>:<line>` is one hunk of that feature's popover. Change
+- `<feature path> › <file>:<line>` is one hunk of that feature's dialog. Change
   that `hunks[].diff` or `hunks[].explain` in `featureTree`.
 - `Giải thích chi tiết: <name>` / `Detail popover: <name>` is the popover of a
-  component. Change the `data-desc` of that `.ref` span, or the `desc` of that
+  code name. Change the `data-desc` of that `.ref` span, or the `desc` of that
   graph node or edge.
 - `Xem file › <path>:<line>` / `File view › <path>:<line>` is a line of the
   embedded source. The file is not part of the manifest: the comment is about
   the code itself, or about which line a `.ref` should point at (`data-line`).
-- `Các thành phần › <name>` / `Components › <name>` is one component card.
-  Change the `name`, `what`, `receives`, `handsOn`, `talksTo`, `external`,
-  `change`, `before`, `flowSteps`, `graphNodes`, `detail`, `terms`, or
-  `untraced` of that `components[]` entry. A comment on the changed-files
-  coverage list is about the diff and the feature tree: change the covering
-  hunk or its `explain`.
+- A comment on the changed-files coverage list is about the diff and the
+  feature tree: change the covering hunk or its `explain`.
 
 Do not edit the rendered HTML; change the manifest and render again.
 
 ## Naming components in prose — the `.ref` contract
 
 In the code-reader fragment fields (reviewer: `lenses.*`,
-`endToEndFlows[].steps[].detail`, and `components[].detail`; planner: the HTML
+`endToEndFlows[].steps[].detail`; planner: the HTML
 fields), **every named component — variable, function, class, interface,
 constant, field, parameter — is a `.ref` span**, never a bare `<code>` (the
 renderer warns on `<code>identifier</code>`). The reviewer's chat reply, its
-`oneLiner`, its feature tree, its background fields (`product`, `users`,
-`area`, `problem`, `terms`), its problem fields (`what`, `who`, `when`,
-`cause`) and fix fields (`what`, `why`), its behaviour plain fields (`trigger`,
-`before`, `after`, `untraced`), its end-to-end flow plain fields (`title`, `plain`,
-`trigger`, `before`, `after`, `untraced`), its component plain fields (`name`,
-`what`, `receives`, `handsOn`, `before`, `untraced`), and its plain terms stay
-plain: no `.ref` spans and no code component names there. Real names stay in
-technical layers and hunk popovers, each with plain words: `.ref` `data-desc`,
-node `desc`, technical `terms`, and hunk `explain`; any abbreviation or project
-term at first use is explained in place or listed in `background.terms`.
+`oneLiner`, its feature tree, its background fields (`product`, `terms`), its
+problem fields (`what`, `cause`) and fix fields (`what`, `why`), its behaviour
+plain fields (`trigger`, `before`, `after`, `untraced`), and its end-to-end flow
+plain fields (`title`, `plain`, `trigger`, `before`, `after`, `untraced`) stay
+plain: no `.ref` spans and no code names there. Real names stay in technical
+layers and hunk dialogs, each with plain words: `.ref` `data-desc`, node `desc`,
+technical `terms`, and hunk `explain`; any abbreviation or project term at first
+use is explained in place or listed in `background.terms`.
 Behaviour `evidence` is structured separately and may keep code paths, lines,
 quotes, and notes. The path stays out of the sentence:
 
@@ -265,9 +256,9 @@ page for warnings.
   `quote` must match that version. A new feature says `beforeState: "none"`; a
   removed feature says `afterState: "none"`; if the old behaviour cannot be
   established, say `beforeState: "unknown"` and say why instead of guessing.
-  Whole-change `behavior` is required with a `target` (missing exits 2), every
-  feature change needs `behavior` (warns), and every touched flow step needs
-  `trigger` plus its before/after pair.
+  Whole-change `behavior` is required with a `target` (missing exits 2). It is
+  the one place for before and after; a `behavior` on a feature change or a
+  before/after pair on a flow step is optional.
 - **Coverage of a real change.** For a `change` page with a `target`, every real
   changed hunk of a main source file must be quoted in full in one feature-tree
   hunk with a plain `explain`. A partial quote is uncovered. Added, deleted, and
@@ -280,14 +271,10 @@ page for warnings.
   item such as "Other changes", "Misc", or "Các thay đổi khác" cannot satisfy
   coverage. An uncovered hunk prints
   `coverage: <path>:<line range> is not covered by any feature change ...` and
-  stops `render` with exit code 2 before it writes HTML. The same coverage rule
-  feeds the per-file code changes section near the top: with a target, every
-  main source file needs a `codeChanges` entry `{path, role, user, what, why}`, and every
-  covered hunk's real diff shows beside its plain `explain`; a missing entry or
-  file stops `render` with exit code 2.
+  stops `render` with exit code 2 before it writes HTML.
 - **Two languages.** A reviewer page has Vietnamese and English tabs. Write the
   manifest in `lang`, then repeat only the text in `translations.<other>`. The
-  problem, the fix, and each main file have a user view and a technical view.
+  problem and the fix have a user view and a technical view.
 - **Evidence.** Each top-level `evidence` item names the place it supports
   (`problem`, `fix`, `endToEndFlows[i].steps[j]`, or `hunk:path:line`), where
   it came from (`source`), when (`when`), and a public `url`, local `file`, or

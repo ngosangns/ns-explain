@@ -20,11 +20,11 @@ import { SHARED_COPY } from "../../core/l10n.ts";
 import { L10N } from "./l10n.ts";
 import { howToTitle, renderHowToReview } from "./how-to.ts";
 import { END_TO_END_CSS } from "./flow-css.ts";
-import { COMPONENT_CSS } from "./components-css.ts";
 import { BEHAVIOR_CSS } from "./behavior-css.ts";
 import { BACKGROUND_CSS } from "./background-css.ts";
 import { PROBLEM_FIX_CSS } from "./problem-fix-css.ts";
-import { CODE_CHANGES_CSS, VIEWS_CSS } from "./code-changes-css.ts";
+import { VIEWS_CSS } from "./views-css.ts";
+import { COVERAGE_CSS } from "./coverage-css.ts";
 import { EVIDENCE_CSS } from "./evidence-css.ts";
 import {
   EVIDENCE_MAX_TOTAL_BYTES,
@@ -36,7 +36,7 @@ import {
   sanitizeEvidenceText,
 } from "../../core/evidence.ts";
 import type { EvidenceKind } from "../../core/evidence.ts";
-import { chipClass, chipSpan, sectionCard, shortPath, viewTabs } from "../../core/ui.ts";
+import { chipClass, chipSpan, pageTabs, sectionCard, shortPath, viewTabs } from "../../core/ui.ts";
 import { ICONS } from "../../core/icons.ts";
 import type { Color } from "../../core/ui.ts";
 import type { Copy, PlanCopy, ReviewCopy, TestCopy } from "./l10n.ts";
@@ -78,15 +78,10 @@ interface BehaviorCase {
 interface BehaviorSet { cases: BehaviorCase[]; untraced: string[] }
 interface BackgroundModel {
   product: string;
-  users: string;
-  area: string;
-  problem: string;
   terms: EndToEndTerm[];
 }
 interface ProblemModel {
   what: string;
-  who: string;
-  when: string;
   cause: string;
   causeState: "known" | "unknown";
   technical: string;
@@ -95,14 +90,6 @@ interface FixModel {
   what: string;
   why: string;
   technical: string;
-}
-interface CodeChangeEntry {
-  path: string;
-  role: string;
-  user: string;
-  what: string;
-  why: string;
-  index: number;
 }
 interface EvidenceHunkRef { path: string; line?: number }
 interface EvidenceItem {
@@ -147,24 +134,6 @@ interface EndToEndStep {
   branch: string;
 }
 interface EndToEndFlow { title: string; steps: EndToEndStep[]; untraced: string[] }
-interface ComponentStepLink { flow: number; step: number }
-interface ComponentModel {
-  id: string;
-  name: string;
-  what: string;
-  receives: string;
-  handsOn: string;
-  talksTo: string[];
-  external: boolean;
-  change: EndToEndStep["change"];
-  before: string;
-  flowSteps: ComponentStepLink[];
-  graphNodes: string[];
-  detail?: string;
-  terms: EndToEndTerm[];
-  untraced: string[];
-}
-
 const FT_CLASS: Record<string, string> = { added: "ft-added", modified: "ft-modified", removed: "ft-removed" };
 const FT_KINDS = new Set(["added", "modified", "removed"]);
 const END_CHANGES = new Set(["same", "added", "modified", "removed"]);
@@ -198,20 +167,14 @@ function parseNotes(raw: unknown, where: string, warnings: string[]): string[] {
 function normalizeBackground(raw: unknown, warnings: string[]): BackgroundModel | null {
   if (raw == null) return null;
   if (!isObject(raw)) {
-    warnings.push("background: expected an object with product, users, area, problem, and terms");
+    warnings.push("background: expected an object with product and terms");
     return null;
   }
   const rec = raw as Record<string, unknown>;
-  const field = (key: "product" | "users" | "area" | "problem", hint: string): string => {
-    const value = flatText(rec[key]);
-    if (!value) warnings.push(`background: missing ${key} — ${hint}`);
-    else checkFeaturesOnly(`background.${key}`, [value], warnings);
-    return value;
-  };
-  const product = field("product", "say in everyday words what the product is");
-  const users = field("users", "say in everyday words who uses it");
-  const area = field("area", "say in everyday words which part this change is about");
-  const problem = field("problem", "say in everyday words what was wrong or missing before");
+  const product = flatText(rec.product);
+  if (!product) warnings.push("background: missing product — say in everyday words what the product is and who uses it");
+  else checkFeaturesOnly("background.product", [product], warnings);
+
   const terms: EndToEndTerm[] = [];
   if (rec.terms != null && !Array.isArray(rec.terms))
     warnings.push("background: terms must be a list of {term, explain}");
@@ -232,27 +195,7 @@ function normalizeBackground(raw: unknown, warnings: string[]): BackgroundModel 
     });
   }
   if (!terms.length) warnings.push("background: terms needs at least one {term, explain} in everyday words");
-  return { product, users, area, problem, terms };
-}
-
-function renderBackground(bg: BackgroundModel, t: Copy, concepts: Concept[]): string {
-  const text = (value: string) => wrapConcepts(escHtml(value), concepts);
-  const fields = (
-    [
-      ["product", t.background.product, bg.product],
-      ["users", t.background.users, bg.users],
-      ["area", t.background.area, bg.area],
-      ["problem", t.background.problem, bg.problem],
-    ] as [string, string, string][]
-  ).map(([field, label, value]) =>
-    `<div class="nsx-bg-field" data-nsx-field="background.${field}"><dt>${escHtml(label)}</dt><dd>${text(value)}</dd></div>`,
-  ).join("");
-  return sectionCard(
-    "background",
-    escHtml(t.background.title),
-    `<div class="nsx-bg"><dl class="nsx-bg-grid">${fields}</dl></div>`,
-    ' data-nsx-field="background"',
-  );
+  return { product, terms };
 }
 
 /** The few words to know, in their own section so the background stays short. */
@@ -271,15 +214,13 @@ function normalizeProblem(raw: unknown, warnings: string[]): ProblemModel | null
     return null;
   }
   const rec = raw as Record<string, unknown>;
-  const field = (key: "what" | "who" | "when", hint: string): string => {
+  const field = (key: "what", hint: string): string => {
     const value = flatText(rec[key]);
     if (!value) warnings.push(`problem: missing ${key} — ${hint}`);
     else checkFeaturesOnly(`problem.${key}`, [value], warnings);
     return value;
   };
-  const what = field("what", "say in plain words what was wrong or missing");
-  const who = field("who", "say in plain words who saw it");
-  const when = field("when", "say in plain words when they saw it");
+  const what = field("what", "say in plain words what was wrong or missing, and who saw it when");
   const cause = flatText(rec.cause);
   let causeState: "known" | "unknown" = cause ? "known" : "unknown";
   if (rec.causeState != null && rec.causeState !== "") {
@@ -291,7 +232,7 @@ function normalizeProblem(raw: unknown, warnings: string[]): ProblemModel | null
   if (causeState === "known" && !cause)
     warnings.push("problem: missing cause — say what caused it, or set causeState unknown and say the cause cannot be established");
   if (cause) checkFeaturesOnly("problem.cause", [cause], warnings);
-  return { what, who, when, cause, causeState, technical: technicalView(rec.technical, "problem", warnings) };
+  return { what, cause, causeState, technical: technicalView(rec.technical, "problem", warnings) };
 }
 
 function normalizeFix(raw: unknown, warnings: string[]): FixModel | null {
@@ -324,96 +265,37 @@ function normPath(path: string): string {
   return path.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
 }
 
-function normalizeCodeChanges(raw: unknown, warnings: string[]): Map<string, CodeChangeEntry> {
-  const map = new Map<string, CodeChangeEntry>();
-  if (raw == null) return map;
-  if (!Array.isArray(raw)) {
-    warnings.push("codeChanges: expected a list of {path, what, why} entries");
-    return map;
+/** What was wrong and how it was fixed, in one card: the plain view and the technical view. */
+function renderOverview(
+  bg: BackgroundModel | null, problem: ProblemModel | null, fix: FixModel | null, t: Copy, concepts: Concept[],
+): string {
+  if (!bg && !problem && !fix) return "";
+  const text = (value: string) => wrapConcepts(escHtml(value), concepts);
+  const product = bg?.product ? `<p class="nsx-about" data-nsx-field="background.product">${text(bg.product)}</p>` : "";
+  const row = (field: string, label: string, html: string, id = "") =>
+    `<div class="nsx-pf-field"${id ? ` id="${id}"` : ""} data-nsx-field="${field}"><dt>${escHtml(label)}</dt><dd>${html}</dd></div>`;
+  const rows: string[] = [];
+  if (problem) {
+    const cause = problem.cause
+      ? text(problem.cause) + (problem.causeState === "unknown"
+        ? ` <span class="nsx-pf-cause-unknown">(${escHtml(t.problem.causeUnknownTag)})</span>` : "")
+      : `<span class="nsx-pf-cause-unknown">${escHtml(t.problem.causeUnknown)}</span>`;
+    rows.push(row("problem.what", t.problem.what, text(problem.what), "sec-problem"), row("problem.cause", t.problem.cause, cause));
   }
-  raw.forEach((item, i) => {
-    if (!isObject(item)) {
-      warnings.push(`codeChanges[${i}]: entry is not an object`);
-      return;
-    }
-    const rec = item as Record<string, unknown>;
-    const path = flatText(rec.path);
-    const what = flatText(rec.what);
-    const why = flatText(rec.why);
-    if (!path) warnings.push(`codeChanges[${i}]: missing path`);
-    if (!what) warnings.push(`codeChanges[${i}]: missing what — say what changed in this file`);
-    if (!why) warnings.push(`codeChanges[${i}]: missing why — say why this file changed`);
-    if (!path || !what || !why) return;
-    const role = flatText(rec.role);
-    const user = flatText(rec.user);
-    if (!role) warnings.push(`codeChanges[${i}]: missing role — say what this file is for`);
-    if (!user) warnings.push(`codeChanges[${i}]: missing user — say what a person sees because of this file's change`);
-    else checkFeaturesOnly(`codeChanges[${i}].user`, [user], warnings);
-    const key = normPath(path);
-    if (map.has(key)) {
-      warnings.push(`codeChanges[${i}]: duplicate path "${path}"`);
-      return;
-    }
-    map.set(key, { path, role, user, what, why, index: i });
-  });
-  return map;
-}
-
-function codeChangeEntry(
-  map: Map<string, CodeChangeEntry>,
-  file: CoverageResult["files"][number],
-): CodeChangeEntry | undefined {
-  const byPath = map.get(normPath(file.path));
-  if (byPath) return byPath;
-  return file.from ? map.get(normPath(file.from)) : undefined;
-}
-
-/** One section seen from both sides: what a person meets, and what the code does. */
-function twoViews(user: string, technical: string, field: string, t: Copy, concepts: Concept[]): string {
-  if (!technical) return `<div class="nsx-pf">${user}</div>`;
-  return `<div class="nsx-pf">` + viewTabs(`nsx-views-${field.split(".")[0]}`, [
-    { key: "user", label: t.views.user, html: user },
-    {
-      key: "technical", label: t.views.technical, attrs: ` data-nsx-field="${field}"`,
-      html: `<div class="typography-prose nsx-prose">${wrapConcepts(technical, concepts)}</div>`,
-    },
-  ]) + `</div>`;
-}
-
-function renderProblem(problem: ProblemModel, t: Copy, concepts: Concept[]): string {
-  const text = (value: string) => wrapConcepts(escHtml(value), concepts);
-  const causeText = problem.cause
-    ? text(problem.cause) + (problem.causeState === "unknown"
-      ? ` <span class="nsx-pf-cause-unknown">(${escHtml(t.problem.causeUnknownTag)})</span>` : "")
-    : `<span class="nsx-pf-cause-unknown">${escHtml(t.problem.causeUnknown)}</span>`;
-  const user =
-    `<dl class="nsx-pf-grid">` +
-    `<div class="nsx-pf-field" data-nsx-field="problem.what"><dt>${escHtml(t.problem.what)}</dt><dd>${text(problem.what)}</dd></div>` +
-    `<div class="nsx-pf-field" data-nsx-field="problem.who"><dt>${escHtml(t.problem.who)}</dt><dd>${text(problem.who)}</dd></div>` +
-    `<div class="nsx-pf-field" data-nsx-field="problem.when"><dt>${escHtml(t.problem.when)}</dt><dd>${text(problem.when)}</dd></div>` +
-    `<div class="nsx-pf-field nsx-pf-field--wide" data-nsx-field="problem.cause"><dt>${escHtml(t.problem.cause)}</dt><dd>${causeText}</dd></div>` +
-    `</dl>`;
-  return sectionCard(
-    "problem",
-    escHtml(t.problem.title),
-    twoViews(user, problem.technical, "problem.technical", t, concepts),
-    ' data-nsx-field="problem"',
-  );
-}
-
-function renderFix(fix: FixModel, t: Copy, concepts: Concept[]): string {
-  const text = (value: string) => wrapConcepts(escHtml(value), concepts);
-  const user =
-    `<dl class="nsx-pf-grid">` +
-    `<div class="nsx-pf-field" data-nsx-field="fix.what"><dt>${escHtml(t.fix.what)}</dt><dd>${text(fix.what)}</dd></div>` +
-    `<div class="nsx-pf-field" data-nsx-field="fix.why"><dt>${escHtml(t.fix.why)}</dt><dd>${text(fix.why)}</dd></div>` +
-    `</dl>`;
-  return sectionCard(
-    "fix",
-    escHtml(t.fix.title),
-    twoViews(user, fix.technical, "fix.technical", t, concepts),
-    ' data-nsx-field="fix"',
-  );
+  if (fix) rows.push(row("fix.what", t.fix.what, text(fix.what), "sec-fix"), row("fix.why", t.fix.why, text(fix.why)));
+  const user = rows.length ? `<dl class="nsx-pf-grid">${rows.join("")}</dl>` : "";
+  const technical = ([["problem.technical", t.problem.title, problem?.technical], ["fix.technical", t.fix.title, fix?.technical]] as const)
+    .filter(([, , html]) => Boolean(html))
+    .map(([field, label, html]) =>
+      `<div data-nsx-field="${field}"><h5 class="nsx-view-head">${escHtml(label)}</h5><div class="typography-prose nsx-prose">${wrapConcepts(html!, concepts)}</div></div>`)
+    .join("");
+  const views = technical
+    ? viewTabs("nsx-views-overview", [
+      { key: "user", label: t.views.user, html: user },
+      { key: "technical", label: t.views.technical, html: technical },
+    ])
+    : user;
+  return sectionCard("overview", escHtml(t.overview), `<div class="nsx-pf">${product}${views}</div>`, ' data-nsx-field="problem"');
 }
 
 function diffHtml(diff: string): string {
@@ -465,88 +347,7 @@ function diffDialog(id: string, title: string, body: string, close: string): str
     `<div class="nsx-dlg-body">${body}</div></dialog>`;
 }
 
-interface ChangeNode { files: string[]; children: Map<string, ChangeNode> }
-
-/** The feature labels shared by every hunk of a file: where the file sits in the change tree. */
-function commonTrail(trails: string[][]): string[] {
-  const [first = [], ...rest] = trails;
-  let n = 0;
-  while (n < first.length && rest.every((trail) => trail[n] === first[n])) n++;
-  return first.slice(0, n);
-}
-
-// The change tree of the main source files: feature, then file, then each diff. Tests and formal
-// specifications are not main source, so they never get here.
-function renderCodeChanges(
-  entries: Map<string, CodeChangeEntry>,
-  coverage: CoverageResult,
-  t: Copy,
-  concepts: Concept[],
-  close: string,
-): string {
-  const text = (value: string) => wrapConcepts(escHtml(value), concepts);
-  const toneFor = (status: string): Color =>
-    status === "added" ? "success" : status === "deleted" ? "danger" : status === "modified" ? "warning" : "default";
-  const field = (label: string, value: string) =>
-    value ? `<div class="nsx-cc-meta-field"><dt>${escHtml(label)}</dt><dd>${text(value)}</dd></div>` : "";
-  const root: ChangeNode = { files: [], children: new Map() };
-  coverage.main.forEach((file, fileIndex) => {
-    const entry = codeChangeEntry(entries, file);
-    if (!entry) return;
-    const dialogId = `nsx-cc-dlg-${fileIndex}`;
-    const hunks = file.items.map((item, j) => hunkItem(
-      `nsx-cc-views-${fileIndex}-${j}`,
-      item,
-      {
-        where: item.labels.join(" › "),
-        heading: `${t.codeChanges.hunkExplain} ${j + 1}`,
-        cls: "nsx-cc-hunk",
-        attrs: ` id="nsx-cc-hunk-${fileIndex}-${j}" data-path="${escAttr(item.path)}"${item.line != null ? ` data-line="${item.line}"` : ""}`,
-      },
-      t,
-      concepts,
-    )).join("");
-    const from = file.from ? `<span class="nsx-cc-from">${shortPath(file.from)} →</span> ` : "";
-    const fullPath = file.from ? `${file.from} → ${file.path}` : file.path;
-    const views = viewTabs(`nsx-cc-file-views-${fileIndex}`, [
-      ...entry.user ? [{ key: "user" as const, label: t.views.user, html: `<p class="nsx-cc-explain-text">${text(entry.user)}</p>` }] : [],
-      {
-        key: "technical" as const, label: t.views.technical,
-        html: `<dl class="nsx-cc-meta">${field(t.codeChanges.fileWhat, entry.what)}${field(t.codeChanges.fileWhy, entry.why)}</dl>`,
-      },
-    ]);
-    const body =
-      `<dl class="nsx-cc-meta">${field(t.codeChanges.fileRole, entry.role)}</dl>` +
-      views +
-      `<ul class="nsx-cc-hunks">${hunks}</ul>`;
-    const card =
-      `<li class="nsx-cc-node"><article data-nsx-field="codeChanges[${entry.index}]">` +
-      `<button type="button" class="nsx-dlg-trigger nsx-cc-file" id="nsx-cc-btn-${fileIndex}" popovertarget="${dialogId}" aria-haspopup="dialog" title="${escAttr(fullPath)}">` +
-        `<span class="nsx-cc-headline">${chipSpan(`tr-chip ${chipClass(toneFor(file.status))}`, t.coverage.statuses[file.status])}` +
-        `<span class="nsx-cc-path font-mono">${from}${shortPath(file.path)}</span></span>` +
-        (entry.user ? `<span class="nsx-cc-summary">${inertTerms(text(entry.user))}</span>` : "") +
-      `</button>` +
-      diffDialog(dialogId, `<span class="font-mono">${escHtml(fullPath)}</span>`, body, close) +
-      `</article></li>`;
-    let node = root;
-    for (const label of commonTrail(file.items.map((item) => item.labels))) {
-      let child = node.children.get(label);
-      if (!child) node.children.set(label, child = { files: [], children: new Map() });
-      node = child;
-    }
-    node.files.push(card);
-  });
-  const list = (node: ChangeNode): string =>
-    [...node.children].map(([label, child]) =>
-      `<li class="nsx-cc-node"><p class="nsx-cc-feature">${text(label)}</p><ul class="nsx-cc-tree">${list(child)}</ul></li>`,
-    ).join("") + node.files.join("");
-  return sectionCard(
-    "codeChanges",
-    escHtml(t.codeChanges.title),
-    `<div class="nsx-cc"><ul class="nsx-cc-tree nsx-cc-root">${list(root)}</ul></div>`,
-    ' data-nsx-field="codeChanges"',
-  );
-}
+const hunkId = (path: string, line?: number) => `nsx-hunk-${normPath(path).replace(/[^\w]+/g, "-")}-${line ?? 0}`;
 
 function featureHunks(raw: unknown): EvidenceHunkRef[] {
   const out: EvidenceHunkRef[] = [];
@@ -587,7 +388,6 @@ function resolveEvidenceSupport(raw: unknown, t: Copy, opts: {
   hasFix: boolean;
   flows: EndToEndFlow[];
   hunkRefs: EvidenceHunkRef[];
-  coverage: CoverageResult | null;
 }): EvidenceSupport {
   const value = flatText(raw);
   if (!value) return { ok: false, label: "" };
@@ -622,20 +422,7 @@ function resolveEvidenceSupport(raw: unknown, t: Copy, opts: {
       normPath(h.path) === path && (line == null || h.line == null || h.line === line));
     const label = t.evidence.supportHunk(path, line);
     if (!matches.length) return { ok: false, label };
-    let href = "#sec-featureTree";
-    if (opts.coverage) {
-      outer: for (let fi = 0; fi < opts.coverage.main.length; fi++) {
-        const file = opts.coverage.main[fi];
-        for (let j = 0; j < file.items.length; j++) {
-          const item = file.items[j];
-          if (normPath(item.path) === path && (line == null || item.line == null || item.line === line)) {
-            href = `#nsx-cc-hunk-${fi}-${j}`;
-            break outer;
-          }
-        }
-      }
-    }
-    return { ok: true, label, href };
+    return { ok: true, label, href: `#${hunkId(matches[0].path, matches[0].line)}` };
   }
   return { ok: false, label: value };
 }
@@ -659,7 +446,6 @@ function looksLikeMediaUrl(url: string, kind: EvidenceKind): boolean {
 }
 
 async function normalizeEvidenceItems(raw: unknown, warnings: string[], t: Copy, opts: {
-  coverage: CoverageResult | null;
   flows: EndToEndFlow[];
   hunkRefs: EvidenceHunkRef[];
   hasProblem: boolean;
@@ -712,7 +498,6 @@ async function normalizeEvidenceItems(raw: unknown, warnings: string[], t: Copy,
       hasFix: opts.hasFix,
       flows: opts.flows,
       hunkRefs: opts.hunkRefs,
-      coverage: opts.coverage,
     });
     if (supportRaw && !support.ok)
       warnings.push(`${where}.supports: "${supportRaw}" does not point to problem, fix, an end-to-end step, or a feature hunk`);
@@ -1244,10 +1029,6 @@ function cleanChange(
     warnings.push(`featureTree: ${where} change needs text`);
     return null;
   }
-  if (rec.behavior == null)
-    warnings.push(
-      `featureTree: ${where} change has no behaviour before/after — add behavior with trigger, before, after, and evidence where you have it`,
-    );
   const behavior = normalizeBehaviorSet(rec.behavior, `${where} behavior`, code, warnings, {
     beforeState: kind === "added" ? "none" : "present",
     afterState: kind === "removed" ? "none" : "present",
@@ -1382,6 +1163,14 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
 
   const textOf = (value: string) => wrapConcepts(escHtml(value), concepts);
   let seq = 0;
+  const ids = new Set<string>();
+  // The first place a hunk shows as a node's own takes its id: evidence links there.
+  const idOf = (hunk: ShownHunk): string => {
+    const id = hunkId(hunk.path, hunk.line);
+    if (hunk.where || ids.has(id)) return "";
+    ids.add(id);
+    return ` id="${id}"`;
+  };
   const hunkBody = (change: FeatureChange) => {
     if (change.old != null || change.new != null) {
       const old = change.old != null ? `<del class="ft-old">${textOf(change.old)}</del>` : "";
@@ -1405,7 +1194,9 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
     const kinds = new Set(toneSource.filter(Boolean));
     const tone = kinds.size === 1 ? (FT_CLASS[[...kinds][0] ?? ""] ?? "") : "";
     const desc = node.changes.map(hunkBody).join(" ");
-    const face = desc ? `${textOf(node.label)} ${desc}` : textOf(node.label);
+    const gone = node.changes.length > 0 && node.changes.every((change) => change.kind === "removed");
+    const label = gone ? `<del>${textOf(node.label)}</del>` : textOf(node.label);
+    const face = desc ? `${label} ${desc}` : label;
     if (!hunks.length)
       return `<li class="ft-item"><div class="ft-row"><span class="${["ft-label", tone].filter(Boolean).join(" ")}"><span>${inertTerms(face)}</span></span></div>${kids}</li>`;
     const n = ++seq;
@@ -1422,10 +1213,13 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
       .filter(Boolean)
       .join("");
     const behaviorBlock = behaviorHtml ? `<div class="ft-behavior">${behaviorHtml}</div>` : "";
-    const items = hunks.map((hunk, i) => hunkItem(`ftc-${n}-views-${i}`, hunk, { where: hunk.where }, t, concepts)).join("");
+    const items = hunks.map((hunk, i) => hunkItem(
+      `ftc-${n}-views-${i}`, hunk, { where: hunk.where, cls: hunk.where ? "ft-nested" : "", attrs: idOf(hunk) }, t, concepts,
+    )).join("");
+    const summary = desc ? `<p class="ft-change text-sm">${desc}</p>` : "";
     return `<li class="ft-item"><div class="ft-row">` +
       `<button type="button" class="${["ft-trigger nsx-dlg-trigger button button--ghost button--sm", tone].filter(Boolean).join(" ")}" id="ftb-${n}" popovertarget="ftc-${n}" aria-haspopup="dialog"><span>${inertTerms(face)}</span></button>` +
-      diffDialog(`ftc-${n}`, textOf(node.label), `${behaviorBlock}<ul class="flex flex-col gap-4">${items}</ul>`, close) +
+      diffDialog(`ftc-${n}`, textOf(node.label), `${summary}${behaviorBlock}<ul class="flex flex-col gap-4">${items}</ul>`, close) +
       `</div>${kids}</li>`;
   };
   return `<div class="ftree-scroll"><ul class="ftree">${nodes.map(renderNode).join("")}</ul></div>`;
@@ -1907,10 +1701,8 @@ function warnCase(manifest: Manifest, spec: CaseSpec, warnings: string[]) {
   if (manifest.background != null && !show("background")) extra.push("background");
   if (manifest.problem != null && !show("problem")) extra.push("problem");
   if (manifest.fix != null && !show("fix")) extra.push("fix");
-  if (manifest.codeChanges != null && !show("codeChanges")) extra.push("codeChanges");
   if (manifest.behavior != null && !show("behavior")) extra.push("behavior");
   if (manifest.endToEndFlows != null && !show("endToEndFlows")) extra.push("endToEndFlows");
-  if (manifest.components != null && !show("components")) extra.push("components");
   if (Array.isArray(manifest.featureTree) && manifest.featureTree.length > 0 && !show("featureTree"))
     extra.push("featureTree");
   for (const key of ["creational", "structural", "behavioral"] as const) {
@@ -2026,8 +1818,6 @@ function normalizeEndToEnd(raw: unknown, code: CodeVersion, warnings: string[]):
         change = "same";
       }
       const trigger = flatText(sr.trigger);
-      if (change !== "same" && !trigger)
-        warnings.push(`${at}: touched step needs trigger — say the same condition that leads to the step before and after`);
       if (trigger) checkFeaturesOnly(`${at}.trigger`, [trigger], warnings);
       const before = flatText(sr.before);
       const afterRaw = flatText(sr.after);
@@ -2040,12 +1830,8 @@ function normalizeEndToEnd(raw: unknown, code: CodeVersion, warnings: string[]):
       };
       const beforeState = parseStepState(sr.beforeState, "beforeState", before !== "", change === "added" ? "none" : "present");
       const afterState = parseStepState(sr.afterState, "afterState", afterRaw !== "", change === "removed" ? "none" : "present");
-      if (change !== "same" && beforeState === "present" && !before)
-        warnings.push(`${at}: touched step needs before — say what was different before`);
       if (before) checkFeaturesOnly(`${at}.before`, [before], warnings);
       const after = afterRaw || (afterState === "present" ? plain : "");
-      if (change !== "same" && afterState === "present" && !after)
-        warnings.push(`${at}: missing after — say what happens now under this trigger`);
       if (afterRaw) checkFeaturesOnly(`${at}.after`, [afterRaw], warnings);
       const evidence = normalizeEvidence(sr.evidence, `${at}.evidence`, code, warnings);
       const behaviorUntraced = parseNotes(sr.untraced, `${at}.untraced`, warnings);
@@ -2097,7 +1883,6 @@ function renderEndToEnd(
   flows: EndToEndFlow[],
   t: Copy,
   concepts: Concept[],
-  stepComponents: Map<string, { id: string; name: string }[]> = new Map(),
   baseKnown = false,
 ): string {
   const branchTones = new Set(["main", "error", "wait", "retry"]);
@@ -2116,7 +1901,7 @@ function renderEndToEnd(
         tags.push(`<span class="nsx-j-tag${branchTone}">${escHtml(branchLabel)}</span>`);
       }
       const meta = tags.length ? `<div class="nsx-j-meta">${tags.join("")}</div>` : "";
-      const behavior = changed
+      const behavior = changed && (step.before || step.trigger)
         ? renderBehaviorCases(
           [{
             trigger: step.trigger,
@@ -2152,14 +1937,10 @@ function renderEndToEnd(
       const detail = detailParts.length
         ? `<details class="nsx-j-detail"><summary class="nsx-j-detail-summary">${escHtml(t.endToEnd.detail)}</summary><div class="nsx-j-detail-body">${detailParts.join("")}</div></details>`
         : "";
-      const linked = stepComponents.get(`${fi}:${si}`) ?? [];
-      const componentLinks = linked.length
-        ? `<div class="nsx-j-step-components"><span class="nsx-j-step-components-k">${escHtml(t.components.onStep)}:</span> ${linked.map((c) => `<a class="nsx-comp-link" href="#nsx-comp-${escAttr(c.id)}">${escHtml(c.name)}</a>`).join(", ")}</div>`
-        : "";
       return (
         `<li class="nsx-j-step${changed ? ` nsx-j-step--${step.change}` : ""}" id="nsx-flow-${fi}-step-${si}" data-change="${escHtml(step.change)}" data-branch="${escHtml(step.branch)}" data-nsx-field="endToEndFlows[${fi}].steps[${si}]">` +
         `<span class="nsx-j-num" aria-hidden="true">${si + 1}</span>` +
-        `<div class="nsx-j-body">${meta}<p class="nsx-j-plain">${text(step.plain)}</p>${behavior}${detail}${componentLinks}</div>` +
+        `<div class="nsx-j-body">${meta}<p class="nsx-j-plain">${text(step.plain)}</p>${behavior}${detail}</div>` +
         `</li>`
       );
     }).join("");
@@ -2178,243 +1959,6 @@ function renderEndToEnd(
   };
   const inner = `<div class="nsx-journey">${flows.map(flowHtml).join("")}</div>`;
   return sectionCard("endToEndFlows", escHtml(t.endToEnd.title), inner, ' data-nsx-field="endToEndFlows"');
-}
-
-function normalizeComponents(
-  raw: unknown,
-  flows: EndToEndFlow[],
-  graph: GraphModel | undefined,
-  warnings: string[],
-): ComponentModel[] {
-  if (raw == null) return [];
-  if (!Array.isArray(raw)) {
-    warnings.push("components: expected a list of components");
-    return [];
-  }
-  if (!raw.length) {
-    warnings.push("components: needs at least one component");
-    return [];
-  }
-  const graphNodeIds = new Set((graph?.nodes ?? []).map((n) => n.id));
-  const models: ComponentModel[] = [];
-  const seen = new Set<string>();
-  raw.forEach((item, i) => {
-    const where = `components[${i}]`;
-    if (!isObject(item)) {
-      warnings.push(`${where}: component is not an object`);
-      return;
-    }
-    const rec = item as Record<string, unknown>;
-    const id = String(rec.id ?? "").trim();
-    if (!id) warnings.push(`${where}: missing id — give the component a stable id for links`);
-    else if (seen.has(id)) warnings.push(`${where}: duplicate id "${id}"`);
-    else seen.add(id);
-    const plain = (key: string, hint: string): string => {
-      const value = String(rec[key] ?? "").replace(/\s+/g, " ").trim();
-      if (!value) warnings.push(`${where}: missing ${key} — ${hint}`);
-      else checkFeaturesOnly(`${where}.${key}`, [value], warnings);
-      return value;
-    };
-    const name = plain("name", "give the component an everyday name");
-    const what = plain("what", "say in one plain sentence what this component is and what job it does");
-    const receives = plain("receives", "say in plain words what it receives");
-    const handsOn = plain("handsOn", "say in plain words what it passes on");
-    let external = false;
-    if (rec.external != null) {
-      if (typeof rec.external !== "boolean") warnings.push(`${where}: external must be true or false`);
-      else external = rec.external;
-    }
-    let talksTo: string[] = [];
-    if (rec.talksTo == null) {
-      warnings.push(`${where}: missing talksTo — list the component ids it talks to, or []`);
-    } else if (!Array.isArray(rec.talksTo)) {
-      warnings.push(`${where}: talksTo must be a list of component ids`);
-    } else {
-      talksTo = rec.talksTo.map((v) => String(v ?? "").trim()).filter(Boolean);
-    }
-    let change = rec.change == null || rec.change === "" ? "same" : String(rec.change).trim().toLowerCase();
-    if (!END_CHANGES.has(change)) {
-      warnings.push(`${where}: change must be same, added, modified, or removed (got "${String(rec.change)}")`);
-      change = "same";
-    }
-    const before = String(rec.before ?? "").replace(/\s+/g, " ").trim();
-    if (change !== "same" && !before)
-      warnings.push(`${where}: touched component needs before — say what was different before`);
-    if (before) checkFeaturesOnly(`${where}.before`, [before], warnings);
-    let detail = "";
-    if (rec.detail != null) {
-      if (typeof rec.detail !== "string") warnings.push(`${where}: detail must be an HTML fragment string`);
-      else detail = rec.detail.trim();
-    }
-    if (!detail)
-      warnings.push(`${where}: missing detail — add the real name, file and main functions in the technical detail`);
-    const terms: EndToEndTerm[] = [];
-    if (rec.terms != null && !Array.isArray(rec.terms))
-      warnings.push(`${where}: terms must be a list of {term, explain}`);
-    if (Array.isArray(rec.terms)) {
-      rec.terms.forEach((termRaw, k) => {
-        const at = `${where}.terms[${k}]`;
-        if (!isObject(termRaw)) {
-          warnings.push(`${at}: term is not an object`);
-          return;
-        }
-        const tr = termRaw as Record<string, unknown>;
-        const term = String(tr.term ?? "").trim();
-        const explain = String(tr.explain ?? "").replace(/\s+/g, " ").trim();
-        if (!term) warnings.push(`${at}: missing term`);
-        if (!explain) warnings.push(`${at}: missing explain — say what the term means in everyday words`);
-        if (term && explain) terms.push({ term, explain });
-      });
-    }
-    if (detail && terms.length === 0)
-      warnings.push(`${where}: detail needs terms — explain each technical term in place in everyday words`);
-    const flowSteps: ComponentStepLink[] = [];
-    if (rec.flowSteps != null && !Array.isArray(rec.flowSteps))
-      warnings.push(`${where}: flowSteps must be a list of {flow, step}`);
-    if (Array.isArray(rec.flowSteps)) {
-      rec.flowSteps.forEach((link, k) => {
-        const at = `${where}.flowSteps[${k}]`;
-        if (!isObject(link)) {
-          warnings.push(`${at}: link is not an object`);
-          return;
-        }
-        const lr = link as Record<string, unknown>;
-        const flow = Number(lr.flow);
-        const step = Number(lr.step);
-        if (!Number.isInteger(flow) || !Number.isInteger(step) || flow < 0 || step < 0) {
-          warnings.push(`${at}: flow and step must be zero-based integers`);
-          return;
-        }
-        flowSteps.push({ flow, step });
-      });
-    }
-    const graphNodes: string[] = [];
-    if (rec.graphNodes != null && !Array.isArray(rec.graphNodes))
-      warnings.push(`${where}: graphNodes must be a list of graph node ids`);
-    if (Array.isArray(rec.graphNodes))
-      rec.graphNodes.forEach((idRaw, k) => {
-        const nodeId = String(idRaw ?? "").trim();
-        if (nodeId) graphNodes.push(nodeId);
-        else warnings.push(`${where}.graphNodes[${k}]: empty node id`);
-      });
-    const untraced: string[] = [];
-    const u = rec.untraced;
-    if (typeof u === "string") {
-      const note = u.replace(/\s+/g, " ").trim();
-      if (note) {
-        untraced.push(note);
-        checkFeaturesOnly(`${where}.untraced[0]`, [note], warnings);
-      }
-    } else if (Array.isArray(u)) {
-      u.forEach((noteRaw, k) => {
-        const note = String(noteRaw ?? "").replace(/\s+/g, " ").trim();
-        if (note) {
-          untraced.push(note);
-          checkFeaturesOnly(`${where}.untraced[${k}]`, [note], warnings);
-        } else warnings.push(`${where}.untraced[${k}]: empty note — say what was not traced`);
-      });
-    } else if (u != null) {
-      warnings.push(`${where}: untraced must be a sentence or a list of sentences`);
-    }
-    models.push({
-      id, name, what, receives, handsOn, talksTo, external,
-      change: change as ComponentModel["change"], before, flowSteps, graphNodes,
-      detail: detail || undefined, terms, untraced,
-    });
-  });
-  const ids = new Set(models.map((m) => m.id).filter(Boolean));
-  models.forEach((model, i) => {
-    const where = `components[${i}]`;
-    for (const target of model.talksTo)
-      if (!ids.has(target)) warnings.push(`${where}.talksTo: "${target}" is not a component id`);
-    model.flowSteps.forEach((link, k) => {
-      if (link.flow >= flows.length)
-        warnings.push(`${where}.flowSteps[${k}]: flow ${link.flow} is out of range (${flows.length} flows exist)`);
-      else if (link.step >= flows[link.flow].steps.length)
-        warnings.push(`${where}.flowSteps[${k}]: step ${link.step} is out of range in flow ${link.flow}`);
-    });
-    model.graphNodes.forEach((nodeId, k) => {
-      if (!graphNodeIds.has(nodeId))
-        warnings.push(`${where}.graphNodes[${k}]: "${nodeId}" is not a graph node`);
-    });
-    if (!model.flowSteps.length && !model.graphNodes.length)
-      warnings.push(`${where}: link at least one flow step or diagram node where this component appears`);
-  });
-  return models;
-}
-
-function renderComponents(
-  models: ComponentModel[],
-  t: Copy,
-  concepts: Concept[],
-  flows: EndToEndFlow[],
-  graph: GraphModel | undefined,
-): string {
-  const text = (value: string) => wrapConcepts(escHtml(value), concepts);
-  const byId = new Map(models.map((m) => [m.id, m]));
-  const nodeLabel = new Map((graph?.nodes ?? []).map((n) => [n.id, n.label]));
-  const cards = models.map((model, i) => {
-    const changed = model.change !== "same";
-    const tags: string[] = [];
-    if (changed)
-      tags.push(
-        `<span class="nsx-j-tag nsx-j-tag--${model.change}">${escHtml(t.endToEnd.changed)} · ${escHtml(t.groups[model.change] ?? model.change)}</span>`,
-      );
-    if (model.external)
-      tags.push(`<span class="nsx-j-tag nsx-j-tag--external">${escHtml(t.components.external)}</span>`);
-    const meta = tags.length ? `<div class="nsx-j-meta">${tags.join("")}</div>` : "";
-    const before = model.before
-      ? `<p class="nsx-comp-before"><span class="nsx-comp-before-k">${escHtml(t.endToEnd.before)}</span> ${text(model.before)}</p>`
-      : "";
-    const talks = model.talksTo.length
-      ? model.talksTo
-          .map((id) => `<a class="nsx-comp-link" href="#nsx-comp-${escAttr(id)}">${escHtml(byId.get(id)?.name || id)}</a>`)
-          .join(", ")
-      : escHtml(t.components.none);
-    const flowLinks = model.flowSteps
-      .map(({ flow, step }) => {
-        const title = flows[flow]?.title ?? `flow ${flow}`;
-        return `<a class="nsx-comp-link" href="#nsx-flow-${flow}-step-${step}">${escHtml(title)} › ${escHtml(t.components.step)} ${step + 1}</a>`;
-      })
-      .join(" ");
-    const nodeLinks = model.graphNodes
-      .map((id) => `<a class="nsx-comp-link" href="#sec-graph" data-graph-node="${escAttr(id)}">${escHtml(nodeLabel.get(id) ?? id)}</a>`)
-      .join(" ");
-    const appears = [flowLinks, nodeLinks].filter(Boolean).join(" ");
-    const links = appears
-      ? `<p class="nsx-comp-links"><span class="nsx-comp-links-k">${escHtml(t.components.appearsIn)}:</span> ${appears}</p>`
-      : "";
-    const detailParts: string[] = [];
-    if (model.detail)
-      detailParts.push(
-        `<div class="typography-prose nsx-prose nsx-j-detail-prose">${wrapConcepts(model.detail, concepts)}</div>`,
-      );
-    if (model.terms.length) {
-      const terms = model.terms
-        .map((term) => `<div class="nsx-j-term"><dt>${escHtml(term.term)}</dt><dd>${escHtml(term.explain)}</dd></div>`)
-        .join("");
-      detailParts.push(
-        `<p class="nsx-j-terms-head">${escHtml(t.endToEnd.terms)}</p><dl class="nsx-j-terms">${terms}</dl>`,
-      );
-    }
-    const detail = detailParts.length
-      ? `<details class="nsx-j-detail nsx-comp-detail"><summary class="nsx-j-detail-summary">${escHtml(t.endToEnd.detail)}</summary><div class="nsx-j-detail-body">${detailParts.join("")}</div></details>`
-      : "";
-    const untraced = model.untraced.length
-      ? `<p class="nsx-comp-untraced"><span class="nsx-comp-untraced-k">${escHtml(t.endToEnd.untraced)}:</span> ${model.untraced.map(text).join("; ")}</p>`
-      : "";
-    return (
-      `<article class="nsx-comp${changed ? ` nsx-comp--${model.change}` : ""}" id="nsx-comp-${escAttr(model.id)}" data-change="${escHtml(model.change)}" data-nsx-field="components[${i}]">` +
-      `<div class="nsx-comp-head"><h3 class="nsx-comp-name">${text(model.name)}</h3>${meta}</div>` +
-      `<p class="nsx-comp-what"><span class="nsx-comp-what-k">${escHtml(t.components.what)}:</span> ${text(model.what)}</p>` +
-      `<dl class="nsx-comp-grid">` +
-      `<div class="nsx-comp-field"><dt>${escHtml(t.components.receives)}</dt><dd>${text(model.receives)}</dd></div>` +
-      `<div class="nsx-comp-field"><dt>${escHtml(t.components.handsOn)}</dt><dd>${text(model.handsOn)}</dd></div>` +
-      `<div class="nsx-comp-field"><dt>${escHtml(t.components.talksTo)}</dt><dd>${talks}</dd></div>` +
-      `</dl>${before}${links}${detail}${untraced}</article>`
-    );
-  }).join("");
-  return sectionCard("components", escHtml(t.components.title), `<div class="nsx-components">${cards}</div>`, ' data-nsx-field="components"');
 }
 
 function renderCoverage(result: CoverageResult, t: Copy): string {
@@ -2484,13 +2028,13 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   }
   if (spec && code.target && show("background") && manifest.background == null) {
     console.error(
-      "background: missing — required for an explanation with a target; add product, users, area, problem, and plain terms for a reader who knows nothing about the project",
+      "background: missing — required for an explanation with a target; add the product and plain terms for a reader who knows nothing about the project",
     );
     process.exit(2);
   }
   if (spec && code.target && show("problem") && manifest.problem == null) {
     console.error(
-      "problem: missing — required near the top of an explanation with a target; add what was wrong or missing, who saw it, when, and the cause (or say the cause cannot be established)",
+      "problem: missing — required near the top of an explanation with a target; add what was wrong or missing (who saw it and when) and the cause (or say the cause cannot be established)",
     );
     process.exit(2);
   }
@@ -2507,23 +2051,6 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const background = show("background") ? normalizeBackground(manifest.background, warnings) : null;
   const problem = show("problem") ? normalizeProblem(manifest.problem, warnings) : null;
   const fix = show("fix") ? normalizeFix(manifest.fix, warnings) : null;
-  const codeChanges = show("codeChanges") ? normalizeCodeChanges(manifest.codeChanges, warnings) : new Map<string, CodeChangeEntry>();
-  if (coverage && show("codeChanges")) {
-    if (manifest.codeChanges == null && coverage.main.length) {
-      console.error(
-        "codeChanges: missing — required with coverage; add {path, what, why} for every changed main source file",
-      );
-      process.exit(2);
-    }
-    const missing = coverage.main.filter((file) => !codeChangeEntry(codeChanges, file));
-    if (missing.length) {
-      for (const file of missing)
-        console.error(
-          `codeChanges: missing ${file.path} — add {path, what, why} so its real diff and hunk explanations show near the top`,
-        );
-      process.exit(2);
-    }
-  }
   const behaviorSet = show("behavior")
     ? normalizeBehaviorSet(manifest.behavior, "behavior", code, warnings)
     : { cases: [], untraced: [] };
@@ -2539,7 +2066,6 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const endToEndFlows = show("endToEndFlows") ? normalizeEndToEnd(manifest.endToEndFlows, code, warnings) : [];
   const evidenceItems = show("evidence")
     ? await normalizeEvidenceItems(manifest.evidence, warnings, t, {
-        coverage,
         flows: endToEndFlows,
         hunkRefs: featureHunks(manifest.featureTree),
         hasProblem: Boolean(problem),
@@ -2554,31 +2080,13 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
       if (step.detail) endToEndDetails.push({ field: `endToEndFlows[${i}].steps[${j}].detail`, html: step.detail });
     }),
   );
-  const components = show("components")
-    ? normalizeComponents(manifest.components, endToEndFlows, graphModel, warnings)
-    : [];
-  const componentDetails: { field: string; html: string }[] = [];
-  components.forEach((component, i) => {
-    if (component.detail) componentDetails.push({ field: `components[${i}].detail`, html: component.detail });
-  });
-  const stepComponents = new Map<string, { id: string; name: string }[]>();
-  components.forEach((component) => {
-    component.flowSteps.forEach(({ flow, step }) => {
-      const key = `${flow}:${step}`;
-      const list = stepComponents.get(key) ?? [];
-      if (!list.some((entry) => entry.id === component.id)) list.push({ id: component.id, name: component.name });
-      stepComponents.set(key, list);
-    });
-  });
   if (background) {
     const plainText = (html: string) => stripTags(html.replace(/<span\b[^>]*class=["'][^"']*\bref\b[^"']*["'][^>]*>[\s\S]*?<\/span>/g, ""));
     const plainFields: { where: string; text: string }[] = [
-      { where: "background", text: [background.product, background.users, background.area, background.problem].join(" ") },
+      { where: "background", text: background.product },
       ...background.terms.map((term) => ({ where: "background.terms explain", text: term.explain })),
       ...problem ? [
         { where: "problem.what", text: problem.what },
-        { where: "problem.who", text: problem.who },
-        { where: "problem.when", text: problem.when },
         ...(problem.cause ? [{ where: "problem.cause", text: problem.cause }] : []),
       ] : [],
       ...fix ? [
@@ -2586,7 +2094,6 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
         { where: "fix.why", text: fix.why },
       ] : [],
       { where: "oneLiner", text: plainText(manifest.oneLiner ?? "") },
-      { where: "plainTerms", text: plainText(manifest.plainTerms ?? "") },
       ...behaviorSet.cases.flatMap((c, i) => [
         { where: `behavior.cases[${i}].trigger`, text: c.trigger },
         { where: `behavior.cases[${i}].before`, text: c.before },
@@ -2605,14 +2112,6 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
         ]),
         ...flow.untraced.map((note, k) => ({ where: `endToEndFlows[${i}].untraced[${k}]`, text: note })),
       ]),
-      ...components.flatMap((c, i) => [
-        { where: `components[${i}].name`, text: c.name },
-        { where: `components[${i}].what`, text: c.what },
-        { where: `components[${i}].receives`, text: c.receives },
-        { where: `components[${i}].handsOn`, text: c.handsOn },
-        { where: `components[${i}].before`, text: c.before },
-        ...c.untraced.map((note, k) => ({ where: `components[${i}].untraced[${k}]`, text: note })),
-      ]),
     ];
     checkUnexplainedTerms(plainFields, background.terms, warnings);
   }
@@ -2620,9 +2119,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   // Every file a reference points at: .ref spans in the sections this case shows.
   const fragments = [
     manifest.oneLiner,
-    show("plainTerms") ? manifest.plainTerms : "",
     ...endToEndDetails.map((d) => d.html),
-    ...componentDetails.map((d) => d.html),
     problem?.technical,
     fix?.technical,
     lensOn("creational") ? manifest.lenses?.creational : "",
@@ -2684,92 +2181,76 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
 
   const oneLiner = wrapConcepts(manifest.oneLiner ?? "", concepts);
   const close = SHARED_COPY[lang].close;
-  const backgroundSection = show("background") && background ? renderBackground(background, t, concepts) : "";
-  const termsSection = show("background") && background ? renderTerms(background, t, concepts) : "";
-  const problemSection = show("problem") && problem ? renderProblem(problem, t, concepts) : "";
-  const fixSection = show("fix") && fix ? renderFix(fix, t, concepts) : "";
-  const codeChangesSection = show("codeChanges") && coverage?.main.length ? renderCodeChanges(codeChanges, coverage, t, concepts, close) : "";
+  const overviewSection = renderOverview(background, problem, fix, t, concepts);
+  const termsSection = background ? renderTerms(background, t, concepts) : "";
   const evidenceSection = show("evidence") ? renderEvidenceSection(evidenceItems, t) : "";
   const behaviorSection = show("behavior") ? renderBehaviorSection(behaviorSet, t, concepts, Boolean(code.target)) : "";
   const endToEndSection = show("endToEndFlows") && endToEndFlows.length
-    ? renderEndToEnd(endToEndFlows, t, concepts, stepComponents, Boolean(code.target))
-    : "";
-  const componentsSection = show("components") && components.length
-    ? renderComponents(components, t, concepts, endToEndFlows, graphModel)
+    ? renderEndToEnd(endToEndFlows, t, concepts, Boolean(code.target))
     : "";
   const coverageSection = coverage ? renderCoverage(coverage, t) : "";
   const featureTree = show("featureTree") ? renderTree(manifest.featureTree, t, concepts, code, warnings, close) : "";
-  const plain = show("plainTerms") ? wrapConcepts(manifest.plainTerms || "", concepts) : "";
-  const creational = lensOn("creational") ? wrapConcepts(manifest.lenses?.creational || "", concepts) : "";
-  const structural = lensOn("structural") ? wrapConcepts(manifest.lenses?.structural || "", concepts) : "";
-  const behavioral = lensOn("behavioral") ? wrapConcepts(manifest.lenses?.behavioral || "", concepts) : "";
   const testsSection = show("testResults") ? renderTestResults(manifest.testResults, t.tests) : "";
   const editsSection = show("edits") ? renderEdits(manifest.edits, t.edits, warnings) : "";
   const skippedSection = show("skipped") ? renderSkipped(manifest.skipped, t.skipped, warnings) : "";
   const reviewSection = show("review") ? renderReview(manifest.review, t.review, concepts, warnings) : "";
 
-  const nav: { id: string; title: string }[] = [];
-  const block = (field: string, heading: string, inner: string) => {
-    const id = field.replace(".", "-");
-    return sectionCard(id, heading, inner, ` data-nsx-field="${field}"`);
-  };
   const prose = (html: string) => `<div class="typography-prose nsx-prose">${html}</div>`;
-  const lensEntry = (key: "creational" | "structural" | "behavioral", title: string, text: string): [string, string, string] =>
-    [`lenses-${key}`, title, lensOn(key) ? block(`lenses.${key}`, escHtml(title), prose(text)) : ""];
-  const backgroundEntry: [string, string, string] = ["background", t.background.title, backgroundSection];
-  const termsEntry: [string, string, string] = ["terms", t.background.terms, termsSection];
-  const problemEntry: [string, string, string] = ["problem", t.problem.title, problemSection];
-  const fixEntry: [string, string, string] = ["fix", t.fix.title, fixSection];
-  const codeChangesEntry: [string, string, string] = ["codeChanges", t.codeChanges.title, codeChangesSection];
-  const evidenceEntry: [string, string, string] = ["evidence", t.evidence.title, evidenceSection];
-  const plainEntry: [string, string, string] =
-    ["plainTerms", t.plain, show("plainTerms") ? block("plainTerms", t.plain, prose(plain)) : ""];
-  const behaviorEntry: [string, string, string] = ["behavior", t.behavior.title, behaviorSection];
-  const endToEndEntry: [string, string, string] = ["endToEndFlows", t.endToEnd.title, endToEndSection];
-  const componentsEntry: [string, string, string] = ["components", t.components.title, componentsSection];
-  const codeEntries: [string, string, string][] = ([
-    ["featureTree", t.features, show("featureTree") ? block("featureTree", t.features, featureTree) : ""],
-    ["coverage", t.coverage.title, coverageSection],
-    lensEntry("creational", t.lenses.creational, creational),
-    lensEntry("structural", t.lenses.structural, structural),
-    lensEntry("behavioral", t.lenses.behavioral, behavioral),
-    ["graph", t.diagram, show("graph") ? block("graph", t.diagram, `<div class="lens-diagram rounded-2xl"><script class="graph-model" type="application/json">${escJson(graph)}</script></div>`) : ""],
-    ["flows", t.flows, flowsSection],
-  ] as [string, string, string][]).filter((entry) => Boolean(entry[2]));
-  const tailEntries: [string, string, string][] = ([
-    ["review", t.review.title, reviewSection],
+  const lenses = (["creational", "structural", "behavioral"] as const).filter(lensOn).map((key) => ({
+    key, html: wrapConcepts(manifest.lenses?.[key] || "", concepts),
+  }));
+  const lensSection = lenses.length
+    ? sectionCard("lenses", t.lensesTitle, lenses.map(({ key, html }) =>
+      `<div id="sec-lenses-${key}" data-nsx-field="lenses.${key}"><h3 class="text-base font-semibold">${escHtml(t.lenses[key])}</h3>${prose(html)}</div>`).join(""))
+    : "";
+  const graphSection = show("graph")
+    ? sectionCard("graph", t.diagram, `<div class="lens-diagram rounded-2xl"><script class="graph-model" type="application/json">${escJson(graph)}</script></div>`, ' data-nsx-field="graph"')
+    : "";
+
+  // Four tabs, in the order a reader asks: what is this, what changes for them, how the code does it,
+  // how we know. A tab with nothing in it is left out.
+  type Entry = [string, string, string];
+  const group = (entries: Entry[]) => entries.filter((entry) => Boolean(entry[2]));
+  const overview = group([["overview", t.overview, overviewSection], ["terms", t.background.terms, termsSection]]);
+  const change = group([
+    ["behavior", t.behavior.title, behaviorSection],
+    ["endToEndFlows", t.endToEnd.title, endToEndSection],
     ["edits", t.edits, editsSection],
+  ]);
+  const readers = group([
+    ["featureTree", t.features, featureTree ? sectionCard("featureTree", t.features, featureTree, ' data-nsx-field="featureTree"') : ""],
+    ["coverage", t.coverage.title, coverageSection],
     ["skipped", t.skipped, skippedSection],
+    ["lenses", t.lensesTitle, lensSection],
+    ["graph", t.diagram, graphSection],
+    ["flows", t.flows, flowsSection],
+  ]);
+  const checks = group([
+    ["review", t.review.title, reviewSection],
+    ["evidence", t.evidence.title, evidenceSection],
     ["plan", t.plan.title, planSection ?? ""],
     ["testResults", t.tests.title, testsSection],
-  ] as [string, string, string][]).filter((entry) => Boolean(entry[2]));
-  const codeGroup = codeEntries.length
-    ? `<div class="nsx-code-readers flex flex-col gap-4 md:gap-6" data-nsx-group="code-readers">
-  <h2 class="card__title text-lg font-semibold">${escHtml(t.codeReaders)}</h2>
-  ${codeEntries.map(([, , html]) => html).join("\n  ")}
-</div>`
-    : "";
-  for (const [id, title, html] of [backgroundEntry, termsEntry, problemEntry, fixEntry, codeChangesEntry, evidenceEntry, plainEntry, behaviorEntry, endToEndEntry, componentsEntry, ...codeEntries, ...tailEntries])
-    if (html) nav.push({ id: `sec-${id}`, title });
-  // Written last, from the sections that exist; shown right after the background.
-  const howToSection = renderHowToReview(nav, lang, show("testResults") || spec?.id === "change");
-  nav.splice((backgroundSection ? 1 : 0) + (termsSection ? 1 : 0), 0, { id: "sec-howToReview", title: howToTitle(lang) });
-  const sections = [
-    backgroundEntry[2], termsSection, howToSection, problemEntry[2], fixEntry[2], codeChangesEntry[2], evidenceEntry[2], plainEntry[2], behaviorEntry[2], endToEndEntry[2], componentsEntry[2], codeGroup,
-    ...tailEntries.map(([, , html]) => html),
-  ]
-    .filter(Boolean)
-    .join("\n  ");
+  ]);
+  // Written last, from the sections that exist.
+  const listed = [...overview, ...change, ...readers, ...checks].map(([id, title]) => ({ id: `sec-${id}`, title }));
+  if (overview.length)
+    overview.push(["howToReview", howToTitle(lang), renderHowToReview(listed, lang, show("testResults") || spec?.id === "change")]);
+  const html = (entries: Entry[]) => entries.map((entry) => entry[2]).join("\n  ");
+  const { sections, nav } = pageTabs([
+    { id: "overview", title: t.tabs.overview, html: html(overview) },
+    { id: "change", title: t.tabs.change, html: html(change) },
+    {
+      id: "code", title: t.codeReaders,
+      // The heading stays for paper and for a reader without script, who get no tabs.
+      html: readers.length
+        ? `<div class="nsx-code-readers flex flex-col gap-4 md:gap-6" data-nsx-group="code-readers">\n  <h2 class="card__title text-lg font-semibold">${escHtml(t.codeReaders)}</h2>\n  ${html(readers)}\n  </div>`
+        : "",
+    },
+    { id: "checks", title: t.tabs.checks, html: html(checks) },
+  ]);
 
   checkFeaturesOnly("oneLiner", [stripTags(manifest.oneLiner || "")], warnings);
   if (show("featureTree")) checkFeaturesOnly("featureTree", treeTexts(manifest.featureTree), warnings);
-  if (show("plainTerms")) {
-    checkFeaturesOnly("plainTerms", [stripTags(manifest.plainTerms || "")], warnings);
-    if (/class="ref"/.test(manifest.plainTerms || ""))
-      warnings.push(
-        `plainTerms: .ref spans are technical naming — plain terms stay features-only; move refs to the lenses`,
-      );
-  }
   if (fragments.some((frag) => /class\s*=\s*["'][^"']*\bterm\b/.test(String(frag))))
     warnings.push(
       `hand-written .term span — list the word in concepts and let render wrap it`,
@@ -2786,7 +2267,6 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
 
   const bareFields: [string, string | undefined][] = [["oneLiner", manifest.oneLiner]];
   for (const detail of endToEndDetails) bareFields.push([detail.field, detail.html]);
-  for (const detail of componentDetails) bareFields.push([detail.field, detail.html]);
   if (problem?.technical) bareFields.push(["problem.technical", problem.technical]);
   if (fix?.technical) bareFields.push(["fix.technical", fix.technical]);
   if (lensOn("creational")) bareFields.push(["lenses.creational", manifest.lenses?.creational]);
@@ -2804,14 +2284,14 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     note: targetNote(code.target, t),
     ui: { plain: t.plain },
     css: [
-      backgroundSection || problemSection || fixSection ? BACKGROUND_CSS + PROBLEM_FIX_CSS : "",
-      problemSection || fixSection || codeChangesSection || featureTree ? VIEWS_CSS : "",
-      codeChangesSection ? CODE_CHANGES_CSS : "",
+      overviewSection || termsSection ? BACKGROUND_CSS + PROBLEM_FIX_CSS : "",
+      overviewSection || featureTree ? VIEWS_CSS : "",
       evidenceSection ? EVIDENCE_CSS : "",
-      endToEndSection || componentsSection ? END_TO_END_CSS + COMPONENT_CSS : "",
+      endToEndSection ? END_TO_END_CSS : "",
       behaviorSection || featureTree || endToEndSection ? BEHAVIOR_CSS : "",
+      coverageSection ? COVERAGE_CSS : "",
     ].filter(Boolean).join("") || undefined,
-    prose: [oneLiner, problemSection, fixSection, codeChangesSection, backgroundSection, termsSection, behaviorSection, endToEndSection, componentsSection, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],
+    prose: [oneLiner, overviewSection, termsSection, behaviorSection, endToEndSection, featureTree, lensSection, reviewSection, editsSection],
     labels,
     refFragments: fragments,
     afterWrite: () => checkBareCode(bareFields, warnings),

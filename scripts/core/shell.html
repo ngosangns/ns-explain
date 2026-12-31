@@ -13,16 +13,13 @@
 @@NSX_EXTRA_HEAD@@@@NSX_CSS@@
 </head>
 <body class="bg-background font-sans text-foreground antialiased@@NSX_BODY_CLASS@@">
-<div class="flex min-h-dvh">
-  @@NSX_SIDEBAR@@
-  <div class="flex min-w-0 flex-1 flex-col">
+<div class="flex min-h-dvh flex-col">
     @@NSX_TOPBAR@@
     <main class="flex flex-1 flex-col outline-none">
       <div class="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-4 p-4 pb-24 md:gap-6 md:p-8 md:pb-24">
         @@NSX_BODY@@
       </div>
     </main>
-  </div>
 </div>
 <script id="file-store" type="application/json">@@NSX_FILE_STORE@@</script>
 <script id="nsx-concepts" type="application/json">@@NSX_CONCEPTS@@</script>

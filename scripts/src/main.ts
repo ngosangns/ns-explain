@@ -3,10 +3,12 @@ import { mountDiagrams } from "./diagram.ts";
 import { mountDiffDialogs, mountViewTabs } from "./dialogs.ts";
 import { mountLang } from "./lang.ts";
 import { mountPage } from "./page.ts";
+import { mountPages } from "./pages.ts";
 import { mountFolds } from "./reveal.ts";
 
 function boot(): void {
   mountPage();
+  mountPages();
   mountDiffDialogs();
   mountViewTabs();
   mountDiagrams();

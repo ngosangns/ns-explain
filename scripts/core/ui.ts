@@ -18,10 +18,8 @@ export function chipSpan(cls: string, text: string): string {
  * summary (background, problem, fix, plain terms) and the places where the reader has to act.
  */
 const FOLDS = new Set([
-  "terms", "behavior", "endToEndFlows", "review", "edits",
-  "howToReview", "evidence", "components", "featureTree", "coverage",
-  "lenses-creational", "lenses-structural", "lenses-behavioral",
-  "graph", "flows", "skipped", "plan", "testResults",
+  "terms", "howToReview", "endToEndFlows", "coverage", "lenses", "graph", "flows",
+  "testResults", "evidence", "plan",
   // Planner.
   "revision", "goals", "decision-matrix", "starting", "research", "risks", "charts",
 ]);
@@ -60,6 +58,22 @@ export function sectionCard(id: string, title: string, inner: string, extra = ""
   return `<section id="sec-${id}" class="${classes}"${extra}>
     ${body}
   </section>`;
+}
+
+/** One tab of the page: a set of sections a reader opens together. */
+export interface PageTab { id: string; title: string; html: string }
+
+/**
+ * The page's tabs. The shell draws the tab list from `nav`. Without script, and on paper, every page shows,
+ * one under the other. An empty tab is left out.
+ */
+export function pageTabs(tabs: PageTab[]): { sections: string; nav: { id: string; title: string }[] } {
+  const kept = tabs.filter((tab) => tab.html);
+  return {
+    sections: kept.map((tab) =>
+      `<div class="nsx-page flex flex-col gap-4 md:gap-6" id="page-${tab.id}">\n  ${tab.html}\n  </div>`).join("\n  "),
+    nav: kept.map((tab) => ({ id: tab.id, title: tab.title })),
+  };
 }
 
 export interface View { key: "user" | "technical"; label: string; html: string; attrs?: string }

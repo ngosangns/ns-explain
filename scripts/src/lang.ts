@@ -1,9 +1,9 @@
 // The language tabs of a bilingual page. Everything language-dependent in the runtime listens to `ns:lang`.
+import { selectPage } from "./pages.ts";
 
 interface LangUi {
   title?: string;
   close?: string;
-  sections?: string;
 }
 
 const panels = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[data-nsx-panel]")];
@@ -36,7 +36,6 @@ export function activate(lang: string | undefined): void {
   document.documentElement.lang = lang;
   if (ui.title) document.title = ui.title;
   if (ui.close) for (const button of document.querySelectorAll(".file-head .close-button")) button.setAttribute("aria-label", ui.close);
-  for (const label of document.querySelectorAll(".nsx-sections-label")) label.textContent = ui.sections ?? label.textContent;
   try {
     localStorage.setItem(storeKey(), lang);
   } catch {
@@ -45,18 +44,16 @@ export function activate(lang: string | undefined): void {
   document.dispatchEvent(new CustomEvent("ns:lang", { detail: { lang } }));
 }
 
-/** Switch from a tab, and keep the reader at the section that was at the top of the screen. */
+/** Switch from a language tab, and stay on the same page tab. */
 function choose(lang: string | undefined): void {
   const from = panels().find((p) => !p.hidden);
-  const bar = document.querySelector(".nsx-tabs")?.getBoundingClientRect().bottom ?? 0;
-  const at = scrollY > 0
-    ? [...(from?.querySelectorAll<HTMLElement>("section[id]") ?? [])].find((s) => s.getBoundingClientRect().bottom > bar + 40)
-    : undefined;
+  const open = from?.querySelector<HTMLElement>(".nsx-page.is-active");
   activate(lang);
   const to = panels().find((p) => !p.hidden);
-  if (!at || !from || !to || from === to) return;
-  const id = at.id.slice((from.dataset.nsxPrefix ?? "").length);
-  document.getElementById((to.dataset.nsxPrefix ?? "") + id)?.scrollIntoView();
+  if (!open || !from || !to || from === to) return;
+  const id = open.id.slice((from.dataset.nsxPrefix ?? "").length);
+  const same = document.getElementById((to.dataset.nsxPrefix ?? "") + id);
+  if (same) selectPage(same);
 }
 
 export function mountLang(): void {

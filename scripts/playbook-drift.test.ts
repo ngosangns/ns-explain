@@ -102,7 +102,8 @@ describe("playbook schema matches the renderer", () => {
     expect(REVIEWER_L10N.en.lenses).toEqual({ creational: "Creational", structural: "Structural", behavioral: "Behavioral" });
     const src = read("templates/reviewer/index.ts");
     for (const key of ["creational", "structural", "behavioral"])
-      expect(src).toContain(`t.lenses.${key}`);
+      expect(src).toContain(`"${key}"`);
+    expect(src).toContain("t.lenses[key]");
   });
 
   test("planner and reviewer UI copy both define the plain popover label", () => {
@@ -162,8 +163,6 @@ describe("playbook schema matches the renderer", () => {
       "### End-to-end flow in the HTML",
       "`endToEndFlows`",
       "`terms`",
-      "### Components in the HTML",
-      "`components`",
       "Coverage is enforced",
       "catch-all",
       "`coverage: <path>:<line range> is not covered by",
@@ -177,9 +176,7 @@ describe("playbook schema matches the renderer", () => {
       "unknown host shows the text without a link",
       "### Background for a reader who knows nothing",
       "### Problem and fix",
-      "### Code changes in main source files",
       "### Evidence in the HTML",
-      "`codeChanges`",
       "`evidence`",
       "causeState",
       "Never upload anything anywhere",
@@ -188,6 +185,9 @@ describe("playbook schema matches the renderer", () => {
       "fresh reader subagent with only the exported HTML",
     ]) expect(skill).toContain(text);
     expect(skill).not.toContain("pseudocode flows in chat");
+    for (const md of [skill, read("templates/reviewer/playbook.md"), read("playbook-shared.md"), read("../README.md")])
+      for (const removed of ["codeChanges", "plainTerms", "components[]", "| `components` |"])
+        expect(md).not.toContain(removed);
     const reviewerMd = read("templates/reviewer/playbook.md");
     const sharedMd = read("playbook-shared.md");
     for (const md of [reviewerMd, sharedMd]) {
@@ -198,7 +198,6 @@ describe("playbook schema matches the renderer", () => {
     expect(reviewerMd).not.toContain("one entry per flow block from the chat reply");
     expect(reviewerMd).toContain("HTML only; never paste it into chat");
     expect(reviewerMd).toContain("`endToEndFlows`");
-    expect(reviewerMd).toContain("`components`");
     expect(reviewerMd).toContain("Coverage is enforced");
     expect(reviewerMd).toContain("catch-all");
     expect(reviewerMd).toContain("exits with code 2");
@@ -208,7 +207,6 @@ describe("playbook schema matches the renderer", () => {
     expect(reviewerMd).toContain("`pr` / `mr`");
     expect(reviewerMd).toContain("Credentials are stripped");
     expect(reviewerMd).toContain("`background`");
-    expect(reviewerMd).toContain("`codeChanges`");
     expect(reviewerMd).toContain("`evidence`");
     expect(reviewerMd).toContain("Never upload anything");
     expect(reviewerMd).toContain("causeState");
@@ -217,7 +215,6 @@ describe("playbook schema matches the renderer", () => {
     expect(sharedMd).toContain("Newcomer check");
     expect(sharedMd).toContain("Behaviour evidence");
     expect(sharedMd).toContain("ns-explain poll");
-    expect(sharedMd).toContain("components[].detail");
     expect(sharedMd).toContain("Coverage of a real change");
     expect(sharedMd).toContain("Review server reference");
     expect(skill).toContain("ns-explain.ts poll");
@@ -225,7 +222,6 @@ describe("playbook schema matches the renderer", () => {
     expect(skill).toContain("Send to agent");
     const readme = read("../README.md");
     expect(readme).toContain("`endToEndFlows`");
-    expect(readme).toContain("`components`");
     expect(readme).toContain("| `behavior` |");
     expect(readme).toContain("beforeState");
     expect(readme).toContain("`{head, base, ref?, pr?, mr?}`");
@@ -233,7 +229,6 @@ describe("playbook schema matches the renderer", () => {
     expect(readme).toContain("| `background` |");
     expect(readme).toContain("| `problem` |");
     expect(readme).toContain("| `fix` |");
-    expect(readme).toContain("| `codeChanges` |");
     expect(readme).toContain("| `evidence` |");
     expect(readme).toContain("fresh-reader check");
     expect(readme).toContain("coverage: <path>:<range>");

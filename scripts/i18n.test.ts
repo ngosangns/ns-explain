@@ -122,23 +122,21 @@ describe("bilingual page", () => {
     manifest = {
       title: "Năm mươi dòng", oneLiner: "Trang hiện năm mươi dòng.", target: { base, head }, evidence: [],
       graph: { nodes: [], edges: [], flows: [] },
-      background: { product: "Trang đơn.", users: "Nhân viên.", area: "Danh sách.", problem: "Ít dòng.", terms: [{ term: "dòng", explain: "Một đơn." }] },
-      problem: { what: "Ít dòng.", who: "Nhân viên.", when: "Khi mở trang.", cause: "Giới hạn cũ.", technical: "<p>Giới hạn là mười.</p>" },
+      background: { product: "Trang đơn.", terms: [{ term: "dòng", explain: "Một đơn." }] },
+      problem: { what: "Ít dòng.", cause: "Giới hạn cũ.", technical: "<p>Giới hạn là mười.</p>" },
       fix: { what: "Tăng số dòng.", why: "Đỡ bấm.", technical: "<p>Đổi một hằng số.</p>" },
       behavior,
       featureTree: [{ label: "trang đơn", children: [{ label: "số dòng", changes: [{
         kind: "modified", old: "mười", new: "năm mươi", behavior,
         hunks: [{ path: FILE, line: 1, diff: "-export const SIZE = 10;\n+export const SIZE = 50;", explain: "Số dòng đổi.", technical: "Hằng số đổi giá trị." }],
       }] }] }],
-      codeChanges: [{ path: FILE, role: "Giữ số dòng của một trang.", user: "Thấy nhiều dòng hơn.", what: "Đổi hằng số.", why: "Đỡ bấm." }],
       translations: { en: {
         title: "Fifty rows", oneLiner: "The page shows fifty rows.",
-        background: { product: "An order page.", users: "Staff.", area: "The list.", problem: "Few rows.", terms: [{ term: "row", explain: "One order." }] },
-        problem: { what: "Few rows.", who: "Staff.", when: "On opening the page.", cause: "The old limit.", technical: "<p>The limit was ten.</p>" },
+        background: { product: "An order page.", terms: [{ term: "row", explain: "One order." }] },
+        problem: { what: "Few rows.", cause: "The old limit.", technical: "<p>The limit was ten.</p>" },
         fix: { what: "More rows.", why: "Fewer clicks.", technical: "<p>One constant changes.</p>" },
         behavior: behaviorEn,
         featureTree: [{ label: "order page", children: [{ label: "rows", changes: [{ old: "ten", new: "fifty", behavior: behaviorEn, hunks: [{ explain: "The row count changes.", technical: "A constant changes value." }] }] }] }],
-        codeChanges: [{ role: "Holds the rows of one page.", user: "More rows show.", what: "The constant changed.", why: "Fewer clicks." }],
       } },
     };
   });
@@ -149,10 +147,10 @@ describe("bilingual page", () => {
     expect(html.match(/role="tab" id="nsx-tab-/g)).toHaveLength(2);
     expect(html).toContain('data-nsx-panel="vi"');
     expect(html).toContain('data-nsx-panel="en"');
-    expect(html).toContain('id="sec-codeChanges"');
-    expect(html).toContain('id="en-sec-codeChanges"');
-    expect(html).toContain('id="en-nsx-cc-hunk-0-0"');
-    expect(html).toContain('href="#en-sec-problem"');
+    expect(html).toContain('id="sec-featureTree"');
+    expect(html).toContain('id="en-sec-featureTree"');
+    expect(html).toMatch(/id="en-nsx-hunk-[\w-]+-1"/);
+    expect(html).toContain('href="#en-sec-behavior"');
     expect(html).toContain("Góc nhìn kỹ thuật");
     expect(html).toContain("Technical view");
     for (const text of ["Hằng số đổi giá trị.", "A constant changes value.", "One constant changes."]) expect(html).toContain(text);
@@ -160,15 +158,12 @@ describe("bilingual page", () => {
     expect(ids).toHaveLength(new Set(ids).size);
   });
 
-  test("puts the file in a feature tree with its role, both views and its diff", () => {
+  test("puts the diff in the feature dialog with the change sentence and its technical view", () => {
     const { html } = render();
-    const section = html.slice(html.indexOf('id="sec-codeChanges"'), html.indexOf('id="sec-evidence"'));
-    expect(section).toContain('<p class="nsx-cc-feature">trang đơn</p>');
-    expect(section).toContain('<p class="nsx-cc-feature">số dòng</p>');
-    for (const text of ["Giữ số dòng của một trang.", "Thấy nhiều dòng hơn.", "Đổi hằng số.", "ft-diff", "Số dòng đổi."])
+    const section = html.slice(html.indexOf('id="sec-featureTree"'), html.indexOf('id="en-sec-overview"'));
+    for (const text of ["trang đơn", "số dòng", '<del class="ft-old">mười</del>', 'class="ft-change', "ft-diff", "Số dòng đổi.", "Hằng số đổi giá trị."])
       expect(section).toContain(text);
-    expect(section).toContain("trang đơn › số dòng");
-    expect(section).not.toContain("hunks[0]");
+    expect(section).not.toContain("Giữ số dòng của một trang.");
   });
 
   test("shortens evidence paths and embeds the base version for before evidence", () => {
@@ -189,12 +184,9 @@ describe("bilingual page", () => {
   test("renders an older manifest without the new fields", () => {
     const { html, warnings } = render({
       translations: undefined,
-      problem: { what: "Ít dòng.", who: "Nhân viên.", when: "Khi mở trang.", cause: "Giới hạn cũ." },
-      codeChanges: [{ path: FILE, what: "Đổi hằng số.", why: "Đỡ bấm." }],
+      problem: { what: "Ít dòng.", cause: "Giới hạn cũ." },
     });
-    expect(html).toContain('id="sec-codeChanges"');
+    expect(html).toContain('id="sec-featureTree"');
     expect(warnings.join("\n")).toContain("problem: missing technical");
-    expect(warnings.join("\n")).toContain("codeChanges[0]: missing role");
-    expect(warnings.join("\n")).toContain("codeChanges[0]: missing user");
   });
 });

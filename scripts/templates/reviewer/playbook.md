@@ -13,17 +13,16 @@ The chat reply of a `change` has exactly four items and no others:
    screen.
 3. How this change differs from other changes in the same story. Omit this
    item when there is no other change in that story.
-4. Two or three short sentences that retell the story in everyday words. This
-   goes in `plainTerms`.
+4. Two or three short sentences that retell the story in everyday words. Chat
+   only: the page has no field for it.
 
 In all four items name no function, no file or path, no status code, no retry
 count, no buffer time, and no measurement the user cannot see. Write a number
 only when it appears on the screen, or when the user waits and the screen shows
 a message with that wait. Never put the feature tree, the end-to-end flow, the
-components, the three lenses, the pseudocode flows, or the diagram in chat.
-They are HTML only. The end-to-end flow and then the components sit between
-plain terms and the code-reader heading "Phần cho người đọc code" ("For readers
-of code"). A person who never opens the HTML must still learn what the user
+three lenses, the pseudocode flows, or the diagram in chat. They are HTML only.
+The feature tree, lenses, flows, and diagram sit under the code-reader heading
+"Phần cho người đọc code" ("For readers of code"). A person who never opens the HTML must still learn what the user
 sees from the chat reply.
 
 For `fault` and `map`, the chat reply is one sentence naming the subject plus
@@ -31,9 +30,30 @@ two or three short plain sentences of what the user sees; the structural and
 behavioral detail is HTML only. For `review` and `wording`, use the rules of
 that case below.
 
+## The page is short and has tabs
+
+The page has four tabs, and a tab with nothing to show is left out:
+
+| Tab | Holds |
+| --- | --- |
+| Overview / Tổng quan | one "Problem and fix" card, the few terms, the how-to-review guide |
+| Before and after / Trước và sau | behaviour cases, end-to-end flow |
+| For readers of code / Phần cho người đọc code | feature tree, changed files and coverage, "How the code works", diagram, flows |
+| Checks / Kiểm chứng | review, evidence, plan, test results |
+
+Say each fact once, in one place. Do not retell the problem, the fix, or a
+behaviour case in another field.
+
+- The product, the problem, and the fix: one or two sentences for each field.
+- `behavior`: only the cases that differ, plus the error and edge cases that a
+  reviewer must check.
+- `endToEndFlows`: few steps. Add `detail` only to a step that needs it.
+- `lenses`: two or three sentences each. Leave a lens out when the feature tree
+  or the diagram already says it.
+
 ## How-to-review guide
 
-`render` adds a "How to review" (`Cách review`) guide after the background from
+`render` adds a "How to review" (`Cách review`) guide to the Overview tab from
 the sections that the page has. Write nothing for it. A review comment that says
 `Approve` (`Đồng ý`) is an approval, not an edit request.
 
@@ -41,12 +61,12 @@ the sections that the page has. Write nothing for it. A review comment that says
 
 When a pasted comment has no `Field:` line, find the manifest field from the
 section: `Tóm tắt`/`Summary` is `oneLiner`, the feature section is `featureTree`,
-background is `background`, the problem is `problem`, the fix is `fix`, the
-code changes section is `codeChanges`, evidence is `evidence`, plain terms is `plainTerms`,
+`Vấn đề và cách sửa`/`Problem and fix` is `background.product`, `problem`, or
+`fix`, the terms are `background.terms`, evidence is `evidence`,
 `Hành vi trước và sau`/`Behaviour before and after` is
 `behavior`, `Luồng từ đầu đến cuối`/`End-to-end flow` is
-`endToEndFlows`, `Các thành phần`/`Components` is `components`, the review
-section is `review`, the three lens sections are `lenses.*`, `Sửa câu chữ`/
+`endToEndFlows`, the review section is `review`, `Cách mã hoạt động`/
+`How the code works` is `lenses.*`, `Sửa câu chữ`/
 `Edits` is `edits`, `Sơ đồ`/`Diagram` is `graph`, flows are `pseudocode`,
 `File đã đổi nhưng không giải thích`/`Changed files not explained here` is `skipped`, and
 `Kết quả test`/`Test results` is `testResults`. The changed-files coverage
@@ -65,9 +85,6 @@ carries the `Field:` line already.
   "oneLiner": "Người mở trang đơn hàng giờ thấy 50 đơn mỗi trang thay vì 10.",
   "background": {
     "product": "Trang đơn hàng là công cụ nội bộ để xem và xử lý đơn hàng của cửa hàng.",
-    "users": "Nhân viên xử lý đơn hàng dùng trang này hằng ngày.",
-    "area": "Phần thay đổi là cách trang chia danh sách đơn thành từng trang và nút tải file.",
-    "problem": "Trước đây mỗi trang chỉ hiện 10 đơn nên phải chuyển trang nhiều lần.",
     "terms": [
       { "term": "trang đơn hàng", "explain": "Màn hình liệt kê các đơn hàng." },
       { "term": "CSV", "explain": "Một loại file bảng đơn giản, mở được bằng bảng tính." }
@@ -75,8 +92,6 @@ carries the `Field:` line already.
   },
   "problem": {
     "what": "Mỗi trang đơn hàng chỉ hiện 10 đơn nên nhân viên phải chuyển trang nhiều lần.",
-    "who": "Nhân viên xử lý đơn hàng.",
-    "when": "Mỗi khi họ xem danh sách đơn hàng.",
     "cause": "Mã cũ đặt giới hạn 10 đơn cho mỗi trang.",
     "technical": "<p>Hằng số <code>pageSize</code> trong bộ lọc đơn bằng 10.</p>"
   },
@@ -85,15 +100,6 @@ carries the `Field:` line already.
     "why": "Để nhân viên xem nhiều đơn hơn trong một lần mà không phải bấm nhiều lần.",
     "technical": "<p>Đổi <code>pageSize</code> thành 50; bỏ hàm xuất CSV.</p>"
   },
-  "codeChanges": [
-    {
-      "path": "internal/orders/filter.go",
-      "role": "Chọn và chia đơn hàng thành từng trang.",
-      "user": "Mỗi trang dài hơn và lọc được theo ngày.",
-      "what": "Đổi giới hạn trang từ 10 thành 50 đơn.",
-      "why": "Để trang đơn hàng lấy 50 đơn mỗi lần."
-    }
-  ],
   "evidence": [
     {
       "kind": "log",
@@ -187,7 +193,6 @@ carries the `Field:` line already.
       ]
     }
   ],
-  "plainTerms": "<p>Ai đó mở trang đơn hàng…</p><p>Họ thấy…</p>",
   "behavior": {
     "cases": [
       {
@@ -239,26 +244,6 @@ carries the `Field:` line already.
       "untraced": ["Chưa lần theo phần vẽ từng dòng đơn trên giao diện."]
     }
   ],
-  "components": [
-    {
-      "id": "filter",
-      "name": "bộ lọc đơn",
-      "what": "Chọn những đơn hàng khớp điều kiện người dùng chọn.",
-      "receives": "Danh sách đơn hàng và điều kiện lọc.",
-      "handsOn": "Chỉ những đơn hàng khớp điều kiện.",
-      "talksTo": [],
-      "external": false,
-      "change": "modified",
-      "before": "Trước đây bộ lọc giữ cả đơn chưa thanh toán.",
-      "flowSteps": [{ "flow": 0, "step": 0 }, { "flow": 0, "step": 1 }],
-      "graphNodes": [],
-      "detail": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"internal/orders/filter.go\" data-line=\"42\" data-desc=\"Quyết định đơn hàng nào khớp bộ lọc.\">OrderFilter</span> lọc từng đơn theo điều kiện.</p>",
-      "terms": [
-        { "term": "OrderFilter", "explain": "Phần quyết định đơn hàng nào khớp bộ lọc." }
-      ],
-      "untraced": ["Chưa lần theo phần vẽ từng dòng đơn trên giao diện."]
-    }
-  ],
   "lenses": {
     "creational": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"internal/orders/filter.go\" data-line=\"42\" data-desc=\"Quyết định đơn hàng nào khớp bộ lọc.\">OrderFilter</span> được tạo…</p>",
     "structural": "<p>…</p>",
@@ -300,7 +285,7 @@ carries the `Field:` line already.
     "en": {
       "title": "Order pagination goes up to 50",
       "oneLiner": "A person who opens the order page now sees 50 orders per page instead of 10.",
-      "codeChanges": [{ "role": "Picks orders and splits them into pages.", "user": "Pages are longer.", "what": "The page limit goes from 10 to 50 orders.", "why": "So the order page takes 50 orders at a time." }]
+      "problem": { "what": "Each order page showed only 10 orders, so staff changed pages many times." }
     }
   }
 }
@@ -362,22 +347,18 @@ Fields:
 
   | case | sections |
   | --- | --- |
-  | `change` | `background`, `problem`, `fix`, `codeChanges`, `evidence`, `plainTerms`, `behavior`, `endToEndFlows`, `components`, `featureTree`, `coverage` (generated), `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
-  | `review` | `background`, `problem`, `fix`, `evidence`, `plainTerms`, `review`, `testResults` |
-  | `fault` | `background`, `problem`, `fix`, `evidence`, `plainTerms`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
-  | `map` | `background`, `problem`, `fix`, `evidence`, `plainTerms`, `lenses.structural`, `graph`, `flows` |
-  | `wording` | `background`, `problem`, `fix`, `evidence`, `plainTerms`, `edits` |
+  | `change` | `background`, `problem`, `fix`, `evidence`, `behavior`, `endToEndFlows`, `featureTree`, `coverage` (generated), `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
+  | `review` | `background`, `problem`, `fix`, `evidence`, `review`, `testResults` |
+  | `fault` | `background`, `problem`, `fix`, `evidence`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
+  | `map` | `background`, `problem`, `fix`, `evidence`, `lenses.structural`, `graph`, `flows` |
+  | `wording` | `background`, `problem`, `fix`, `evidence`, `edits` |
 
   `fault` warns when `lenses.behavioral` is empty. `map` warns when
   `lenses.structural` is empty. `wording` warns when `edits` is missing, and
   when `lenses.creational` is filled. A filled field that the case does not
   list is a warning. The page omits that field. Every section in this table is
-  an HTML section. The page puts `background` first, then `problem`, `fix`,
-  and `codeChanges`, then `evidence`, then `plainTerms`, then `behavior`,
-  `endToEndFlows`, and
-  `components` before the code-reader heading; `featureTree`,
-  the coverage list, the lenses, `graph`, and `flows` go under the heading
-  "Phần cho người đọc code" ("For readers of code"). Chat never repeats them.
+  an HTML section, grouped into the tabs above. Chat never repeats the
+  code-reader sections.
 - `title`, `oneLiner` — required. `oneLiner` is item 1 of the chat reply:
   who does what, then what the user sees. Keep it plain: no function or file
   names, no status codes, no unseen numbers. `graph` — required for `change`,
@@ -391,10 +372,10 @@ Fields:
   `{label, children, changes}`. `changes` entries are
   `{kind:"added", text, behavior, hunks}`, `{kind:"modified", old, new,
   behavior, hunks}`, or `{kind:"removed", text, behavior, hunks}`. Features
-  only — what the user sees and does. Every change needs `behavior` with the
-  triggered behaviour before and after (or `beforeState`/`afterState` none for
-  a new/removed feature); the page shows that pair side by side inside the
-  feature's floating dialog, and `render` warns when a change has no behaviour.
+  only — what the user sees and does. The tree shows the item names, and it
+  strikes through what was removed. Choose an item to see its details in a
+  floating dialog. `behavior` on a change is optional: add it only when it says
+  more than the whole-change `behavior`.
   **No identifiers or hidden values of any kind**: a config flag becomes its
   user-visible effect (`theo cờ cấu hình dịch vụ preview: tắt thì chụp ngay trên máy`),
   never `previewService`; a file is "ảnh preview", never `preview-utils.ts`;
@@ -435,48 +416,34 @@ Fields:
   prints `coverage: <path>:<line range> is not covered by any feature change`
   and exits with code 2 before writing HTML.
 - `background` — required for every reviewer explanation with a `target`
-  (missing exits code 2), and shown at the very top of the page before plain
-  terms. It gives a newcomer a short footing: `{product, users, area, problem,
-  terms}`. `product` says in everyday words what the product is; `users` says
-  who uses it; `area` says which part this change is about; `problem` says what
-  was wrong or missing before; `terms` is `[{term, explain}]` (at least one)
-  with each term in everyday words. Take the facts from the project README,
-  docs, and code — never guess. Never use a project term, code name, abbreviation
-  (such as `CSV`, `API`, `PR`), or component nickname before it is explained in
-  place: first use in a plain sentence needs the everyday explanation, or the
-  term must be listed in `background.terms`. `render` warns on missing fields,
+  (missing exits code 2). It is `{product, terms}`. `product` is one sentence in
+  everyday words: what the product is and who uses it. It opens the "Problem and
+  fix" card. `terms` is `[{term, explain}]` (at least one), shown under "A few
+  terms to know". Take the facts from the project README, docs, and code —
+  never guess. Never use a project term, code name, abbreviation (such as `CSV`,
+  `API`, `PR`), or component nickname before it is explained in place: first use
+  in a plain sentence needs the everyday explanation, or the term must be listed
+  in `background.terms`. `render` warns on missing fields,
   too few terms, identifier leaks, and an unexplained uppercase abbreviation
   (`reader: "CSV" in oneLiner is not explained ...`). The same rule applies to
   technical layers and hunk explanations: real names stay in `.ref` spans,
   graph nodes, and hunks, and each real name carries plain words — `.ref`
   `data-desc`, node `desc`, `terms`, and the hunk `explain`.
 - `problem` — required for every reviewer explanation with a `target`
-  (missing exits code 2), shown right after `background`. It is
-  `{what, who, when, cause?, causeState?, technical}` (`technical`: HTML fragment
-  for code readers, shown in a tab next to the plain fields; `render` warns when missing):
-  what was wrong or missing, who saw
-  it, when they saw it, and why it happened. Take the cause from the code,
-  commit message, or issue; when it cannot be established, set
+  (missing exits code 2). It is `{what, cause?, causeState?, technical}`
+  (`technical`: HTML fragment for code readers, shown in a tab next to the plain
+  fields; `render` warns when missing). `what` says what was wrong or missing,
+  with who saw it and when, in the same sentence or two. Take `cause` from the
+  code, commit message, or issue; when it cannot be established, set
   `causeState: "unknown"` and leave `cause` out — the page says the cause cannot
-  be established. Do not invent a cause. `what`, `who`, `when`, and `cause` are
-  plain fields: no identifiers, status codes, or hidden measurements; `render`
-  warns on leaks and missing fields, and when `causeState` is `known` with no
-  `cause`.
+  be established. Do not invent a cause. `what` and `cause` are plain fields: no
+  identifiers, status codes, or hidden measurements; `render` warns on leaks and
+  missing fields, and when `causeState` is `known` with no `cause`.
 - `fix` — required for every reviewer explanation with a `target` (missing exits
-  code 2), shown right after the problem. It is `{what, why, technical}`: what
-  was done and why this way, both plain fields under the same rule, plus the
-  `technical` HTML fragment for code readers.
-- `codeChanges` — required for every `change` explanation with a `target`
-  (missing exits code 2), shown after the fix and before the plain terms. It is
-  a list of `{path, role, user, what, why}`, one entry for every main source file
-  in the coverage list (no tests, no formal specifications). Missing a main
-  source file exits code 2. `role` says what the file is for; `user` is the plain
-  user view; `what` and `why` are the technical view and may name code. The page
-  groups the files under the `featureTree` labels of their hunks and opens each
-  file in a floating dialog with its real diffs, each under the hunk's `explain`
-  and optional `technical` string.
-- `evidence` — shown after the code changes and before the plain terms on every
-  reviewer page. With a `target`, a missing field warns; use `evidence: []` when
+  code 2), shown under the problem in the same card. It is `{what, why,
+  technical}`: what was done and why this way, both plain fields under the same
+  rule, plus the `technical` HTML fragment for code readers.
+- `evidence` — shown in the Checks tab of every reviewer page. With a `target`, a missing field warns; use `evidence: []` when
   none was found and the page states that. Each item is
   `{kind, title, supports, source, when, stage?, url?, file?, text?, alt?}`:
   `kind` is `screenshot`, `video`, `log`, `console`, or `file`; `title` labels
@@ -492,9 +459,9 @@ Fields:
   credential or token URLs, environment/login files, uncheckable binary files,
   and files over the caps (5 MB each, 20 MB total, 20,000 characters inline)
   are left out with a visible reason. Never upload anything.
-- `behavior` — `change` only. Required for the whole change, and required as
-  `behavior` on every `featureTree` change and as the before/after pair of every
-  touched `endToEndFlows` step. With a `target`, a missing top-level `behavior`
+- `behavior` — `change` only. Required for the whole change. This is the one
+  place for before and after; do not repeat its cases on feature changes or flow
+  steps. With a `target`, a missing top-level `behavior`
   stops `render` with exit code 2. The HTML shows one side-by-side card per case:
   the same `trigger` above two columns, `before` on the left and `after` on the
   right, plus evidence where you have it. Shape:
@@ -516,20 +483,14 @@ Fields:
   (otherwise `render` warns; use a note without path when there is no base
   file). Evidence may keep code names and values; the plain fields stay plain.
   `render` warns on missing triggers/text, invalid states, and evidence quotes
-  or lines that do not match the source. The section sits after `plainTerms`
-  and before `endToEndFlows`.
-- `plainTerms`, `lenses.*` — **HTML fragments**. `plainTerms` is item 4 of the
-  chat reply: two or three short sentences that retell the story in everyday
-  words. It stays features-only like the feature tree — no `.ref` spans, no
-  function or file names, no status codes, and no measurement the user cannot
-  see; the same number rule applies. Technical naming (components with `.ref`
-  spans), status codes, retry counts, buffer times, and internal measurements
-  belong to `endToEndFlows` technical detail, `components` technical detail,
-  the lenses, and the graph. `render` warns on identifier, status-code, and
-  hidden-measurement leaks in both fields and in behavior/component plain
-  fields.
+  or lines that do not match the source. The section opens the Before and after
+  tab.
+- `lenses.*` — **HTML fragments**, shown together in one "How the code works"
+  card. Name components with `.ref` spans. Technical naming, status codes, retry
+  counts, buffer times, and internal measurements belong to `endToEndFlows`
+  technical detail, the lenses, and the graph.
 - `endToEndFlows` — `change` only. HTML only; never paste it into chat. The
-  section sits between `plainTerms` and the code-reader heading. Write one
+  section sits in the Before and after tab. Write one
   entry per flow the change touches. Walk the whole journey from the user's
   first action to what they finally see, not only the changed part: keep the
   unchanged steps too, mark which steps the change touched, and say what was
@@ -543,8 +504,7 @@ Fields:
     `{plain, detail?, terms?, change?, trigger?, beforeState?, before?,
     after?, afterState?, evidence?, branch?, untraced?}`:
     - `plain` — required. One plain sentence first: who does what, then what
-      happens next; for a touched step it is also the `after` behaviour sentence
-      in the side-by-side pair. It follows the plain-text rule: no function or
+      happens next. It follows the plain-text rule: no function or
       file names, no status codes, and no measurement the user cannot see. Write
       a number only when it appears on the screen, or when the user waits and
       the screen shows a message with that wait. `render` warns on leaks here
@@ -561,17 +521,10 @@ Fields:
       detail box. `render` warns when `detail` has no terms, or a term lacks
       `term` or `explain`.
     - `change` — `same` (default), `added`, `modified`, or `removed`. A step
-      that is not `same` gets a "Thay đổi" / "Changed" marker, a coloured card,
-      and a side-by-side before/after pair. `trigger` is the plain condition
-      that leads to the step in both versions; required on a touched step
-      (`render` warns when missing). `before` is the plain sentence of what
-      happened before under that trigger; `beforeState`/`afterState` are
-      `present`, `none`, or `unknown`; for `added` steps the before state
-      defaults to `none` (there was no behaviour before), for `removed` steps
-      the after state defaults to `none` (it is gone now), and `unknown` says
-      the old behaviour could not be established. `after` defaults to `plain`
-      when the after state is present. `evidence` follows the same
-      `{stage, path?, line?, quote?, note?}` shape as whole-change behaviour.
+      that is not `same` gets a "Thay đổi" / "Changed" marker and a coloured
+      card. A before/after pair on the step is optional (`trigger`, `before`,
+      `beforeState`, `after`, `afterState`, `evidence`): write one only when
+      `behavior` does not already show it.
     - `branch` — `main` (default), `error`, `wait`, or `retry`. Error, waiting,
       and retry branches get a visible tag; use them for the important paths,
       not only the happy path.
@@ -579,30 +532,6 @@ Fields:
     (for example a caller, callee, or branch you could not follow). The page
     shows it under the flow; say it instead of guessing. The plain rule
     applies to these notes.
-- `components` — `change` only. HTML only; never paste it into chat. The
-  section sits after the end-to-end flow and before the code-reader heading.
-  Each entry is `{id, name, what, receives, handsOn, talksTo, external?,
-  change?, before?, flowSteps?, graphNodes?, detail, terms, untraced?}`. Write
-  one entry per system part the journey touches, unchanged parts and external
-  parts included. `id` is a unique stable string. `name`, `what`, `receives`,
-  `handsOn`, and `before` are plain text with the same rule as the chat reply:
-  no function or file names, no status codes, and no measurement the user
-  cannot see. `what` is one plain sentence of what the component is and what
-  job it does; `receives` says what comes in; `handsOn` says what passes out.
-  `talksTo` lists other component ids or `[]`, and the page links each one.
-  `external: true` marks a part outside this system (a payment service, an
-  email provider, another team's service); the page shows an "External" tag.
-  `detail` is an HTML fragment with the real names, files, and main functions
-  under the `.ref` contract; do not put code names in plain fields. `terms` is
-  required beside `detail`: `[{term, explain}]` in everyday words. `change` is
-  `same` (default), `added`, `modified`, or `removed`; a touched component
-  needs a plain `before` sentence. `flowSteps` lists zero-based `{flow, step}`
-  links to where the component appears; the page links both ways. `graphNodes`
-  lists diagram node ids the page links to and highlights on click. List at
-  least one flow step or node. `untraced` is an optional sentence or list of
-  sentences of what you did not trace about this component. `render` warns on
-  missing fields, unknown ids, duplicate ids, out-of-range links, and
-  identifier leaks in plain fields.
 - `pseudocode` — HTML only; never paste it into chat. One entry per flow the
   change touches; `code` is plain text rendered into a `<pre>`, comments in the
   document language, real condition values and names verbatim. It ships under
@@ -695,7 +624,7 @@ Do these five checks. Say in chat which ones you could not do:
 ## Who is affected
 
 For `change`, write this at the end of `lenses.behavioral`. For `review`, write it
-in `plainTerms`.
+in `review.beforeMerge`.
 
 - Name the callers and the users that are not in the diff but see a difference.
   Say what they got before and what they get now.
@@ -709,9 +638,9 @@ in `plainTerms`.
 
 - Small change (about 30 changed code lines or fewer, one behavior): write the
   four chat items in short sentences, then in the HTML write one end-to-end
-  flow with a few steps and its important branch, one feature-tree branch, a
-  short plain-terms paragraph, and a graph of two or three nodes. Write only
-  the lens that has something to say.
+  flow with a few steps and its important branch, one feature-tree branch, and
+  a graph of two or three nodes. Write only the lens that has something to
+  say.
 - Do not write a lens to fill the page. If nothing is built or discarded, leave
   `lenses.creational` empty.
 - Change with no screen (a back-end service, a build file, a test): the leaves
@@ -736,31 +665,28 @@ answer in its own words:
 
 Pass only when the reader answers all four questions correctly from the HTML
 alone and lists no unexplained term. If it cannot, guesses, or lists a term,
-fix the manifest — `background` fields/terms, `problem`, `fix`,
-`codeChanges`, `evidence`, `plainTerms`, `behavior`, technical detail
-`terms`/`.ref` descriptions, or hunk `explain` — and render again; repeat until
+fix the manifest — `background`, `problem`, `fix`, `evidence`, `behavior`,
+technical detail `terms`/`.ref` descriptions, or hunk `explain` — and render
+again; repeat until
 the fresh reader passes. The four-item chat reply stays
 unchanged; this check adds no chat item.
 
 ## Content rules
 
-- The chat reply and the HTML come from one reading of the diff. `oneLiner` and
-  `plainTerms` carry the plain chat content; the end-to-end flow, feature tree,
-  lenses, pseudocode flows, and graph are written for the HTML only, from the
-  same reading of the diff and its callers and callees. Do not read the diff a
-  second time to re-derive them.
+- The chat reply and the HTML come from one reading of the diff. `oneLiner`
+  carries the first chat sentence; the end-to-end flow, feature tree, lenses,
+  pseudocode flows, and graph are written for the HTML only, from the same
+  reading of the diff and its callers and callees. Do not read the diff a second
+  time to re-derive them.
 - One concept per section. The chat reply, end-to-end flow plain fields
-  (`title`, `plain`, `before`, `untraced`), feature tree, plain terms,
-  `problem` fields, and `fix` fields name no function names, no files, no
+  (`title`, `plain`, `before`, `untraced`), feature tree, `problem` fields, and `fix` fields name no function names, no files, no
   paths, no status codes, and no measurement the user cannot see. Write a number only when it is on the screen, or when
   the user waits and the screen shows a message with that wait. Technical
   naming (components with `.ref` spans), status codes, retry counts, buffer
   times, and internal measurements live only in the end-to-end flow technical
-  detail and terms, the component technical detail and terms, the lenses, and
-  the graph.
-- Every change explanation carries before/after behaviour: whole-change
-  `behavior`, each feature change's `behavior`, and a before/after pair for
-  each touched flow step. The before side comes from the base code or a real
+  detail and terms, the lenses, and the graph.
+- Every change explanation carries before/after behaviour in `behavior`. The
+  before side comes from the base code or a real
   run; a new feature says there was no behaviour before and an unknown old
   behaviour says so instead of guessing. Evidence quotes and lines are checked
   against the base/current source.

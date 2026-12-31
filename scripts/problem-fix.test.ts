@@ -1,4 +1,4 @@
-// Tests for the required problem, fix, and per-file code changes with real diffs:
+// Tests for the required problem and fix, and the real diffs in the feature tree:
 // near-top order, hard failures when missing, cause-unknown wording, plain problem/fix
 // rules, and coverage tie so every main-file hunk is explained next to its real diff.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -72,8 +72,6 @@ const background = {
 };
 const problem = {
   what: "The page showed the wrong values for the list and the extra count.",
-  who: "Staff who use the page.",
-  when: "When they open the page.",
   cause: "The old code kept the old values.",
   technical: "<p>The code reads the new value.</p>",
 };
@@ -87,14 +85,12 @@ const featureChange = {
   ],
 };
 const tree = [{ label: "page values", changes: [featureChange] }];
-const codeChanges = [{ path: "src/a.ts", role: "Holds the page values.", user: "The page shows the new values.", what: "Both values in the page source changed.", why: "To show the new numbers." }];
 const baseManifest = (extra: Record<string, unknown> = {}) => ({
   case: "change",
   plainTerms: "<p>The page now shows the new values.</p>",
   background,
   problem,
   fix,
-  codeChanges,
   evidence: [],
   featureTree: tree,
   behavior,
@@ -102,7 +98,7 @@ const baseManifest = (extra: Record<string, unknown> = {}) => ({
 });
 
 describe("problem, fix, and per-file code changes", () => {
-  test("refuses missing problem, fix, or per-file code changes with a target", () => {
+  test("refuses a missing problem or fix with a target", () => {
     const r = changedRepo();
     const bgOnly = { case: "map", lenses: { structural: "<p>The page shows a list.</p>" }, background, target: { base: r.base, head: r.head } };
     const noProblem = r.render(bgOnly);
@@ -114,54 +110,25 @@ describe("problem, fix, and per-file code changes", () => {
     expect(noFix.exitCode).toBe(2);
     expect(noFix.err).toContain("fix: missing — required right after the problem on an explanation with a target");
 
-    const noCodeChanges = r.render(baseManifest({ target: { base: r.base, head: r.head }, codeChanges: undefined }));
-    expect(noCodeChanges.exitCode).toBe(2);
-    expect(noCodeChanges.wrote).toBe(false);
-    expect(noCodeChanges.err).toContain("codeChanges: missing — required with coverage");
-
-    const missingFile = r.render(baseManifest({ target: { base: r.base, head: r.head }, codeChanges: [] }));
-    expect(missingFile.exitCode).toBe(2);
-    expect(missingFile.err).toContain("codeChanges: missing src/a.ts");
   });
 
-  test("renders problem, fix, and per-file diffs near the top in order, with every hunk shown", () => {
+  test("renders one problem-and-fix card first and every hunk in the feature tree", () => {
     const r = changedRepo();
     const page = r.render(baseManifest({ target: { base: r.base, head: r.head } }));
     expect(page.exitCode).toBe(0);
     expect(page.warnings).toEqual([]);
-    for (const id of ["background", "problem", "fix", "codeChanges", "evidence", "plainTerms", "behavior"]) {
-      expect(page.html).toContain(`id="sec-${id}"`);
-    }
-    const order = ["background", "problem", "fix", "codeChanges", "evidence", "plainTerms", "behavior"].map((id) => page.html.indexOf(`id="sec-${id}"`));
+    for (const id of ["overview", "terms", "behavior", "featureTree", "evidence"]) expect(page.html).toContain(`id="sec-${id}"`);
+    const order = ["overview", "terms", "behavior", "featureTree", "evidence"].map((id) => page.html.indexOf(`id="sec-${id}"`));
     for (let i = 1; i < order.length; i++) expect(order[i - 1]).toBeLessThan(order[i]);
-
-    expect(page.html).toContain(">Problem<");
-    expect(page.html).toContain("What was wrong or missing");
-    expect(page.html).toContain("Who saw it");
-    expect(page.html).toContain("When it happened");
-    expect(page.html).toContain("Cause");
-    expect(page.html).toContain(problem.what);
-    expect(page.html).toContain(problem.who);
-    expect(page.html).toContain(problem.when);
-    expect(page.html).toContain(problem.cause);
-    expect(page.html).toContain(">Fix<");
-    expect(page.html).toContain("What was done");
-    expect(page.html).toContain("Why this way");
-    expect(page.html).toContain(fix.what);
-    expect(page.html).toContain(fix.why);
-    expect(page.html).toContain(">Code changes in main source files<");
-    expect(page.html).toContain("What changed");
-    expect(page.html).toContain("Why");
-    expect(page.html).toContain(codeChanges[0].what);
-    expect(page.html).toContain(codeChanges[0].why);
-    expect(page.html).toContain('data-nsx-field="problem"');
-    expect(page.html).toContain('data-nsx-field="fix"');
-    expect(page.html).toContain('data-nsx-field="codeChanges[0]"');
-    expect(page.html.match(/class="ft-hunk [^"]*nsx-cc-hunk"/g)?.length).toBe(2);
+    for (const text of [">Problem and fix<", "What was wrong or missing", "Cause", "What was done", "Why this way",
+      problem.what, problem.cause, fix.what, fix.why, 'data-nsx-field="problem.what"', 'data-nsx-field="fix.why"',
+      'id="nsx-hunk-src-a-ts-1"', 'id="nsx-hunk-src-a-ts-4"'])
+      expect(page.html).toContain(text);
+    expect(page.html).not.toContain("sec-codeChanges");
     for (const text of [
       "The first value changes.", "The second value changes.",
-      "@@ -1,1 +1,1 @@", "-export const LIMIT = 10;", "+export const LIMIT = 50;",
-      "@@ -4,1 +4,1 @@", "-export const MORE = 1;", "+export const MORE = 2;",
+      "-export const LIMIT = 10;", "+export const LIMIT = 50;",
+      "-export const MORE = 1;", "+export const MORE = 2;",
     ]) expect(page.html).toContain(text);
   });
 
@@ -169,7 +136,7 @@ describe("problem, fix, and per-file code changes", () => {
     const r = changedRepo();
     const unknown = r.render(baseManifest({
       target: { base: r.base, head: r.head },
-      problem: { what: problem.what, who: problem.who, when: problem.when, causeState: "unknown", technical: problem.technical },
+      problem: { what: problem.what, causeState: "unknown", technical: problem.technical },
     }));
     expect(unknown.exitCode).toBe(0);
     expect(unknown.warnings).toEqual([]);
@@ -184,25 +151,16 @@ describe("problem, fix, and per-file code changes", () => {
     expect(leaky.exitCode).toBe(0);
     expect(leaky.warnings.join("\n")).toContain('problem.what: "OrderFilter" looks like a PascalCase identifier');
     expect(leaky.warnings.join("\n")).toContain('fix.what: "OrderFilter" looks like a PascalCase identifier');
-    // Code names belong in the code-change section and are allowed there.
-    expect(leaky.warnings.join("\n")).not.toContain("codeChanges[0]");
   });
 
-  test("warns when a known cause is missing and refuses empty file-change fields", () => {
+  test("warns when a known cause is missing", () => {
     const r = changedRepo();
     const page = r.render(baseManifest({
       target: { base: r.base, head: r.head },
-      problem: { what: problem.what, who: problem.who, when: problem.when, causeState: "known" },
+      problem: { what: problem.what, causeState: "known" },
     }));
     expect(page.exitCode).toBe(0);
     expect(page.warnings.join("\n")).toContain("problem: missing cause");
 
-    const empty = r.render(baseManifest({
-      target: { base: r.base, head: r.head },
-      codeChanges: [{ path: "src/a.ts", what: "", why: "" }],
-    }));
-    expect(empty.exitCode).toBe(2);
-    expect(empty.wrote).toBe(false);
-    expect(empty.err).toContain("codeChanges: missing src/a.ts");
   });
 });

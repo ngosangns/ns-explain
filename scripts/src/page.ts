@@ -340,30 +340,6 @@ export function mountPage(): void {
     });
   }
 
-  // The section menu: mark the section on screen, close the phone menu after a pick.
-  const menuLinks = [...document.querySelectorAll<HTMLAnchorElement>('.nsx-shell-nav a[href*="sec-"]')];
-  const mark = (): void => {
-    const sections = [...document.querySelectorAll<HTMLElement>('section[id*="sec-"]')].filter((el) => !el.closest("[hidden]"));
-    const past = sections.filter((s) => s.getBoundingClientRect().top < innerHeight / 3);
-    const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
-    const current = (atEnd && scrollY > 0 ? sections[sections.length - 1] : past[past.length - 1] ?? sections[0])?.id;
-    for (const link of menuLinks) {
-      const on = link.hash === `#${current}`;
-      link.classList.toggle("button--secondary", on);
-      link.classList.toggle("button--ghost", !on);
-      if (on) link.setAttribute("aria-current", "true");
-      else link.removeAttribute("aria-current");
-    }
-  };
-  addEventListener("scroll", mark, { passive: true });
-  mark();
-  for (const link of menuLinks) {
-    link.addEventListener("click", () => {
-      const menu = link.closest<HTMLElement>("[popover]");
-      if (menu?.matches(":popover-open")) menu.hidePopover();
-    });
-  }
-
   bindPopover(".ref", toggleRef);
   bindPopover(".term", toggleTerm);
 
@@ -408,7 +384,6 @@ export function mountPage(): void {
   document.addEventListener("ns:lang", () => {
     hideRef();
     readLanguage();
-    mark();
   });
 
   const hljs = hljsApi();

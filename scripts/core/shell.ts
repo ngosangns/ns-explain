@@ -78,36 +78,30 @@ const LANG_NAME: Record<Lang, string> = { vi: "Tiếng Việt", en: "English" };
 /** One language of the page: its menu, header and sections, already with their own ids. */
 interface Panel extends PageInput { prefix: string }
 
-// The `side` layout of the shared AppShell: a section menu beside the page from 768px, a Sections button above it below that.
-function navigation(panels: Panel[]): { sidebar: string; phonebar: (sticky: string) => string } {
-  const menus = panels.map((panel, i) => {
-    const shared = SHARED_COPY[panel.lang];
-    const links = panel.nav.map((item) =>
-      `<a class="button button--ghost button--full-width justify-start h-auto min-h-9 py-1.5 text-start whitespace-normal" href="#${escAttr(panel.prefix + item.id)}">${escHtml(item.title)}</a>`,
-    ).join("");
-    const only = panels.length > 1 ? ` data-nsx-only="${panel.lang}" lang="${panel.lang}"${i ? " hidden" : ""}` : "";
-    return `<nav class="flex flex-col gap-1" aria-label="${escAttr(shared.sections)}"${only}>${links}</nav>`;
-  }).join("");
-  const label = SHARED_COPY[panels[0].lang].sections;
+/**
+ * The top bar: brand, language tabs on a two-language page, and the page tabs of each language. It stays on
+ * screen. The page tabs start hidden: without script every page shows, one under the other.
+ */
+function topbar(panels: Panel[]): string {
+  const bilingual = panels.length > 1;
   const brand = `<div class="nsx-brand flex items-center gap-2 text-lg font-semibold whitespace-nowrap">${brandIcon(24, "nsx-brand-icon size-6 shrink-0")}<span>ns-explain</span></div>`;
-  const sidebar = `<aside class="nsx-shell-nav sticky top-0 flex h-dvh w-60 shrink-0 flex-col gap-1 overflow-y-auto px-3 max-md:hidden">
-    <div class="px-3 py-5">${brand}</div>
-    <div class="pb-4">${menus}</div>
-  </aside>`;
-  const phonebar = (sticky: string) => `<header class="nsx-shell-nav ${sticky}flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2 md:hidden">
-      ${brand}
-      <button type="button" class="button button--ghost" popovertarget="nsx-sections">${ICONS.list}<span class="nsx-sections-label">${escHtml(label)}</span></button>
-      <div id="nsx-sections" popover="auto" class="popover fixed start-auto end-4 top-16 bottom-auto m-0 max-h-[70dvh] w-64 overflow-y-auto p-2">${menus}</div>
+  const languages = bilingual
+    ? `<div role="tablist" aria-label="Ngôn ngữ / Language" class="nsx-tabs flex gap-1">${panels.map((panel, i) =>
+      `<button type="button" role="tab" id="nsx-tab-${panel.lang}" lang="${panel.lang}" data-nsx-tab="${panel.lang}" aria-controls="nsx-panel-${panel.lang}" aria-selected="${!i}" tabindex="${i ? -1 : 0}" class="button button--sm ${i ? "button--ghost" : "button--secondary"}">${LANG_NAME[panel.lang]}</button>`,
+    ).join("")}</div>`
+    : "";
+  const pages = panels.map((panel, i) => {
+    if (panel.nav.length < 2) return "";
+    const only = bilingual ? ` data-nsx-only="${panel.lang}" lang="${panel.lang}"${i ? " hidden" : ""}` : "";
+    const buttons = panel.nav.map((item, n) =>
+      `<button type="button" role="tab" class="tabs__tab" id="${escAttr(`${panel.prefix}tab-${item.id}`)}" aria-controls="${escAttr(`${panel.prefix}page-${item.id}`)}" aria-selected="${!n}" tabindex="${n ? -1 : 0}">${escHtml(item.title)}</button>`,
+    ).join("");
+    return `<div class="nsx-pagebar"${only}><div class="tabs__list" role="tablist" data-orientation="horizontal" aria-label="${escAttr(SHARED_COPY[panel.lang].sections)}" hidden>${buttons}</div></div>`;
+  }).join("");
+  return `<header class="nsx-topbar sticky top-0 z-30 border-b border-border bg-surface">
+      <div class="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 md:px-8">${brand}${languages}</div>
+      <div class="mx-auto w-full max-w-4xl px-4 md:px-8">${pages}</div>
     </header>`;
-  return { sidebar, phonebar };
-}
-
-/** The language tabs, kept on screen above the content together with the phone top bar. */
-function tabs(panels: Panel[]): string {
-  const buttons = panels.map((panel, i) =>
-    `<button type="button" role="tab" id="nsx-tab-${panel.lang}" lang="${panel.lang}" data-nsx-tab="${panel.lang}" aria-controls="nsx-panel-${panel.lang}" aria-selected="${!i}" tabindex="${i ? -1 : 0}" class="button button--sm ${i ? "button--ghost" : "button--secondary"}">${LANG_NAME[panel.lang]}</button>`,
-  ).join("");
-  return `<div role="tablist" aria-label="Ngôn ngữ / Language" class="nsx-tabs flex gap-1 border-b border-border bg-surface px-4 py-1.5 md:px-8">${buttons}</div>`;
 }
 
 function pageBody(panel: Panel): string {
@@ -126,9 +120,9 @@ export interface PageInput {
   oneLiner: string;
   /** HTML under the summary: which version of the code the page explains. */
   note?: string;
-  /** Every <section> after the header. */
+  /** Every page block after the header. */
   sections: string;
-  /** Sections the menu links to, in page order. */
+  /** The page tabs, in order. `sections` holds one `page-<id>` block for each. */
   nav: NavItem[];
   concepts: Concept[];
   /** Extra CSS, put in a <style> after the base styles. */
@@ -184,7 +178,6 @@ export async function renderShell(input: ShellInput): Promise<string> {
   const [first] = panels;
   const fixedTheme = input.theme && input.theme !== "system" ? input.theme : "";
   const dark = DARK_THEMES.has(fixedTheme);
-  const { sidebar, phonebar } = navigation(panels);
   const body = bilingual
     ? panels.map((panel, i) =>
       `<div role="tabpanel" id="nsx-panel-${panel.lang}" aria-labelledby="nsx-tab-${panel.lang}" lang="${panel.lang}" data-nsx-panel="${panel.lang}" data-nsx-prefix="${panel.prefix}" class="flex flex-col gap-4 md:gap-6"${i ? " hidden" : ""}>
@@ -221,16 +214,13 @@ export async function renderShell(input: ShellInput): Promise<string> {
     TITLE: escHtml(first.title),
     BODY: body,
     BODY_CLASS: bilingual ? " nsx-bilingual" : "",
-    TOPBAR: bilingual
-      ? `<div class="sticky top-0 z-30">\n    ${phonebar("")}\n    ${tabs(panels)}\n    </div>`
-      : phonebar("sticky top-0 z-30 "),
+    TOPBAR: topbar(panels),
     THEME_ATTR: fixedTheme ? ` data-theme="${dark ? "dark" : "light"}"${dark ? ' class="dark"' : ""}` : "",
     THEME_SCRIPT: fixedTheme ? "" : SYSTEM_THEME_SCRIPT,
     EXTRA_HEAD: input.extraHead || "",
     CSS: css ? `\n<style>\n${css}\n</style>` : "",
     CSP: input.extraHead ? "" : CSP,
     STYLES: styles,
-    SIDEBAR: sidebar,
     CLOSE: escAttr(SHARED_COPY[first.lang].close),
     ICON_X: ICONS.x,
     LIBS: libs.length ? libs.join("\n") + "\n" : "",

@@ -12,9 +12,8 @@ type Link = (id: string) => string;
 
 interface Guide {
   title: string;
-  first: string; firstHead: string;
   checkHead: string;
-  checks: Record<"behavior" | "endToEndFlows" | "codeChanges" | "evidence" | "review" | "edits" | "testResults", (link: string) => string>;
+  checks: Record<"behavior" | "endToEndFlows" | "featureTree" | "evidence" | "review" | "edits" | "testResults", (link: string) => string>;
   noTests: string;
   commentHead: string;
   comment: (c: Record<string, string>) => string[];
@@ -25,13 +24,11 @@ interface Guide {
 const GUIDE: Record<Lang, Guide> = {
   vi: {
     title: "Cách review",
-    firstHead: "Đọc trước",
-    first: "Đọc các phần này theo thứ tự để biết việc gì sai và đã sửa ra sao:",
     checkHead: "Kiểm tra",
     checks: {
       behavior: (l) => `${l}: từng trường hợp có đúng như bạn mong không? Có thiếu lúc lỗi hoặc lúc hiếm gặp không?`,
       endToEndFlows: (l) => `${l}: đi theo từng bước như một người dùng. Bước nào khó hiểu, thiếu, hoặc sai?`,
-      codeChanges: (l) => `${l}: mã có làm đúng như lời giải thích không? Có thay đổi nào ngoài việc cần sửa không? Nếu bạn không đọc mã, hãy nhờ người đọc mã xem phần này.`,
+      featureTree: (l) => `${l}: chọn từng mục, mã có làm đúng như lời giải thích không? Có thay đổi nào ngoài việc cần sửa không? Nếu bạn không đọc mã, hãy nhờ người đọc mã xem phần này.`,
       evidence: (l) => `${l}: có thật sự cho thấy điều trang này nói không?`,
       review: (l) => `${l}: lỗi nào còn chưa sửa, việc nào phải làm trước khi gộp?`,
       edits: (l) => `${l}: câu mới có giữ đúng nghĩa và dễ hiểu hơn câu cũ không?`,
@@ -51,13 +48,11 @@ const GUIDE: Record<Lang, Guide> = {
   },
   en: {
     title: "How to review",
-    firstHead: "Read first",
-    first: "Read these in order to learn what was wrong and how it was fixed:",
     checkHead: "Check",
     checks: {
       behavior: (l) => `${l}: is each case what you expect? Is a failure or a rare case missing?`,
       endToEndFlows: (l) => `${l}: follow the steps as a user would. Is a step unclear, missing, or wrong?`,
-      codeChanges: (l) => `${l}: does the code do what the explanation says? Is there a change beyond the fix? If you do not read code, ask someone who does to check this part.`,
+      featureTree: (l) => `${l}: choose each item; does the code do what the explanation says? Is there a change beyond the fix? If you do not read code, ask someone who does to check this part.`,
       evidence: (l) => `${l}: does it really show what this page claims?`,
       review: (l) => `${l}: which fault is still open, and what must happen before merge?`,
       edits: (l) => `${l}: does each new wording keep the meaning and read better than the old one?`,
@@ -77,8 +72,7 @@ const GUIDE: Record<Lang, Guide> = {
   },
 };
 
-const FIRST = ["background", "problem", "fix", "plainTerms"];
-const CHECKS = ["behavior", "endToEndFlows", "codeChanges", "review", "edits", "evidence", "testResults"] as const;
+const CHECKS = ["behavior", "endToEndFlows", "featureTree", "review", "edits", "evidence", "testResults"] as const;
 
 /** `sections` are the other sections of this page, in page order. `testsExpected`: this case can show test results. */
 export function renderHowToReview(sections: PageSection[], lang: Lang, testsExpected: boolean): string {
@@ -89,7 +83,6 @@ export function renderHowToReview(sections: PageSection[], lang: Lang, testsExpe
     items.length ? `<${tag} class="${cls} flex flex-col gap-1 ps-5 text-sm">${items.map((i) => `<li>${i}</li>`).join("")}</${tag}>` : "";
   const part = (head: string, body: string) => (body ? `<h3 class="text-base font-semibold">${head}</h3>${body}` : "");
 
-  const first = FIRST.filter((id) => titles.has(id)).map(link);
   const checks = CHECKS.filter((id) => titles.has(id)).map((id) => g.checks[id](link(id)));
   if (testsExpected && !titles.has("testResults")) checks.push(g.noTests);
   const comments = SHARED_COPY[lang].comments;
@@ -98,7 +91,6 @@ export function renderHowToReview(sections: PageSection[], lang: Lang, testsExpe
     "howToReview",
     escHtml(g.title),
     [
-      part(g.firstHead, first.length ? `<p class="text-sm">${g.first}</p>${list(first, "ol", "list-decimal")}` : ""),
       part(g.checkHead, list(checks)),
       part(g.commentHead, list(g.comment(comments).map(escHtml))),
       part(g.approveHead, list(g.approve)),

@@ -94,7 +94,6 @@ const baseManifest = (extra: Record<string, unknown> = {}) => ({
   case: "change",
   plainTerms: "<p>The page now shows the new limit.</p>",
   background, problem, fix,
-  codeChanges: [{ path: "src/a.ts", role: "Holds the page values.", user: "The page shows the new values.", what: "The limit value changed.", why: "To show the new limit." }],
   evidence: [],
   featureTree: tree,
   endToEndFlows: [{ title: "Open the page", steps: [{ plain: "Staff open the page and see the new limit." }] }],
@@ -162,7 +161,7 @@ describe("evidence section", () => {
     expect(page.exitCode).toBe(0);
     expect(page.warnings.join("\n")).toContain("evidence[4]: left out — binary file cannot be checked for secrets");
     expect(page.warnings.join("\n")).not.toContain("evidence[0]:");
-    const order = ["background", "problem", "fix", "codeChanges", "evidence", "plainTerms"].map((id) => page.html.indexOf(`id="sec-${id}"`));
+    const order = ["overview", "terms", "featureTree", "evidence"].map((id) => page.html.indexOf(`id="sec-${id}"`));
     for (let i = 1; i < order.length; i++) expect(order[i - 1]).toBeLessThan(order[i]);
 
     const artifacts = join(r.dir, ".ns-explain", "artifacts", "r");
@@ -179,7 +178,7 @@ describe("evidence section", () => {
     expect(page.html).toContain("Page with the old limit");
     expect(page.html).toContain('href="#sec-problem"');
     expect(page.html).toContain('href="#sec-fix"');
-    expect(page.html).toContain('href="#nsx-cc-hunk-0-0"');
+    expect(page.html).toContain('href="#nsx-hunk-src-a-ts-1"');
     expect(page.html).toContain('href="#nsx-flow-0-step-0"');
     expect(page.html).toContain("Before");
     expect(page.html).toContain("After");

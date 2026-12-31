@@ -97,7 +97,7 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
     const parts: string[] = [];
     let node: Element | null = el;
     while (node && node !== main) {
-      if (node.id) return `#${cssEscape(node.id)}`;
+      if (node.id) return [`#${cssEscape(node.id)}`, ...parts].join(" > ");
       const up: Element | null = node.parentElement;
       if (!up) break;
       const tag = node.tagName.toLowerCase();
@@ -129,6 +129,8 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
     if (block.matches("main header.nsx-head p")) return { section: t.locSummary, where: "" };
     const section = block.closest("section");
     const heading = sectionHeading(block);
+    const dialog = block.closest("dialog.ft-changes");
+    if (dialog) return { section: heading, where: squash(dialog.querySelector(".nsx-dlg-title")?.textContent ?? "") };
     if (block.matches("h2")) return { section: heading, where: "" };
     if (block.classList.contains("lens-diagram")) {
       return { section: heading, where: heading === t.locDiagram ? "" : t.locDiagram };
@@ -168,7 +170,7 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
     if (block.classList.contains("lens-diagram")) {
       return cut(`${t.locDiagram}: ${diagramLabels(block)}`, EXCERPT_LIMIT * 2);
     }
-    return cut(textWithout(block, "[popover], script, style"), EXCERPT_LIMIT);
+    return cut(textWithout(block, "[popover], [role=tablist], script, style"), EXCERPT_LIMIT);
   }
 
   function filesOf(block: HTMLElement): string[] {
@@ -219,7 +221,7 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
   // --- one diff hunk inside a feature popover ---------------------------------
 
   function hunkTarget(li: HTMLElement, panel: HTMLElement): Target {
-    const trigger = document.getElementById(panel.getAttribute("aria-labelledby") ?? "");
+    const trigger = document.querySelector<HTMLElement>(`.nsx-dlg-trigger[popovertarget="${panel.id}"]`);
     const rect = () => li.getBoundingClientRect();
     const key = `hunk:${locatorOf(li)}`;
     const locator = trigger ? locatorOf(trigger) : "";
@@ -231,7 +233,7 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
       rect,
       edge: () => panel.getBoundingClientRect(),
       clip: () => panel.getBoundingClientRect(),
-      alive: () => panel.matches(":popover-open"),
+      alive: () => (panel as HTMLDialogElement).open,
       anchor: () => {
         const at = squash(li.querySelector(".ft-path")?.textContent ?? "");
         const hunks = [...panel.querySelectorAll("li.ft-hunk")];
@@ -250,13 +252,13 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
           sub: hunks.indexOf(li),
           marks: () => ({ blocks: [li], triggers: trigger ? [trigger] : [] }),
           reveal: () => {
-            if (!trigger || !panel.matches(":popover-open")) {
-              if (trigger) reveal(trigger);
-              trigger?.scrollIntoView({ block: "center" });
-              trigger?.click();
+            if (trigger && !(panel as HTMLDialogElement).open) {
+              reveal(trigger);
+              trigger.scrollIntoView({ block: "center" });
             }
+            reveal(li);
             requestAnimationFrame(() => {
-              panel.scrollTop = Math.max(0, li.offsetTop - panel.clientHeight / 3);
+              li.scrollIntoView({ block: "nearest" });
               flash(li);
             });
           },
@@ -403,7 +405,10 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
     const panel = start.closest<HTMLElement>(".ft-changes");
     if (panel) {
       const li = start.closest<HTMLElement>("li.ft-hunk");
-      return li && panel.contains(li) ? hunkTarget(li, panel) : null;
+      if (li && panel.contains(li)) return hunkTarget(li, panel);
+      // What a file dialog says above its diffs takes comments too.
+      const own = start.closest<HTMLElement>(".nsx-view, .nsx-cc-meta-field");
+      return own && panel.contains(own) ? blockTarget(own) : null;
     }
 
     if (start.closest(".nsx-c-ui, [data-nsx-input], [data-nsx-decision]")) return null;
@@ -440,15 +445,16 @@ export function createTargets(t: CommentStrings, main: HTMLElement) {
       return {
         ...fallback,
         marks: () => ({
-          blocks: panel?.matches(":popover-open") && li ? [li] : [],
+          blocks: panel?.matches("[open]") && li ? [li] : [],
           triggers: [element],
         }),
         reveal: () => {
           if (!panel) return;
-          if (!panel.matches(":popover-open")) element.click();
+          reveal(element);
+          reveal(li ?? panel);
           requestAnimationFrame(() => {
             if (!li) return;
-            panel.scrollTop = Math.max(0, li.offsetTop - panel.clientHeight / 3);
+            li.scrollIntoView({ block: "nearest" });
             flash(li);
           });
         },

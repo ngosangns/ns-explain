@@ -261,7 +261,15 @@ export function mountPage(): void {
     placePopover(x, y);
   }
 
+  // A modal diff dialog makes the rest of the page inert, so the popover moves into the one it explains.
+  function hostPopover(el: HTMLElement): void {
+    const host = el.closest<HTMLElement>("dialog.ft-changes");
+    if (host) host.appendChild(pop);
+    else if (pop.parentElement?.matches("dialog.ft-changes")) document.body.appendChild(pop);
+  }
+
   function showRef(el: HTMLElement): void {
+    hostPopover(el);
     const r = el.getBoundingClientRect();
     showRefData({
       path: el.dataset.path,
@@ -297,6 +305,7 @@ export function mountPage(): void {
   function showTerm(el: HTMLElement): void {
     const label = el.textContent?.trim() ?? "";
     const explain = conceptExplain(el.dataset.term || label) ?? "";
+    hostPopover(el);
     pop.innerHTML =
       `<div class="term-kicker text-xs font-medium text-muted">${escText(plainLabel)}</div>` +
       (label ? `<div class="ref-name popover__heading">${escText(label)}</div>` : "") +
@@ -358,19 +367,6 @@ export function mountPage(): void {
   bindPopover(".ref", toggleRef);
   bindPopover(".term", toggleTerm);
 
-  document.querySelectorAll(".ft-trigger").forEach((node) => {
-    if (!(node instanceof HTMLButtonElement)) return;
-    const panelId = node.getAttribute("popovertarget");
-    const panel = panelId ? document.getElementById(panelId) : null;
-    if (!panel) return;
-    panel.addEventListener("toggle", (event) => {
-      const open = event instanceof ToggleEvent
-        ? event.newState === "open"
-        : panel.matches(":popover-open");
-      node.setAttribute("aria-expanded", String(open));
-    });
-  });
-
   document.addEventListener("pointerdown", (e) => {
     if (pop.style.display === "none") return;
     const target = e.target;
@@ -383,15 +379,9 @@ export function mountPage(): void {
     hideRef();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
-    const feature = [...document.querySelectorAll(".ft-changes")].find(
-      (el) => el instanceof HTMLElement && el.matches(":popover-open"),
-    );
-    const refOpen = pop.style.display !== "none";
-    if (!refOpen && !(feature instanceof HTMLElement)) return;
-    // One layer at a time, so the diagram dialog stays up for the next press.
-    if (refOpen) hideRef();
-    else if (feature instanceof HTMLElement) feature.hidePopover();
+    // One layer at a time, so the dialog under the popover stays up for the next press.
+    if (e.key !== "Escape" || pop.style.display === "none") return;
+    hideRef();
     e.preventDefault();
   });
   fileDialog.addEventListener("click", (e) => {
@@ -408,6 +398,13 @@ export function mountPage(): void {
     showRefData(detail, detail.x ?? 0, detail.y ?? 0);
   });
   document.addEventListener("ns:hide-ref", hideRef);
+  // Capture: `close` does not bubble.
+  document.addEventListener("close", (e) => {
+    if (e.target instanceof Element && e.target.contains(pop)) {
+      hideRef();
+      document.body.appendChild(pop);
+    }
+  }, true);
   document.addEventListener("ns:lang", () => {
     hideRef();
     readLanguage();

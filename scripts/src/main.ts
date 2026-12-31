@@ -1,11 +1,14 @@
 import { mountComments } from "./comments.ts";
 import { mountDiagrams } from "./diagram.ts";
+import { mountDiffDialogs, mountViewTabs } from "./dialogs.ts";
 import { mountLang } from "./lang.ts";
 import { mountPage } from "./page.ts";
 import { mountFolds } from "./reveal.ts";
 
 function boot(): void {
   mountPage();
+  mountDiffDialogs();
+  mountViewTabs();
   mountDiagrams();
   mountComments();
   mountLang();

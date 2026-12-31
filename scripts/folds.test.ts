@@ -12,11 +12,9 @@ describe("section toggle", () => {
       expect(stateOf(sectionCard(id, "T", "<p>x</p>"))).toBe("plain");
   });
 
-  test("long and code-reader sections start shut, the plain story starts open", () => {
-    for (const id of ["evidence", "featureTree", "graph", "research"])
+  test("every section with a toggle starts shut", () => {
+    for (const id of ["terms", "evidence", "featureTree", "graph", "research", "behavior", "endToEndFlows", "review", "testResults", "goals", "plan"])
       expect(stateOf(sectionCard(id, "T", "<p>x</p>"))).toBe("shut");
-    for (const id of ["behavior", "endToEndFlows", "review"])
-      expect(stateOf(sectionCard(id, "T", "<p>x</p>"))).toBe("open");
   });
 
   test("the heading is inside the summary and the content inside the body", () => {
@@ -25,11 +23,7 @@ describe("section toggle", () => {
   });
 
   test("a caller can drop the toggle", () => {
-    expect(stateOf(sectionCard("evidence", "T", "", "", "", null))).toBe("plain");
-  });
-
-  test("a caller can override the default", () => {
-    expect(stateOf(sectionCard("testResults", "T", "", "", "", true))).toBe("open");
+    expect(stateOf(sectionCard("evidence", "T", "", "", "", false))).toBe("plain");
   });
 });
 

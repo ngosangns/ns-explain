@@ -146,7 +146,7 @@ describe("bilingual page", () => {
   test("shows both languages under tabs, each with all content and its own ids", () => {
     const { html, warnings } = render();
     expect(warnings).toEqual([]);
-    expect(html.match(/role="tab" /g)).toHaveLength(2);
+    expect(html.match(/role="tab" id="nsx-tab-/g)).toHaveLength(2);
     expect(html).toContain('data-nsx-panel="vi"');
     expect(html).toContain('data-nsx-panel="en"');
     expect(html).toContain('id="sec-codeChanges"');
@@ -165,7 +165,7 @@ describe("bilingual page", () => {
     const section = html.slice(html.indexOf('id="sec-codeChanges"'), html.indexOf('id="sec-evidence"'));
     expect(section).toContain('<p class="nsx-cc-feature">trang đơn</p>');
     expect(section).toContain('<p class="nsx-cc-feature">số dòng</p>');
-    for (const text of ["Giữ số dòng của một trang.", "Thấy nhiều dòng hơn.", "Đổi hằng số.", "nsx-cc-diff", "Số dòng đổi."])
+    for (const text of ["Giữ số dòng của một trang.", "Thấy nhiều dòng hơn.", "Đổi hằng số.", "ft-diff", "Số dòng đổi."])
       expect(section).toContain(text);
     expect(section).toContain("trang đơn › số dòng");
     expect(section).not.toContain("hunks[0]");
@@ -181,7 +181,7 @@ describe("bilingual page", () => {
 
   test("renders a manifest without translations as one language, with a reminder", () => {
     const { html, warnings } = render({ translations: undefined });
-    expect(html).not.toContain('role="tablist"');
+    expect(html).not.toContain("data-nsx-tab=\"");
     expect(html).toContain('id="sec-problem"');
     expect(warnings).toEqual(['translations.en: missing — add the text in "en" so the page has both language tabs']);
   });

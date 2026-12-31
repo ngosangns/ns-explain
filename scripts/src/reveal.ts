@@ -1,13 +1,18 @@
 // Keeps content behind a toggle (`<details>`) or in the other language tab reachable: in-page links, the
 // address bar, saved comments and printing open what they need.
+import { openDiffDialog, selectView } from "./dialogs.ts";
 import { activate } from "./lang.ts";
 
-/** Open every toggle around `el`, and the section's own toggle when `el` is a section. */
+/** Open every toggle, view tab and diff dialog around `el`, and the section's own toggle when `el` is a section. */
 export function reveal(el: Element): void {
   activate(el.closest<HTMLElement>("[data-nsx-panel][hidden]")?.dataset.nsxPanel);
   const own = el.matches("section") ? el.querySelector<HTMLDetailsElement>(":scope > details.nsx-fold") : null;
   if (own) own.open = true;
   for (let box = el.closest("details"); box; box = box.parentElement?.closest("details") ?? null) box.open = true;
+  for (let view = el.closest(".nsx-view"); view; view = view.parentElement?.closest(".nsx-view") ?? null) selectView(view);
+  // Last: a dialog inside a shut toggle is not drawn.
+  const dialog = el.closest<HTMLDialogElement>("dialog.ft-changes");
+  if (dialog) openDiffDialog(dialog);
 }
 
 function targetOf(hash: string): HTMLElement | null {

@@ -945,15 +945,13 @@ export function mountComments(): void {
   // --- keeping marks and floating UI in step with boxes that open and close --
 
   /**
-   * The topmost box that hides the page: an open modal dialog (file view, full-screen diagram) or a
-   * feature popover. Both live in the top layer, so a dock left on `<body>` would sit underneath them.
-   * The page itself when nothing is open.
+   * The topmost box that hides the page: an open modal dialog (diff, file view, full-screen diagram). It
+   * lives in the top layer, so a dock left on `<body>` would sit underneath it. The page itself when nothing
+   * is open. The file view comes last in the document, so it wins over a diff dialog under it.
    */
   function topLayerHost(): HTMLElement {
     const modal = [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].pop();
-    if (modal) return modal;
-    const feature = [...document.querySelectorAll<HTMLElement>(".ft-changes")].find((n) => n.matches(":popover-open"));
-    return feature ?? document.body;
+    return modal ?? document.body;
   }
 
   function syncDock(): void {
@@ -972,11 +970,14 @@ export function mountComments(): void {
     refresh();
   }
 
-  // The feature popovers and the dialogs announce open/close on their own element, without bubbling.
+  // Popovers and dialogs announce open/close on their own element, without bubbling.
   document.addEventListener("toggle", syncLive, true);
   document.addEventListener("close", syncLive, true);
 
   const live = new MutationObserver(syncLive);
+  for (const dialog of document.querySelectorAll("dialog.ft-changes")) {
+    live.observe(dialog, { attributes: true, attributeFilter: ["open"] });
+  }
   const refPopover = document.getElementById("ref-popover");
   if (refPopover) {
     live.observe(refPopover, { attributes: true, attributeFilter: ["style", "data-key"], childList: true });

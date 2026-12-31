@@ -16,6 +16,7 @@ import { checkFeatureCoverage } from "../../core/coverage.ts";
 import type { CoverageResult } from "../../core/coverage.ts";
 import type { CodeVersion, Target, TargetRemote } from "../../core/target.ts";
 import type { RenderContext, Template, TemplateResult } from "../../core/template.ts";
+import { SHARED_COPY } from "../../core/l10n.ts";
 import { L10N } from "./l10n.ts";
 import { howToTitle, renderHowToReview } from "./how-to.ts";
 import { END_TO_END_CSS } from "./flow-css.ts";
@@ -35,7 +36,7 @@ import {
   sanitizeEvidenceText,
 } from "../../core/evidence.ts";
 import type { EvidenceKind } from "../../core/evidence.ts";
-import { chipClass, chipSpan, sectionCard, shortPath } from "../../core/ui.ts";
+import { chipClass, chipSpan, sectionCard, shortPath, viewTabs } from "../../core/ui.ts";
 import { ICONS } from "../../core/icons.ts";
 import type { Color } from "../../core/ui.ts";
 import type { Copy, PlanCopy, ReviewCopy, TestCopy } from "./l10n.ts";
@@ -246,16 +247,21 @@ function renderBackground(bg: BackgroundModel, t: Copy, concepts: Concept[]): st
   ).map(([field, label, value]) =>
     `<div class="nsx-bg-field" data-nsx-field="background.${field}"><dt>${escHtml(label)}</dt><dd>${text(value)}</dd></div>`,
   ).join("");
-  const terms = bg.terms.map((term, i) =>
-    `<div class="nsx-bg-term" data-nsx-field="background.terms[${i}]"><dt>${escHtml(term.term)}</dt><dd>${text(term.explain)}</dd></div>`,
-  ).join("");
   return sectionCard(
     "background",
     escHtml(t.background.title),
-    `<div class="nsx-bg"><dl class="nsx-bg-grid">${fields}</dl>` +
-      `<div class="nsx-bg-terms"><p class="nsx-bg-terms-head">${escHtml(t.background.terms)}</p><dl class="nsx-bg-term-list">${terms}</dl></div></div>`,
+    `<div class="nsx-bg"><dl class="nsx-bg-grid">${fields}</dl></div>`,
     ' data-nsx-field="background"',
   );
+}
+
+/** The few words to know, in their own section so the background stays short. */
+function renderTerms(bg: BackgroundModel, t: Copy, concepts: Concept[]): string {
+  if (!bg.terms.length) return "";
+  const terms = bg.terms.map((term, i) =>
+    `<div class="nsx-bg-term" data-nsx-field="background.terms[${i}]"><dt>${escHtml(term.term)}</dt><dd>${wrapConcepts(escHtml(term.explain), concepts)}</dd></div>`,
+  ).join("");
+  return sectionCard("terms", escHtml(t.background.terms), `<dl class="nsx-bg-term-list">${terms}</dl>`, ' data-nsx-field="background.terms"');
 }
 
 function normalizeProblem(raw: unknown, warnings: string[]): ProblemModel | null {
@@ -365,11 +371,13 @@ function codeChangeEntry(
 /** One section seen from both sides: what a person meets, and what the code does. */
 function twoViews(user: string, technical: string, field: string, t: Copy, concepts: Concept[]): string {
   if (!technical) return `<div class="nsx-pf">${user}</div>`;
-  const head = (label: string) => `<h3 class="nsx-view-head">${escHtml(label)}</h3>`;
-  return `<div class="nsx-pf nsx-views">` +
-    `<div class="nsx-view">${head(t.views.user)}${user}</div>` +
-    `<div class="nsx-view nsx-view--technical" data-nsx-field="${field}">${head(t.views.technical)}` +
-    `<div class="typography-prose nsx-prose">${wrapConcepts(technical, concepts)}</div></div></div>`;
+  return `<div class="nsx-pf">` + viewTabs(`nsx-views-${field.split(".")[0]}`, [
+    { key: "user", label: t.views.user, html: user },
+    {
+      key: "technical", label: t.views.technical, attrs: ` data-nsx-field="${field}"`,
+      html: `<div class="typography-prose nsx-prose">${wrapConcepts(technical, concepts)}</div>`,
+    },
+  ]) + `</div>`;
 }
 
 function renderProblem(problem: ProblemModel, t: Copy, concepts: Concept[]): string {
@@ -408,17 +416,53 @@ function renderFix(fix: FixModel, t: Copy, concepts: Concept[]): string {
   );
 }
 
-function codeDiffHtml(diff: string): string {
+function diffHtml(diff: string): string {
   return diff.split(/\r?\n/).map((line) => {
-    const cls = line.startsWith("+")
-      ? "nsx-cc-add"
-      : line.startsWith("-")
-        ? "nsx-cc-del"
-        : line.startsWith("@@") || line.startsWith("rename") || line.startsWith("new") || line.startsWith("deleted")
-          ? "nsx-cc-hunk-line"
-          : "";
+    const cls = line.startsWith("+") && !line.startsWith("+++")
+      ? "ft-add"
+      : line.startsWith("-") && !line.startsWith("---")
+        ? "ft-del"
+        : "ft-ctx";
     return `<span class="${cls}">${escHtml(line)}</span>`;
   }).join("\n");
+}
+
+/** One diff, everywhere diffs show: what it does, then the code, in one column. */
+function hunkItem(
+  id: string,
+  hunk: { path: string; line?: number; diff: string; explain: string; technical?: string },
+  opts: { where?: string; heading?: string; cls?: string; attrs?: string },
+  t: Copy,
+  concepts: Concept[],
+): string {
+  const textOf = (value: string) => wrapConcepts(escHtml(value), concepts);
+  const para = (cls: string, value: string) => `<p class="${cls} text-sm wrap-break-word">${textOf(value)}</p>`;
+  const explain = hunk.explain ? para("ft-explain", hunk.explain) : "";
+  const about = hunk.technical
+    ? viewTabs(id, [
+      ...explain ? [{ key: "user" as const, label: t.views.user, html: explain }] : [],
+      { key: "technical" as const, label: t.views.technical, html: para("ft-technical", hunk.technical) },
+    ])
+    : explain;
+  const at = hunk.line != null ? `${hunk.path}:${hunk.line}` : hunk.path;
+  return `<li class="${["ft-hunk flex min-w-0 flex-col gap-1", opts.cls].filter(Boolean).join(" ")}"${opts.attrs ?? ""}>` +
+    (opts.where ? `<p class="ft-where text-xs text-muted">${textOf(opts.where)}</p>` : "") +
+    (opts.heading ? `<p class="ft-heading text-xs font-medium text-muted">${escHtml(opts.heading)}</p>` : "") +
+    about +
+    `<p class="ft-path font-mono text-xs text-muted wrap-anywhere">${escHtml(at)}</p>` +
+    `<pre tabindex="0" class="ft-diff surface surface--secondary rounded-xl p-3 font-mono text-xs leading-5">${diffHtml(hunk.diff)}</pre>` +
+    `<p class="ft-codehint text-xs text-muted">${escHtml(t.codeHint)}</p></li>`;
+}
+
+/**
+ * The floating dialog of one tree item. It is a native popover, so it opens without script; the page script
+ * turns it into a modal dialog. `trigger` opens it with `popovertarget="${id}"`.
+ */
+function diffDialog(id: string, title: string, body: string, close: string): string {
+  return `<dialog popover id="${id}" class="ft-changes modal__dialog modal__dialog--lg" aria-labelledby="${id}-title">` +
+    `<div class="nsx-dlg-head"><h3 class="nsx-dlg-title" id="${id}-title">${title}</h3>` +
+    `<button type="button" class="nsx-dlg-close close-button close-button--default" popovertarget="${id}" popovertargetaction="hide" aria-label="${escAttr(close)}">${ICONS.x}</button></div>` +
+    `<div class="nsx-dlg-body">${body}</div></dialog>`;
 }
 
 interface ChangeNode { files: string[]; children: Map<string, ChangeNode> }
@@ -438,48 +482,52 @@ function renderCodeChanges(
   coverage: CoverageResult,
   t: Copy,
   concepts: Concept[],
+  close: string,
 ): string {
   const text = (value: string) => wrapConcepts(escHtml(value), concepts);
   const toneFor = (status: string): Color =>
     status === "added" ? "success" : status === "deleted" ? "danger" : status === "modified" ? "warning" : "default";
-  const chevron = ICONS["chevron-down"].replace('class="size-4"', 'class="size-4 disclosure__indicator"');
   const field = (label: string, value: string) =>
     value ? `<div class="nsx-cc-meta-field"><dt>${escHtml(label)}</dt><dd>${text(value)}</dd></div>` : "";
   const root: ChangeNode = { files: [], children: new Map() };
   coverage.main.forEach((file, fileIndex) => {
     const entry = codeChangeEntry(entries, file);
     if (!entry) return;
-    const hunks = file.items.map((item, j) =>
-      `<div class="nsx-cc-hunk" id="nsx-cc-hunk-${fileIndex}-${j}" data-path="${escAttr(item.path)}"${item.line != null ? ` data-line="${item.line}"` : ""}>` +
-        `<div class="nsx-cc-explain"><span class="nsx-cc-explain-k">${escHtml(t.codeChanges.hunkExplain)} ${j + 1}</span>` +
-        `<p class="nsx-cc-explain-text">${text(item.explain)}</p>` +
-        (item.technical
-          ? `<span class="nsx-cc-explain-k">${escHtml(t.views.technical)}</span><p class="nsx-cc-explain-text">${text(item.technical)}</p>`
-          : "") +
-        (item.labels.length ? `<p class="nsx-cc-where">${escHtml(item.labels.join(" › "))}</p>` : "") +
-        `</div>` +
-        `<pre tabindex="0" class="nsx-cc-diff">${codeDiffHtml(item.diff)}</pre>` +
-      `</div>`,
-    ).join("");
+    const dialogId = `nsx-cc-dlg-${fileIndex}`;
+    const hunks = file.items.map((item, j) => hunkItem(
+      `nsx-cc-views-${fileIndex}-${j}`,
+      item,
+      {
+        where: item.labels.join(" › "),
+        heading: `${t.codeChanges.hunkExplain} ${j + 1}`,
+        cls: "nsx-cc-hunk",
+        attrs: ` id="nsx-cc-hunk-${fileIndex}-${j}" data-path="${escAttr(item.path)}"${item.line != null ? ` data-line="${item.line}"` : ""}`,
+      },
+      t,
+      concepts,
+    )).join("");
     const from = file.from ? `<span class="nsx-cc-from">${shortPath(file.from)} →</span> ` : "";
     const fullPath = file.from ? `${file.from} → ${file.path}` : file.path;
+    const views = viewTabs(`nsx-cc-file-views-${fileIndex}`, [
+      ...entry.user ? [{ key: "user" as const, label: t.views.user, html: `<p class="nsx-cc-explain-text">${text(entry.user)}</p>` }] : [],
+      {
+        key: "technical" as const, label: t.views.technical,
+        html: `<dl class="nsx-cc-meta">${field(t.codeChanges.fileWhat, entry.what)}${field(t.codeChanges.fileWhy, entry.why)}</dl>`,
+      },
+    ]);
+    const body =
+      `<dl class="nsx-cc-meta">${field(t.codeChanges.fileRole, entry.role)}</dl>` +
+      views +
+      `<ul class="nsx-cc-hunks">${hunks}</ul>`;
     const card =
       `<li class="nsx-cc-node"><article data-nsx-field="codeChanges[${entry.index}]">` +
-      `<details class="disclosure nsx-cc-file"><summary class="disclosure__trigger nsx-cc-head" title="${escAttr(fullPath)}">` +
+      `<button type="button" class="nsx-dlg-trigger nsx-cc-file" id="nsx-cc-btn-${fileIndex}" popovertarget="${dialogId}" aria-haspopup="dialog" title="${escAttr(fullPath)}">` +
         `<span class="nsx-cc-headline">${chipSpan(`tr-chip ${chipClass(toneFor(file.status))}`, t.coverage.statuses[file.status])}` +
-        `<code class="nsx-cc-path font-mono">${from}${shortPath(file.path)}</code>${chevron}</span>` +
-        (entry.user ? `<span class="nsx-cc-summary">${text(entry.user)}</span>` : "") +
-      `</summary><div class="nsx-cc-body">` +
-        `<p class="nsx-cc-fullpath font-mono">${escHtml(fullPath)}</p>` +
-        `<dl class="nsx-cc-meta">${field(t.codeChanges.fileRole, entry.role)}</dl>` +
-        `<div class="nsx-views">` +
-          (entry.user
-            ? `<div class="nsx-view"><h4 class="nsx-view-head">${escHtml(t.views.user)}</h4><p class="nsx-cc-explain-text">${text(entry.user)}</p></div>`
-            : "") +
-          `<div class="nsx-view nsx-view--technical"><h4 class="nsx-view-head">${escHtml(t.views.technical)}</h4>` +
-          `<dl class="nsx-cc-meta">${field(t.codeChanges.fileWhat, entry.what)}${field(t.codeChanges.fileWhy, entry.why)}</dl></div>` +
-        `</div>` +
-        `<div class="nsx-cc-hunks">${hunks}</div></div></details></article></li>`;
+        `<span class="nsx-cc-path font-mono">${from}${shortPath(file.path)}</span></span>` +
+        (entry.user ? `<span class="nsx-cc-summary">${inertTerms(text(entry.user))}</span>` : "") +
+      `</button>` +
+      diffDialog(dialogId, `<span class="font-mono">${escHtml(fullPath)}</span>`, body, close) +
+      `</article></li>`;
     let node = root;
     for (const label of commonTrail(file.items.map((item) => item.labels))) {
       let child = node.children.get(label);
@@ -795,7 +843,7 @@ function renderEvidenceSection(items: EvidenceItem[], t: Copy): string {
       ' data-nsx-field="evidence"',
       "",
       // One sentence: nothing to open.
-      null,
+      false,
     );
   }
   const cards = items.map((item) => {
@@ -1308,7 +1356,7 @@ function nestedKinds(node: FeatureNode): string[] {
   ]);
 }
 
-function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersion, warnings: string[]): string {
+function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersion, warnings: string[], close: string): string {
   const { nodes, legacy } = normalizeTree(raw, t, code, warnings);
   if (!nodes.length) return "";
   if (legacy)
@@ -1346,22 +1394,6 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
     if (change.kind === "added") return `<span class="ft-new">${text}</span>`;
     return text;
   };
-  const diffHtml = (diff: string) =>
-    diff.replaceAll("\r\n", "\n").split("\n").map((line) => {
-      const cls = line.startsWith("+") && !line.startsWith("+++")
-        ? "ft-add"
-        : line.startsWith("-") && !line.startsWith("---")
-          ? "ft-del"
-          : "ft-ctx";
-      return `<span class="${cls}">${escHtml(line)}</span>`;
-    }).join("\n");
-  const hunkHtml = (hunk: ShownHunk) => {
-    const where = hunk.where ? `<p class="ft-where text-xs text-muted">${textOf(hunk.where)}</p>` : "";
-    const explain = hunk.explain ? `<p class="ft-explain text-sm wrap-break-word">${textOf(hunk.explain)}</p>` : "";
-    const at = hunk.line != null ? `${hunk.path}:${hunk.line}` : hunk.path;
-    const technical = hunk.technical ? `<p class="ft-technical text-sm text-muted wrap-break-word">${textOf(hunk.technical)}</p>` : "";
-    return `<li class="ft-hunk flex min-w-0 flex-col gap-1">${where}${explain}${technical}<p class="ft-path font-mono text-xs text-muted wrap-anywhere">${escHtml(at)}</p><pre tabindex="0" class="ft-diff surface surface--secondary rounded-xl p-3 font-mono text-xs leading-5">${diffHtml(hunk.diff)}</pre><p class="ft-codehint text-xs text-muted">${escHtml(t.codeHint)}</p></li>`;
-  };
   const renderNode = (node: FeatureNode): string => {
     const hunks = relativeHunks(node);
     const kids = node.children.length
@@ -1390,9 +1422,10 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
       .filter(Boolean)
       .join("");
     const behaviorBlock = behaviorHtml ? `<div class="ft-behavior">${behaviorHtml}</div>` : "";
+    const items = hunks.map((hunk, i) => hunkItem(`ftc-${n}-views-${i}`, hunk, { where: hunk.where }, t, concepts)).join("");
     return `<li class="ft-item"><div class="ft-row">` +
-      `<button type="button" class="${["ft-trigger button button--ghost button--sm", tone].filter(Boolean).join(" ")}" id="ftb-${n}" popovertarget="ftc-${n}" aria-expanded="false" aria-controls="ftc-${n}"><span>${inertTerms(face)}</span></button>` +
-      `<div id="ftc-${n}" class="ft-changes popover p-4" popover aria-labelledby="ftb-${n}">${behaviorBlock}<ul class="flex flex-col gap-4">${hunks.map(hunkHtml).join("")}</ul></div>` +
+      `<button type="button" class="${["ft-trigger nsx-dlg-trigger button button--ghost button--sm", tone].filter(Boolean).join(" ")}" id="ftb-${n}" popovertarget="ftc-${n}" aria-haspopup="dialog"><span>${inertTerms(face)}</span></button>` +
+      diffDialog(`ftc-${n}`, textOf(node.label), `${behaviorBlock}<ul class="flex flex-col gap-4">${items}</ul>`, close) +
       `</div>${kids}</li>`;
   };
   return `<div class="ftree-scroll"><ul class="ftree">${nodes.map(renderNode).join("")}</ul></div>`;
@@ -1580,7 +1613,7 @@ function renderTestResults(tr: TestResults | undefined, t: TestCopy): string {
   }
   // A failure must not sit behind a shut toggle.
   const failed = tr.notRun == null && Array.isArray(tr.failed) && tr.failed.length > 0;
-  return sectionCard("testResults", t.title, parts.join(""), ' data-nsx-field="testResults"', "", failed || undefined);
+  return sectionCard("testResults", t.title, parts.join(""), ' data-nsx-field="testResults"');
 }
 
 const items = <T>(list: T[] | undefined): T[] => (Array.isArray(list) ? list : []);
@@ -2650,10 +2683,12 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     : "";
 
   const oneLiner = wrapConcepts(manifest.oneLiner ?? "", concepts);
+  const close = SHARED_COPY[lang].close;
   const backgroundSection = show("background") && background ? renderBackground(background, t, concepts) : "";
+  const termsSection = show("background") && background ? renderTerms(background, t, concepts) : "";
   const problemSection = show("problem") && problem ? renderProblem(problem, t, concepts) : "";
   const fixSection = show("fix") && fix ? renderFix(fix, t, concepts) : "";
-  const codeChangesSection = show("codeChanges") && coverage?.main.length ? renderCodeChanges(codeChanges, coverage, t, concepts) : "";
+  const codeChangesSection = show("codeChanges") && coverage?.main.length ? renderCodeChanges(codeChanges, coverage, t, concepts, close) : "";
   const evidenceSection = show("evidence") ? renderEvidenceSection(evidenceItems, t) : "";
   const behaviorSection = show("behavior") ? renderBehaviorSection(behaviorSet, t, concepts, Boolean(code.target)) : "";
   const endToEndSection = show("endToEndFlows") && endToEndFlows.length
@@ -2663,7 +2698,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     ? renderComponents(components, t, concepts, endToEndFlows, graphModel)
     : "";
   const coverageSection = coverage ? renderCoverage(coverage, t) : "";
-  const featureTree = show("featureTree") ? renderTree(manifest.featureTree, t, concepts, code, warnings) : "";
+  const featureTree = show("featureTree") ? renderTree(manifest.featureTree, t, concepts, code, warnings, close) : "";
   const plain = show("plainTerms") ? wrapConcepts(manifest.plainTerms || "", concepts) : "";
   const creational = lensOn("creational") ? wrapConcepts(manifest.lenses?.creational || "", concepts) : "";
   const structural = lensOn("structural") ? wrapConcepts(manifest.lenses?.structural || "", concepts) : "";
@@ -2682,6 +2717,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const lensEntry = (key: "creational" | "structural" | "behavioral", title: string, text: string): [string, string, string] =>
     [`lenses-${key}`, title, lensOn(key) ? block(`lenses.${key}`, escHtml(title), prose(text)) : ""];
   const backgroundEntry: [string, string, string] = ["background", t.background.title, backgroundSection];
+  const termsEntry: [string, string, string] = ["terms", t.background.terms, termsSection];
   const problemEntry: [string, string, string] = ["problem", t.problem.title, problemSection];
   const fixEntry: [string, string, string] = ["fix", t.fix.title, fixSection];
   const codeChangesEntry: [string, string, string] = ["codeChanges", t.codeChanges.title, codeChangesSection];
@@ -2713,13 +2749,13 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   ${codeEntries.map(([, , html]) => html).join("\n  ")}
 </div>`
     : "";
-  for (const [id, title, html] of [backgroundEntry, problemEntry, fixEntry, codeChangesEntry, evidenceEntry, plainEntry, behaviorEntry, endToEndEntry, componentsEntry, ...codeEntries, ...tailEntries])
+  for (const [id, title, html] of [backgroundEntry, termsEntry, problemEntry, fixEntry, codeChangesEntry, evidenceEntry, plainEntry, behaviorEntry, endToEndEntry, componentsEntry, ...codeEntries, ...tailEntries])
     if (html) nav.push({ id: `sec-${id}`, title });
   // Written last, from the sections that exist; shown right after the background.
   const howToSection = renderHowToReview(nav, lang, show("testResults") || spec?.id === "change");
-  nav.splice(backgroundSection ? 1 : 0, 0, { id: "sec-howToReview", title: howToTitle(lang) });
+  nav.splice((backgroundSection ? 1 : 0) + (termsSection ? 1 : 0), 0, { id: "sec-howToReview", title: howToTitle(lang) });
   const sections = [
-    backgroundEntry[2], howToSection, problemEntry[2], fixEntry[2], codeChangesEntry[2], evidenceEntry[2], plainEntry[2], behaviorEntry[2], endToEndEntry[2], componentsEntry[2], codeGroup,
+    backgroundEntry[2], termsSection, howToSection, problemEntry[2], fixEntry[2], codeChangesEntry[2], evidenceEntry[2], plainEntry[2], behaviorEntry[2], endToEndEntry[2], componentsEntry[2], codeGroup,
     ...tailEntries.map(([, , html]) => html),
   ]
     .filter(Boolean)
@@ -2769,13 +2805,13 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     ui: { plain: t.plain },
     css: [
       backgroundSection || problemSection || fixSection ? BACKGROUND_CSS + PROBLEM_FIX_CSS : "",
-      problemSection || fixSection || codeChangesSection ? VIEWS_CSS : "",
+      problemSection || fixSection || codeChangesSection || featureTree ? VIEWS_CSS : "",
       codeChangesSection ? CODE_CHANGES_CSS : "",
       evidenceSection ? EVIDENCE_CSS : "",
       endToEndSection || componentsSection ? END_TO_END_CSS + COMPONENT_CSS : "",
       behaviorSection || featureTree || endToEndSection ? BEHAVIOR_CSS : "",
     ].filter(Boolean).join("") || undefined,
-    prose: [oneLiner, problemSection, fixSection, codeChangesSection, backgroundSection, behaviorSection, endToEndSection, componentsSection, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],
+    prose: [oneLiner, problemSection, fixSection, codeChangesSection, backgroundSection, termsSection, behaviorSection, endToEndSection, componentsSection, featureTree, plain, creational, structural, behavioral, reviewSection, editsSection],
     labels,
     refFragments: fragments,
     afterWrite: () => checkBareCode(bareFields, warnings),

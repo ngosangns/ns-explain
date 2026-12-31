@@ -157,7 +157,7 @@ describe("problem, fix, and per-file code changes", () => {
     expect(page.html).toContain('data-nsx-field="problem"');
     expect(page.html).toContain('data-nsx-field="fix"');
     expect(page.html).toContain('data-nsx-field="codeChanges[0]"');
-    expect(page.html.match(/class="nsx-cc-hunk"/g)?.length).toBe(2);
+    expect(page.html.match(/class="ft-hunk [^"]*nsx-cc-hunk"/g)?.length).toBe(2);
     for (const text of [
       "The first value changes.", "The second value changes.",
       "@@ -1,1 +1,1 @@", "-export const LIMIT = 10;", "+export const LIMIT = 50;",

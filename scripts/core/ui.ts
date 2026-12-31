@@ -1,6 +1,6 @@
 // HeroUI class names used by more than one template.
 
-import { escHtml } from "./html.ts";
+import { escAttr, escHtml } from "./html.ts";
 import { ICONS } from "./icons.ts";
 
 export type Color = "success" | "warning" | "danger" | "accent" | "default";
@@ -14,20 +14,17 @@ export function chipSpan(cls: string, text: string): string {
 }
 
 /**
- * Sections with a toggle, and whether they start open. A section that is not listed always shows: the plain
+ * Sections with a toggle. All of them start shut. A section that is not listed always shows: the plain
  * summary (background, problem, fix, plain terms) and the places where the reader has to act.
  */
-const FOLD_OPEN: Record<string, boolean> = {
-  // Plain material a non-code reader follows, and the point of a review or wording page.
-  behavior: true, endToEndFlows: true, review: true, edits: true,
-  // Long or code-reader material.
-  howToReview: false, evidence: false, components: false, featureTree: false, coverage: false,
-  "lenses-creational": false, "lenses-structural": false, "lenses-behavioral": false,
-  graph: false, flows: false, skipped: false, plan: false, testResults: false,
+const FOLDS = new Set([
+  "terms", "behavior", "endToEndFlows", "review", "edits",
+  "howToReview", "evidence", "components", "featureTree", "coverage",
+  "lenses-creational", "lenses-structural", "lenses-behavioral",
+  "graph", "flows", "skipped", "plan", "testResults",
   // Planner.
-  revision: true, goals: true, "decision-matrix": true,
-  starting: false, research: false, risks: false, charts: false,
-};
+  "revision", "goals", "decision-matrix", "starting", "research", "risks", "charts",
+]);
 
 /**
  * A path that shortens in the middle of a narrow box: the far folders give way first, then the parent folder,
@@ -47,23 +44,37 @@ const CHEVRON = ICONS["chevron-down"].replace('class="size-4"', 'class="size-4 d
 
 /**
  * One page section: a HeroUI card with its heading. `title` is HTML, escaped by the caller. A section with a
- * toggle is a native `<details>` in HeroUI's disclosure styles; `open` overrides its default state, and `null`
- * means no toggle.
+ * toggle is a native `<details>` in HeroUI's disclosure styles, shut until the reader or a link opens it.
+ * `fold: false` drops the toggle.
  */
-export function sectionCard(
-  id: string, title: string, inner: string, extra = "", cls = "", open: boolean | null | undefined = FOLD_OPEN[id],
-): string {
+export function sectionCard(id: string, title: string, inner: string, extra = "", cls = "", fold = FOLDS.has(id)): string {
   const heading = `<h2 class="card__title text-lg">${title}</h2>`;
-  const body = open == null
+  const body = !fold
     ? `${heading}
     ${inner}`
-    : `<details class="disclosure nsx-fold"${open ? " open" : ""}>
+    : `<details class="disclosure nsx-fold">
     <summary class="disclosure__trigger nsx-fold-sum">${heading}${CHEVRON}</summary>
     <div class="disclosure__body nsx-fold-body">${inner}</div>
     </details>`;
-  // Joined, not interpolated: Tailwind does not see a class name that `${` follows.
   const classes = ["card card--default scroll-mt-20", cls].filter(Boolean).join(" ");
   return `<section id="sec-${id}" class="${classes}"${extra}>
     ${body}
   </section>`;
+}
+
+export interface View { key: "user" | "technical"; label: string; html: string; attrs?: string }
+
+/**
+ * The user view and the technical view of one thing, as HeroUI tabs. Without script, and on paper, the tab
+ * list stays away and every view shows under its own heading. One view alone needs no tabs.
+ */
+export function viewTabs(id: string, views: View[]): string {
+  const tabbed = views.length > 1;
+  const list = tabbed
+    ? `<div class="tabs__list-container nsx-tablist" hidden><div class="tabs__list" role="tablist" data-orientation="horizontal" aria-label="${escAttr(views.map((v) => v.label).join(" / "))}">${views.map((v, i) =>
+      `<button type="button" class="tabs__tab" role="tab" id="${id}-${v.key}-tab" aria-controls="${id}-${v.key}" aria-selected="${!i}" data-selected="${!i}" tabindex="${i ? -1 : 0}">${escHtml(v.label)}</button>`).join("")}</div></div>`
+    : "";
+  const panels = views.map((v) =>
+    `<div class="nsx-view nsx-view--${v.key}" id="${id}-${v.key}"${tabbed ? ` role="tabpanel" tabindex="0" aria-labelledby="${id}-${v.key}-tab"` : ""}${v.attrs ?? ""}><h4 class="nsx-view-head">${escHtml(v.label)}</h4>${v.html}</div>`).join("");
+  return `<div class="tabs nsx-views">${list}${panels}</div>`;
 }

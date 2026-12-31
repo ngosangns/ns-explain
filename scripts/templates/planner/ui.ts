@@ -74,7 +74,7 @@ export function section(id: string, title: string, inner: string, extra = ""): S
     id,
     title,
     // The plan itself is the point of this page; the reviewer page only links to one and keeps it shut.
-    html: sectionCard(id, escHtml(title), inner, extra, "nsx-sec", id === "plan" ? true : undefined),
+    html: sectionCard(id, escHtml(title), inner, extra, "nsx-sec"),
   };
 }
 

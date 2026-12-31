@@ -394,7 +394,7 @@ Fields:
   only — what the user sees and does. Every change needs `behavior` with the
   triggered behaviour before and after (or `beforeState`/`afterState` none for
   a new/removed feature); the page shows that pair side by side inside the
-  feature popover, and `render` warns when a change has no behaviour.
+  feature's floating dialog, and `render` warns when a change has no behaviour.
   **No identifiers or hidden values of any kind**: a config flag becomes its
   user-visible effect (`theo cờ cấu hình dịch vụ preview: tắt thì chụp ngay trên máy`),
   never `previewService`; a file is "ảnh preview", never `preview-utils.ts`;
@@ -410,11 +410,11 @@ Fields:
   `line` is the line in the file after the change, when the hunk still has
   one. `diff` is the unified-diff body (` `, `+`, `-` lines) for that
   behavior. `explain` is plain text. Put each hunk on the smallest feature
-  it implements, so a parent popover is the union and does not repeat the
+  it implements, so a parent dialog is the union and does not repeat the
   same lines. `render` warns when a change has no hunks, and when a hunk
   has no `explain`. Path and diff are code; they are not feature prose, so
   they do not count as identifier leaks. `explain` is feature prose, so it
-  does. The popover keeps the real path and diff, and `explain` gives what they
+  does. The dialog keeps the real path and diff, and `explain` gives what they
   mean in plain words; any project term or abbreviation in `explain` must be
   explained at first use or in `background.terms`.
   **Coverage is enforced for every `change` page with a `target`.** Every real
@@ -453,7 +453,7 @@ Fields:
 - `problem` — required for every reviewer explanation with a `target`
   (missing exits code 2), shown right after `background`. It is
   `{what, who, when, cause?, causeState?, technical}` (`technical`: HTML fragment
-  for code readers, shown beside the plain fields; `render` warns when missing):
+  for code readers, shown in a tab next to the plain fields; `render` warns when missing):
   what was wrong or missing, who saw
   it, when they saw it, and why it happened. Take the cause from the code,
   commit message, or issue; when it cannot be established, set
@@ -473,8 +473,8 @@ Fields:
   source file exits code 2. `role` says what the file is for; `user` is the plain
   user view; `what` and `why` are the technical view and may name code. The page
   groups the files under the `featureTree` labels of their hunks and opens each
-  file to its real diffs, each beside the hunk's `explain` and optional
-  `technical` string.
+  file in a floating dialog with its real diffs, each under the hunk's `explain`
+  and optional `technical` string.
 - `evidence` — shown after the code changes and before the plain terms on every
   reviewer page. With a `target`, a missing field warns; use `evidence: []` when
   none was found and the page states that. Each item is
@@ -765,7 +765,7 @@ unchanged; this check adds no chat item.
   behaviour says so instead of guessing. Evidence quotes and lines are checked
   against the base/current source.
 - A change's `hunks` carry the path, the diff, and a plain `explain` of what
-  that diff does. Path and diff are the code shown in the popover under the
+  that diff does. Path and diff are the code shown in the dialog under the
   code-reader heading. `explain` is feature prose, so it names no files, no
   identifiers, no status codes, and no hidden measurement. Every real changed
   hunk of a main source file has such a hunk; uncovered hunks stop `render`

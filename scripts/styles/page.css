@@ -23,6 +23,7 @@
 @import "@heroui/styles/components/radio-group.css" layer(components);
 @import "@heroui/styles/components/surface.css" layer(components);
 @import "@heroui/styles/components/table.css" layer(components);
+@import "@heroui/styles/components/tabs.css" layer(components);
 @import "@heroui/styles/components/textarea.css" layer(components);
 @import "@heroui/styles/components/textfield.css" layer(components);
 @import "@heroui/styles/components/typography.css" layer(components);
@@ -91,6 +92,8 @@
   /* Feature tree: HeroUI's free styles have no tree. Guide lines only; rows are ghost buttons. */
   .ftree, .ftree ul { list-style: none; margin: 0; padding: 0; min-inline-size: 0; }
   .ftree, .ftree ul { padding-inline-start: 1.25rem; }
+  /* A dialog sits inside the tree: its lists take no tree indent. */
+  .ftree dialog ul { padding-inline-start: 0; }
   .ft-item { position: relative; min-inline-size: 0; }
   .ft-item::before { content: ""; position: absolute; inset-inline-start: -0.75rem; inset-block: 0; border-inline-start: 1px solid var(--border); }
   .ft-item:last-child::before { block-size: 1.25rem; inset-block-end: auto; }
@@ -108,11 +111,16 @@
   .ft-del, .ft-old { @apply text-danger; }
   .ft-new { @apply text-success; }
 
-  /* Native popover and dialog placement; the surface itself is HeroUI's .popover and .modal__dialog. */
-  .ft-changes { inline-size: min(48rem, 92vw); max-block-size: min(70dvh, 36rem); overflow: auto; overscroll-behavior: contain; color: var(--foreground); }
-  @supports (position-area: block-end) {
-    .ft-changes { margin: 0.35rem 0 0; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
-  }
+  /* The diff dialog of a tree item: a native popover without script, a modal dialog with it. */
+  dialog.ft-changes { position: fixed; inset: 0; margin: auto; padding: 0; border: 0; overflow: hidden; inline-size: min(56rem, calc(100vw - 1rem)); max-inline-size: none; block-size: fit-content; max-block-size: 85dvh; color: var(--foreground); text-align: start; }
+  dialog.ft-changes:not([open]):not(:popover-open) { display: none; }
+  dialog.ft-changes[open] { display: flex; flex-direction: column; }
+  dialog.ft-changes:popover-open { display: flex; flex-direction: column; }
+  .nsx-dlg-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 1rem; border-block-end: 1px solid var(--border); }
+  .nsx-dlg-title { margin: 0; min-inline-size: 0; font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
+  .nsx-dlg-close { flex: none; }
+  .nsx-dlg-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 0.75rem; min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 0.75rem 1rem 1rem; }
+  .nsx-dlg-body > * { flex: none; }
   #ref-popover { position: fixed; z-index: 60; display: none; max-inline-size: min(24rem, calc(100vw - 16px)); color: var(--foreground); overflow-wrap: anywhere; }
 
   /* File viewer: line numbers and indent guides. No free code-viewer component. */
@@ -217,8 +225,8 @@
     .nsx-c-dock > .button { flex: 1 1 8rem; min-inline-size: 0; }
     /* Full-screen boxes end above the bar, so their own controls stay reachable. */
     dialog.cy-fs-dialog[open] { padding-block-end: 3.75rem; }
-    dialog.file-dialog[open] { max-block-size: calc(100dvh - 8rem); }
-    .ft-changes { max-block-size: min(70dvh, calc(100dvh - 8rem)); }
+    dialog.file-dialog[open], dialog.ft-changes { max-block-size: calc(100dvh - 8rem); }
+    dialog.ft-changes { inset-block-end: 3.75rem; }
     .nsx-c-panel { inset-block-end: 4rem; inset-inline-end: 1rem; }
   }
   .nsx-c-panel { display: none; position: fixed; inset-block-end: 4.5rem; inset-inline-end: 1rem; z-index: 66; inline-size: min(26rem, calc(100vw - 2rem)); max-block-size: min(70vh, 34rem); color: var(--foreground); }
@@ -242,4 +250,9 @@
   /* The chosen radio is a background colour: print it. */
   .radio__control, .radio__indicator::before { print-color-adjust: exact; }
   .ft-diff, pre { white-space: pre-wrap !important; overflow-wrap: anywhere; }
+  /* Paper has no dialogs: each diff prints under its tree item. */
+  .ft-row { flex-wrap: wrap; }
+  dialog.ft-changes { display: block !important; position: static; inline-size: 100%; block-size: auto; max-block-size: none; overflow: visible; margin: 0.5rem 0; border: 1px solid var(--border); box-shadow: none; }
+  .nsx-dlg-body { overflow: visible; }
+  .nsx-dlg-close { display: none; }
 }

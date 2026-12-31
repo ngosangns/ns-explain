@@ -1,6 +1,6 @@
 ---
 name: ns-explain
-description: Two jobs with one CLI. (1) Explain a commit, a branch, or uncommitted changes like the reader is five. The chat reply gives only four plain items: one sentence of who does what and then sees what, before and after in one screen-visible sentence each, how this change differs from other changes in the same story, and two or three short sentences that retell it in everyday words. The HTML export opens with a plain newcomer background (what the product is, who uses it, the part in this change, what was wrong, and the few terms needed), then the problem (what was wrong or missing, who saw it, when, and the cause or that it cannot be established), the fix (what was done and why this way), the per-file code changes in main source files (what changed and why, each hunk's real diff beside its explanation), and an evidence section (screenshots, video, logs, console output, or files tied to the problem, fix, step, or hunk; public link or local artifact copy; never invented, and none found is stated), then adds a required behaviour before/after comparison from the base and current code with evidence (same trigger, before and after side by side, new/unknown states, error and edge cases), an end-to-end flow from the user's first action to what they finally see, with plain steps and expandable technical detail, plus a components section that says what each system part receives, hands on, and talks to, plus the feature tree (which must cover every real changed hunk of main source files; only narrow explicit exclusion classes may stay out and are shown with reasons), three lenses, pseudocode flows, and interactive Cytoscape diagram under the heading "Phần cho người đọc code" ("For readers of code"), replying in whatever language the user asked in (Vietnamese by default when ambiguous). The HTML page has two language tabs, Vietnamese and English, and shows the problem, the fix, and each changed main file from the user view and the technical view. Use when the user runs /ns-explain, or asks to explain or review a commit, a branch, a diff, or uncommitted changes, including eli5, explain like I'm 5, giải thích cho dễ hiểu, tiếng Việt, creational, structural, behavioral, vẽ diagram. When the user asks what a concept means (giải thích khái niệm, từ này là gì), explain it in plain language and, in the HTML export, attach a click popover to each of those words. Every explain renders one HTML file, is checked by a fresh reader who sees only the HTML and must explain the product, problem, change, and what the user sees now, and serves it on a local URL. Use this skill for xuất file, export html, lưu lại, tạo file để xem lại, and send this as a doc. (2) Plan work before coding: research the code base, docs, web, and history, then propose options, a decision, ordered steps, risks, and open questions, with sources cited. Use when the user asks for a plan, planning, lên kế hoạch, kế hoạch, design doc, spec, roadmap, "how should we build", or research then propose. Every plan renders one HTML file and serves it. That page has answer boxes and an Approve / Request changes button. This skill does not open merge requests and is not tied to a forge; the HTML export is a standalone document, not a live browser review session.
+description: Two jobs with one CLI. (1) Explain a commit, a branch, or uncommitted changes like the reader is five. The chat reply gives only four plain items: one sentence of who does what and then sees what, before and after in one screen-visible sentence each, how this change differs from other changes in the same story, and two or three short sentences that retell it in everyday words. The HTML export opens with a plain newcomer background (what the product is, who uses it, the part in this change, what was wrong, and, in their own section, the few terms needed), then the problem (what was wrong or missing, who saw it, when, and the cause or that it cannot be established), the fix (what was done and why this way), the per-file code changes in main source files (what changed and why, each diff in a floating dialog with its explanation above it), and an evidence section (screenshots, video, logs, console output, or files tied to the problem, fix, step, or hunk; public link or local artifact copy; never invented, and none found is stated), then adds a required behaviour before/after comparison from the base and current code with evidence (same trigger, before and after side by side, new/unknown states, error and edge cases), an end-to-end flow from the user's first action to what they finally see, with plain steps and expandable technical detail, plus a components section that says what each system part receives, hands on, and talks to, plus the feature tree (which must cover every real changed hunk of main source files; only narrow explicit exclusion classes may stay out and are shown with reasons), three lenses, pseudocode flows, and interactive Cytoscape diagram under the heading "Phần cho người đọc code" ("For readers of code"), replying in whatever language the user asked in (Vietnamese by default when ambiguous). The HTML page has two language tabs, Vietnamese and English, and shows the problem, the fix, and each changed main file from the user view and the technical view as tabs. Use when the user runs /ns-explain, or asks to explain or review a commit, a branch, a diff, or uncommitted changes, including eli5, explain like I'm 5, giải thích cho dễ hiểu, tiếng Việt, creational, structural, behavioral, vẽ diagram. When the user asks what a concept means (giải thích khái niệm, từ này là gì), explain it in plain language and, in the HTML export, attach a click popover to each of those words. Every explain renders one HTML file, is checked by a fresh reader who sees only the HTML and must explain the product, problem, change, and what the user sees now, and serves it on a local URL. Use this skill for xuất file, export html, lưu lại, tạo file để xem lại, and send this as a doc. (2) Plan work before coding: research the code base, docs, web, and history, then propose options, a decision, ordered steps, risks, and open questions, with sources cited. Use when the user asks for a plan, planning, lên kế hoạch, kế hoạch, design doc, spec, roadmap, "how should we build", or research then propose. Every plan renders one HTML file and serves it. That page has answer boxes and an Approve / Request changes button. This skill does not open merge requests and is not tied to a forge; the HTML export is a standalone document, not a live browser review session.
 ---
 
 # ns-explain
@@ -18,7 +18,7 @@ missing before, and the few terms needed in everyday words. Next it shows
 the problem (what was wrong or missing, who saw it, when, and the cause from
 code, commit message, or issue, or says the cause cannot be established), the
 fix (what was done and why this way), and the code changes in the main source
-files (what changed in each file and why, with each hunk's real diff beside its
+files (what changed in each file and why, with each hunk's real diff under its
 explanation). After that comes the evidence section: screenshots, video, logs,
 console output, and files, each tied to the problem, fix, step, or hunk it
 supports, with where it came from and when, before/after where known. It then
@@ -180,7 +180,7 @@ Take the facts from the project README, docs, and code. Do not guess.
 **Explain every term at first use.** Never use a project term, code name,
 abbreviation (for example `CSV`, `API`, `PR`), or component nickname before it is
 explained in place. Write the everyday meaning beside the first use, or list the
-term in `background.terms` (shown at the top). `render` warns
+term in `background.terms` (its own section near the top). `render` warns
 (`reader: "CSV" in ... is not explained ...`) when an uppercase abbreviation
 appears in plain prose without a term definition. This rule also holds in the
 technical layers and hunk explanations: real names stay in `.ref` spans, graph
@@ -210,7 +210,7 @@ measurements; `render` warns on identifier leaks.
 - `fix` is `{what, why}`: what was done, and why this way was chosen.
 - `technical` (on both) — an HTML fragment that explains the same problem or fix
   for a code reader: the real parts, values, and conditions, with `.ref` spans.
-  The page shows it beside the plain fields as "Góc nhìn kỹ thuật" / "Technical
+  The page shows it in a tab next to the plain fields as "Góc nhìn kỹ thuật" / "Technical
   view". `render` warns when it is missing.
 
 ### Code changes in main source files
@@ -230,7 +230,7 @@ excluded classes are not main source: leave them out.
 `render` builds a tree from these entries: feature, then file, then each diff.
 The feature levels come from the `featureTree` labels above the hunks of the
 file, so write no extra field for them. Each file row opens to its role, both
-views, and every real changed hunk in `featureTree` with its diff beside the
+views, and every real changed hunk in `featureTree` with its diff under the
 hunk's plain `explain` (user view) and optional `technical` (one plain string for
 a code reader). `render` warns when `role` or `user` is missing.
 
@@ -314,7 +314,7 @@ fields (`what`, `why`), the behaviour plain fields (`trigger`, `before`, `after`
 `before`, `untraced`), the end-to-end flow plain fields (`title`, `plain`,
 `trigger`, `before`, `after`, `untraced`), "Nói cho dễ hiểu", or a wording edit,
 which stay free of identifiers. Real names in lenses, diagram nodes, technical
-detail, and hunk popovers stay, and each real name has plain words beside it:
+detail, and hunk dialogs stay, and each real name has plain words beside it:
 `.ref` `data-desc`, node `desc`, `terms`, and hunk `explain`. Behaviour `evidence` may keep code paths, lines,
 and quotes; it is the evidence from the base and current code.
 
@@ -500,7 +500,7 @@ cho người đọc code" ("For readers of code") and never repeated in chat.
    change sits on the smallest node: strike what was removed, and for a
    modification write `~~old behavior~~ → new behavior`. An added leaf is the
    new behavior itself. Every `changes` entry also carries `behavior` with its
-   triggered before/after case or cases; the pair shows in the feature popover.
+   triggered before/after case or cases; the pair shows in the feature dialog.
    **Coverage is enforced.** Every real changed hunk of a
    main source file must be quoted in full in one feature-tree hunk with a
    plain `explain`. A partial quote is uncovered. Added, deleted, and renamed
@@ -554,7 +554,7 @@ cho người đọc code" ("For readers of code") and never repeated in chat.
    they did not name. Label the block "Khái niệm" when replying in Vietnamese,
    "Concepts" in English. For each word, two or three short sentences a
    newcomer can picture: what it is, and what a person sees. Those sentences
-   are the popover body.
+   are the dialog body.
 
 If this conversation already explained the change and the user only asks for
 the flows or the diagram, update the HTML and do not repeat the four chat

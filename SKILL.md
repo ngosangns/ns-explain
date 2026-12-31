@@ -20,7 +20,7 @@ has four tabs. A tab with nothing to show is left out.
 2. **Changes** ("Thay đổi") — the feature tree. Choosing an item shows the same
    trigger with what happened before and what happens now, then the diff. Under
    "For readers of code" ("Phần cho người đọc code"): the changed-files coverage
-   list and how the code works.
+   tree and how the code works.
 3. **Flows** ("Luồng") — the end-to-end flow that a reader can follow without
    knowing code. Under "For readers of code": the diagram and the pseudocode
    flows.

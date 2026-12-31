@@ -199,7 +199,7 @@ Comments made inside a box are marked by their position text:
 - `Xem file › <path>:<line>` / `File view › <path>:<line>` is a line of the
   embedded source. The file is not part of the manifest: the comment is about
   the code itself, or about which line a `.ref` should point at (`data-line`).
-- A comment on the changed-files coverage list is about the diff and the
+- A comment on the changed-files coverage tree is about the diff and the
   feature tree: change the covering hunk or its `explain`.
 
 Do not edit the rendered HTML; change the manifest and render again.

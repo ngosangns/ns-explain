@@ -204,7 +204,12 @@ describe("coverage of the real change", () => {
     expect(page.html).toContain('data-status="added"');
     expect(page.html).toContain('data-status="deleted"');
     expect(page.html).toContain('data-status="renamed"');
-    expect(page.html).toContain("src/old.ts → <code");
+    // The tree shows the rename with the old path as a copyable marker.
+    expect(page.html).toContain('class="nsx-cov-rename" data-nsx-path="src/old.ts"');
+    expect(page.html).toContain('data-nsx-path="src/renamed.ts"');
+    // The file lists render as a folder tree: one src/ folder row, files under it.
+    expect(page.html).toContain('class="ftree nsx-cov-tree');
+    expect(page.html).toContain('data-nsx-path="src/"');
     expect(page.html).toContain('data-kind="generated"');
     expect(page.html).toContain('data-kind="lockfile"');
     expect(page.html).toContain('data-kind="vendored"');

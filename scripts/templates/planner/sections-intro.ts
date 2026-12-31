@@ -48,7 +48,7 @@ export function revisionSection(env: Env, changes: RevisionChange[]): Sec | null
     if (c.before !== undefined) change += `<del class="nsx-before text-danger">${show(c.before)}</del>`;
     if (c.before !== undefined && c.after !== undefined) change += ` <span aria-hidden="true">→</span> `;
     if (c.after !== undefined) change += `<ins class="nsx-after text-success no-underline">${show(c.after)}</ins>`;
-    return `<li><code class="nsx-path font-mono text-xs">${escHtml(c.path)}</code> ${chip(t.revisionKind[c.kind], tone[c.kind])}<div class="nsx-diff text-sm">${change}</div></li>`;
+    return `<li><code class="nsx-path font-mono text-xs" data-nsx-path="${escAttr(c.path)}">${escHtml(c.path)}</code> ${chip(t.revisionKind[c.kind], tone[c.kind])}<div class="nsx-diff text-sm">${change}</div></li>`;
   });
   const more = changes.length > REVISION_CAP ? `<p class="nsx-muted text-sm text-muted">${escHtml(t.revisionMore(changes.length - REVISION_CAP))}</p>` : "";
   return section("revision", t.revisionTitle, `<ul class="nsx-list nsx-revision flex flex-col gap-3">${rows.join("")}</ul>${more}`, field("revision"));
@@ -174,7 +174,7 @@ function sourceBody(env: Env, s: Source): string {
         const label = baseName(s.path);
         env.embed.add(s.path);
         env.labels.push(label);
-        ref = `${refSpan(s.path, s.line, s.title || s.path, label)} <span class="nsx-muted nsx-mono font-mono text-xs text-muted">${escHtml(s.path)}${s.line != null ? `:${s.line}` : ""}</span>`;
+        ref = `${refSpan(s.path, s.line, s.title || s.path, label)} <span class="nsx-muted nsx-mono font-mono text-xs text-muted" data-nsx-path="${escAttr(s.path)}">${escHtml(s.path)}${s.line != null ? `:${s.line}` : ""}</span>`;
       }
       return `<div class="nsx-srcline flex flex-wrap items-baseline gap-x-2 text-sm">${s.title ? `<strong>${escHtml(s.title)}</strong> ` : ""}${ref}</div>${s.quote ? quote(s.quote, s.kind === "code") : ""}`;
     }

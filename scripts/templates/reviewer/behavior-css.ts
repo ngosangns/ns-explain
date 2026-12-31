@@ -21,11 +21,20 @@ export const BEHAVIOR_CSS = `
 .nsx-ba-side--none .nsx-ba-side-h, .nsx-ba-side--unknown .nsx-ba-side-h { color: var(--muted); }
 .nsx-ba-text { margin: 0; font-size: .88rem; line-height: 1.5; color: var(--foreground); overflow-wrap: anywhere; }
 .nsx-ba-text--fallback { color: var(--muted); }
+/* What changed: the old wording reads struck out in red, the new one in green. */
+.nsx-ba-side--before .nsx-ba-text:not(.nsx-ba-text--fallback) { color: var(--danger); text-decoration: line-through; text-decoration-thickness: 1px; }
+.nsx-ba-side--after .nsx-ba-text:not(.nsx-ba-text--fallback) { color: var(--success); }
 .nsx-ba-evidence { display: flex; flex-direction: column; gap: .25rem; margin: 0; padding: 0; list-style: none; min-inline-size: 0; }
 .nsx-ba-evidence-head { margin: .1rem 0 0; font-size: .68rem; font-weight: 600; line-height: 1.3; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+/* Evidence reads like a diff line: minus red for before, plus green for after. */
 .nsx-ba-ev { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .4rem; min-inline-size: 0; font-size: .78rem; line-height: 1.4; color: var(--foreground); overflow-wrap: anywhere; }
+.nsx-ba-ev-sign { flex: none; font-family: var(--font-mono, ui-monospace, monospace); font-weight: 700; }
+.nsx-ba-ev--before .nsx-ba-ev-sign { color: var(--danger); }
+.nsx-ba-ev--after .nsx-ba-ev-sign { color: var(--success); }
 .nsx-ba-file { font-family: var(--font-mono, ui-monospace, monospace); font-size: .72rem; line-height: 1.3; }
 .nsx-ba-quote { font-family: var(--font-mono, ui-monospace, monospace); font-size: .72rem; line-height: 1.4; padding: .15rem .3rem; border-radius: .35rem; background: var(--default); color: var(--foreground); white-space: pre-wrap; overflow-wrap: anywhere; }
+.nsx-ba-ev--before .nsx-ba-quote { color: var(--danger); }
+.nsx-ba-ev--after .nsx-ba-quote { color: var(--success); }
 .nsx-ba-note { color: var(--muted); overflow-wrap: anywhere; }
 .nsx-ba-untraced { margin: .1rem 0 0; font-size: .78rem; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
 .nsx-ba-untraced-k { font-weight: 600; color: var(--foreground); }

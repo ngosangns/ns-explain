@@ -150,6 +150,9 @@ export function mountComments(): CommentBridge | null {
   let nextId = 1;
   let draft: Draft | null = null;
   let editingId: number | null = null;
+  // The blocks the open comment points at: they keep a visible outline while the
+  // composer shows, so the reader sees exactly which element is being commented.
+  let outlined: Element[] = [];
   let hoverTarget: Target | null = null;
   let pendingSelection: PendingSelection | null = null;
   let hideTimer = 0;
@@ -569,8 +572,16 @@ export function mountComments(): CommentBridge | null {
     composer.replaceChildren();
     draft = null;
     editingId = null;
+    setOutline(null);
     if (clearSelection) window.getSelection()?.removeAllRanges();
     hideSelection();
+  }
+
+  /** Outline (or un-outline) the blocks the draft's anchor marks. */
+  function setOutline(next: Draft | null): void {
+    for (const node of outlined) node.classList.remove("nsx-c-outline");
+    outlined = next ? next.anchor.marks().blocks : [];
+    for (const node of outlined) node.classList.add("nsx-c-outline");
   }
 
   function renderComposer(): void {
@@ -663,6 +674,7 @@ export function mountComments(): CommentBridge | null {
     selBtn.style.display = "none";
     draft = next;
     editingId = null;
+    setOutline(next);
     mount(next.target.host);
     composer.style.display = "flex";
     renderComposer();

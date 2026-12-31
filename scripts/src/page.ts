@@ -1,6 +1,9 @@
 // Page behavior packed into the exported HTML: the .ref popover, the file
 // dialog (one scroller, line numbers, indent guides), and pseudocode highlighting.
 import { place } from "./place.ts";
+import { enhancePaths } from "./paths.ts";
+import { escAttr } from "../core/html.ts";
+import { shortPath } from "../core/ui.ts";
 import type { GraphModel, GraphNode, RefData } from "./types.ts";
 
 interface HljsApi {
@@ -107,6 +110,12 @@ function indentCols(lines: string[]): { unit: number; cols: number[] } {
 const escText = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/** A line number worth showing, or undefined ("12", 12; not "3-5" or junk). */
+const refLine = (line: number | string | undefined): number | undefined => {
+  const n = Number(line);
+  return Number.isInteger(n) && n >= 1 ? n : undefined;
+};
+
 export function mountPage(): void {
   const ui = readJson<PageUi>("nsx-ui", {});
   const copy = () => ui.byLang?.[document.documentElement.lang] ?? ui;
@@ -193,7 +202,9 @@ export function mountPage(): void {
     const stageNode = fileDialog.querySelector(".file-stage");
     if (stageNode) stageNode.textContent = base && stored != null ? copy().baseVersion ?? "" : "";
     const ext = stored == null ? "" : path.split(".").pop()?.toLowerCase() ?? "";
-    fileTitle.textContent = path;
+    // Copyable path: full path in the marker, shortened text that keeps the file name.
+    fileTitle.innerHTML = `<code class="nsx-filepath font-mono wrap-anywhere" data-nsx-path="${escAttr(path)}">${shortPath(path)}</code>`;
+    enhancePaths(fileTitle);
     fileCode.textContent = body;
     fileCode.className = "language-" + (REF_LANG[ext] ?? "plaintext");
     delete fileCode.dataset.highlighted;
@@ -251,12 +262,15 @@ export function mountPage(): void {
     const note = explain && explain !== (d.desc ?? "").trim() ? conceptNote(explain) : "";
     pop.innerHTML =
       (d.label ? `<div class="ref-name popover__heading">${escText(d.label)}</div>` : "") +
-      (d.path ? `<div class="ref-path font-mono text-xs text-muted">${escText(d.path)}</div>` : "") +
+      (d.path
+        ? `<div class="ref-path font-mono text-xs text-muted"><code class="nsx-filepath wrap-anywhere" data-nsx-path="${escAttr(d.path)}">${shortPath(d.path, refLine(d.line))}</code></div>`
+        : "") +
       `<div>${escText(d.desc ?? "")}</div>` +
       note +
       (rels.length ? `<div class="ref-rels mt-2 border-t border-border pt-2 text-xs">${rels.join("")}</div>` : "") +
       (hasFile ? `<button class="button button--tertiary button--sm ref-view mt-2">${escText(viewFile)}</button>` : "");
     pop.querySelector(".ref-view")?.addEventListener("click", () => openFile(d.path, d.line));
+    enhancePaths(pop);
     pop.setAttribute("aria-label", d.label || d.path || viewFile);
     placePopover(x, y);
   }

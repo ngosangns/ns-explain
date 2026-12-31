@@ -6,6 +6,7 @@ import { mountLang } from "./lang.ts";
 import { mountLightbox } from "./lightbox.ts";
 import { mountPage } from "./page.ts";
 import { mountPages } from "./pages.ts";
+import { mountPaths } from "./paths.ts";
 import { mountFolds } from "./reveal.ts";
 import { mountTheme } from "./theme.ts";
 
@@ -20,6 +21,8 @@ function boot(): void {
   mountTheme();
   mountLightbox();
   mountLang();
+  // Copyable file paths: scan after the language is applied so button titles match.
+  mountPaths();
   // After the stored language: a link in the address wins over it.
   mountFolds();
   document.addEventListener("click", (event) => {

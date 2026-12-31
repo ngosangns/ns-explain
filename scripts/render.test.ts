@@ -723,6 +723,77 @@ describe("feature tree items", () => {
   });
 });
 
+describe("diff blocks, copyable paths, and evidence colors", () => {
+  const tree = (hunks: unknown[], evidence: unknown[] = []) => [{
+    label: "orders page",
+    changes: [{
+      kind: "added", text: "a date filter",
+      behavior: {
+        cases: [{
+          trigger: "When the filter is used.", beforeState: "none", after: "The rows narrow.",
+          evidence,
+        }],
+      },
+      hunks,
+    }],
+  }];
+
+  test("a diff block has rows with old and new line numbers, and the page ships the outline styles", () => {
+    const hunks = [{ path: "src/a.ts", line: 4, diff: "-const a = 1;\n+const a = 2;\n const b = 3;", explain: "Changes the value." }];
+    const r = render(manifest({ lang: "en", featureTree: tree(hunks) }), { "src/a.ts": "const a = 1;\n" });
+    expect(r.exitCode).toBe(0);
+    expect(r.html).toMatch(/class="ft-diff-row ft-del"/);
+    expect(r.html).toMatch(/class="ft-diff-row ft-add"/);
+    expect(r.html).toMatch(/class="ft-diff-row ft-ctx"/);
+    expect(r.html).toContain("ft-ln");
+    // The page must carry the styles for the numbered rows and the copy layer.
+    expect(r.html).toMatch(/\.ft-diff\s*\{[^}]*border:1px solid var\(--border\)/);
+    expect(r.html).toContain(".nsx-c-outline");
+    expect(r.html).toContain(".nsx-path-copy");
+  });
+
+  test("the path under a diff is a copyable marker: full path in the attribute, file name visible", () => {
+    const hunks = [{ path: "src/orders/a.ts", line: 4, diff: "+const a = 2;", explain: "Adds a value." }];
+    const r = render(manifest({ lang: "en", featureTree: tree(hunks) }), { "src/orders/a.ts": "x\n" });
+    expect(r.exitCode).toBe(0);
+    expect(r.html).toContain('data-nsx-path="src/orders/a.ts:4"');
+    expect(r.html).toContain('class="nsx-path-file"');
+    expect(r.html).toContain('nsx-filepath');
+  });
+
+  test("evidence reads like a diff: before red with a minus, after green with a plus", () => {
+    const evidence = [
+      { stage: "before", path: "src/a.ts", line: 2, quote: "old rows" },
+      { stage: "after", path: "src/a.ts", line: 2, quote: "new rows" },
+    ];
+    const r = render(manifest({ lang: "en", featureTree: tree([{ path: "src/a.ts", diff: "+x", explain: "Adds." }], evidence) }), { "src/a.ts": "x\n" });
+    expect(r.exitCode).toBe(0);
+    expect(r.html).toMatch(/class="nsx-ba-ev nsx-ba-ev--before"/);
+    expect(r.html).toMatch(/class="nsx-ba-ev nsx-ba-ev--after"/);
+    expect(r.html).toContain('aria-hidden="true">-</span>');
+    expect(r.html).toContain('aria-hidden="true">+</span>');
+    // The evidence path keeps its own open-file action and gains the copy marker.
+    expect(r.html).toMatch(/data-nsx-open-path="src\/a\.ts"[^>]*data-nsx-path="src\/a\.ts:2"/);
+    // The page carries the colors: struck red before, green after.
+    expect(r.html).toMatch(/\.nsx-ba-side--before \.nsx-ba-text:not\(\.nsx-ba-text--fallback\)[^{]*\{[^}]*line-through/);
+    expect(r.html).toMatch(/\.nsx-ba-ev--after \.nsx-ba-quote \{ color: var\(--success\); \}/);
+  });
+
+  test("skipped paths and the section note stay copyable", () => {
+    const r = render(manifest({ lang: "en", skipped: [{ path: "src/legacy.ts", why: "Not part of the change." }] }));
+    expect(r.exitCode).toBe(0);
+    expect(r.html).toContain('data-nsx-path="src/legacy.ts"');
+  });
+
+  test("the ui copy carries the copy-path labels of each language", () => {
+    const vi = jsonBlock(render(manifest()).html, "nsx-ui") as { path?: { copy?: string } };
+    expect(vi.path?.copy).toBe("Sao chép đường dẫn");
+    const en = jsonBlock(render(manifest({ lang: "en" })).html, "nsx-ui") as { path?: { copy?: string } };
+    expect(en.path?.copy).toBe("Copy path");
+    expect(en.path?.copied).toBe("Copied");
+  });
+});
+
 describe("data-nsx-field hooks", () => {
   const full = manifest({
     lang: "en",

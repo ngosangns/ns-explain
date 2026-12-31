@@ -257,6 +257,7 @@ export async function renderShell(input: ShellInput): Promise<string> {
       theme: shared.theme,
       chat: shared.chat,
       lightbox: shared.lightbox,
+      path: shared.path,
       noCode: shared.noCode,
       baseVersion: shared.baseVersion,
       ...panel.ui,

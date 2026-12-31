@@ -22,7 +22,7 @@ function fileRefs(env: Env, step: Step): string {
       env.labels.push(label);
       const span = refSpan(path, line, step.title, label);
       env.fragments.push(span);
-      return `${span}<span class="nsx-muted nsx-mono font-mono text-xs text-muted"> ${escHtml(path)}${line != null ? `:${line}` : ""}</span>`;
+      return `${span}<span class="nsx-muted nsx-mono font-mono text-xs text-muted" data-nsx-path="${escAttr(path)}"> ${escHtml(path)}${line != null ? `:${line}` : ""}</span>`;
     })
     .join('<span class="nsx-sep"> · </span>');
 }

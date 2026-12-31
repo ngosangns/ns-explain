@@ -191,6 +191,18 @@ gives focus back to the item. Without scripts it is a native popover, and printi
 The user view and the technical view (problem, fix, and a hunk that has a `technical` line) are tabs. Without
 scripts and on paper both views show under their own headings.
 
+Diff blocks carry an outline and old/new line-number columns; the numbers stay at the left edge while a long
+line scrolls. What was there before reads struck out in red, what is there now in green — the before/after
+cards and their evidence lines (`-` red, `+` green) use the same code. The changed-files section renders the
+same way: one tree per list, folders with copyable paths, files with their status chip, rename arrow, and
+excluded reason.
+
+## Copyable file paths
+
+Every file path on the page ends with a copy button, and tapping or clicking the path itself copies it too —
+the path flashes and the button shows a check for a moment. A path longer than its row shortens from the
+middle so the file name always stays visible; the copy always takes the full path.
+
 ## Manifest
 
 `render` takes a JSON file, conventionally `.ns-explain/<name>.json`. Fields
@@ -208,7 +220,7 @@ marked `*` are required.
 | `problem` | Required for every reviewer explanation with a `target` (missing exits code 2). `{what, cause?, causeState?, technical}` (`technical`: HTML for code readers): what was wrong or missing, who saw it and when, and the cause from the code, commit message, or issue. If the cause cannot be established, set `causeState: "unknown"` and leave `cause` out; the page says so. `what` and `cause` are plain fields: no identifiers, status codes, or hidden measurements. |
 | `fix` | Required for every reviewer explanation with a `target` (missing exits code 2), in the same card as the problem. `{what, why, technical}`: what was done and why this way, both plain fields, plus the `technical` HTML for code readers. |
 | `evidence` | Shown on the Checks tab of every reviewer page. Missing warns with a `target`; use `[]` when none was found and the page states so. `[{kind: "screenshot" \| "video" \| "log" \| "console" \| "file", title, supports, source, when, stage?: "before" \| "after", url?, file?, text?, alt?}]`. `supports` is `problem`, `fix`, `endToEndFlows[i].steps[j]`, or `hunk:path:line` and links to that place; invalid targets warn. Use a public `url` when one exists, otherwise a local `file` copied into `.ns-explain/artifacts/<name>/` with a relative path, or inline `text`. Text is scrubbed of secrets, tokens, cookies, credential URLs, emails, phones, and home-directory names; credential/token URLs, env/login files, uncheckable binary files, and files over 5 MB each, 20 MB total, or 20,000 inline characters are left out with a reason. Never fabricate or stage evidence, and never upload anything. |
-| `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, behavior, hunks: [{path, line, diff, explain, technical?}]}`. Features only: no identifiers, file names, status codes, or unseen measurements. `behavior` (`change` only; at least one change needs it with a `target`, or exit 2) is `{cases: [{trigger, kind?, beforeState?, afterState?, before?, after?, evidence?, untraced?}], untraced?}`, shown as side-by-side Before / After cards. `kind` is `main`, `error`, `edge`, `wait`, or `retry`; states are `present`, `none`, or `unknown`; evidence `quote`/`line` are checked against the base or explained version. With a `target` and `case: "change"`, every real changed hunk of a main source file must be quoted in full in one hunk with a plain `explain`; partial quotes, catch-all items such as "Other changes", and unquoted added/deleted/renamed files fail with exit code 2 and list `coverage: <path>:<range>`. Only tests, formal specifications, generated files, lockfiles, vendored code, build output, snapshots, and binary files are excluded; the page lists them with reasons. Configuration counts as main source. |
+| `featureTree` | Nested `[{label, children, changes}]`. Each `changes` entry is `{kind: "added" \| "modified" \| "removed", text \| old + new, behavior, hunks: [{path, line, diff, explain, technical?}]}`. Features only: no identifiers, file names, status codes, or unseen measurements. `behavior` (`change` only; at least one change needs it with a `target`, or exit 2) is `{cases: [{trigger, kind?, beforeState?, afterState?, before?, after?, evidence?, untraced?}], untraced?}`, shown as side-by-side Before / After cards (before struck out in red, after in green). `kind` is `main`, `error`, `edge`, `wait`, or `retry`; states are `present`, `none`, or `unknown`; evidence `quote`/`line` are checked against the base or explained version, and evidence lines read like diff rows (`-` red for before, `+` green for after). With a `target` and `case: "change"`, every real changed hunk of a main source file must be quoted in full in one hunk with a plain `explain`; partial quotes, catch-all items such as "Other changes", and unquoted added/deleted/renamed files fail with exit code 2 and list `coverage: <path>:<range>`. Only tests, formal specifications, generated files, lockfiles, vendored code, build output, snapshots, and binary files are excluded; the page lists them with reasons. Configuration counts as main source. |
 | `howToReview` | Required with a `target` (missing exits 2). `[{check, expect, at}]` written from this change: an action to try or thing to read, the expected result, and a place (`problem`, `fix`, `endToEndFlows[i].steps[j]`, `hunk:path:line`, `featureTree`, `graph`, `flows`, `edits`, `review`, `evidence`, `testResults`). |
 | `endToEndFlows` | `change` only. `[{title, steps, untraced?}]`: one entry per flow, from the user's first action to what they finally see. Each step is `{plain, detail?, terms?, change?, trigger?, beforeState?, before?, after?, afterState?, evidence?, branch?, untraced?}`. Plain sentences come first; `detail` is HTML with `.ref` spans, and `terms` explains each technical term in place. `change` marks touched steps (`same`, `added`, `modified`, `removed`). A step's before/after pair (`trigger`, `before`, `beforeState`, `after`, `afterState`, `evidence`) is optional. `branch` marks `main`, `error`, `wait`, or `retry`. Plain fields stay free of code names, status codes, and unseen numbers; technical detail is expandable in the page. `untraced` records what was not traced. |
 | `lenses` | `{creational, structural, behavioral}` HTML fragments. Components are named with `<span class="ref" data-path data-line data-desc>`, and technical names, status codes, retry counts, buffer times, and internal measurements live in the end-to-end flow's technical detail, these lenses, and the diagram. |
@@ -218,7 +230,7 @@ marked `*` are required.
 | `theme` | `"system"` (default, follows the OS) `"light"`, or `"dark"`. |
 | `extraHead` | Raw HTML appended to `<head>`, for project fonts or tokens. |
 | `files` | Extra repo-relative paths to embed besides the auto-detected ones. |
-| `skipped` | `[{path, why}]`: changed files that the page does not explain. Main source files cannot be skipped: `render` warns and coverage requires their hunks in `featureTree`; the coverage section lists excluded files with reasons. |
+| `skipped` | `[{path, why}]`: changed files that the page does not explain. Main source files cannot be skipped: `render` warns and coverage requires their hunks in `featureTree`; the coverage section lists main and excluded files as folder trees, each with a status chip and a reason. |
 | `testResults` | Optional, adds a last "Test results" section. Shape: `{command, environment?, scope: "full" \| "package" \| "related", scopeNote, passed, total, skipped?, failed: [{name, message}], earlier?: [{label, passed, total, failed, cause?}], files: [{path, line?, desc?, tests: [{kind: "added" \| "modified", name, line?, behavior}]}]}`. Use `{notRun: "reason", files}` when nothing was run. Counts must come from a run that really happened. `render` warns on `passed > total`, failures with all-pass counts, a test with no `behavior`, and an unreadable spec path. |
 
 The diagram is a single graph; types are in `scripts/src/types.ts`:
@@ -383,6 +395,8 @@ tool:
   text is quoted in the comment.
 - The icon opens a small box. `Ctrl+Enter` (or `Cmd+Enter`) saves, `Escape`
   cancels. Reopen a commented place to edit or delete its comments.
+- While the box is open, the commented element keeps an outline, so the place
+  being commented stays visible next to the box.
 - A commented block gets a bar on its left edge. The row or underlined word that
   opens a commented popover gets a dot, so you can see where comments are
   without opening anything.

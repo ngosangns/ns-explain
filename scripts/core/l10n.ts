@@ -12,6 +12,7 @@ export interface SharedCopy {
   theme: { label: string; system: string; light: string; dark: string };
   chat: Record<"open" | "title" | "placeholder" | "send" | "you" | "agent" | "listening" | "working" | "away" | "standin" | "answering" | "copyAgent" | "stopped" | "offline" | "copy" | "copied" | "copyFailed" | "failed" | "attach" | "empty", string>;
   lightbox: { open: string; close: string; previous: string; next: string };
+  path: { copy: string; copied: string };
 }
 
 export const SHARED_COPY: Record<Lang, SharedCopy> = {
@@ -36,6 +37,7 @@ export const SHARED_COPY: Record<Lang, SharedCopy> = {
       attach: "Gửi kèm bình luận chưa gửi", empty: "Chưa có tin nhắn.",
     },
     lightbox: { open: "Phóng to", close: "Đóng", previous: "Ảnh trước", next: "Ảnh sau" },
+    path: { copy: "Sao chép đường dẫn", copied: "Đã sao chép" },
     comments: {
       comment: "Bình luận", placeholder: "Viết bình luận…", hint: "Ctrl+Enter để lưu",
       save: "Lưu", cancel: "Hủy", edit: "Sửa", remove: "Xóa",
@@ -69,6 +71,7 @@ export const SHARED_COPY: Record<Lang, SharedCopy> = {
       attach: "Send the unsent comments too", empty: "No messages yet.",
     },
     lightbox: { open: "Enlarge", close: "Close", previous: "Previous", next: "Next" },
+    path: { copy: "Copy path", copied: "Copied" },
     comments: {
       comment: "Comment", placeholder: "Write a comment…", hint: "Ctrl+Enter to save",
       save: "Save", cancel: "Cancel", edit: "Edit", remove: "Delete",

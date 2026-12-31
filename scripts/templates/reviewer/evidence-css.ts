@@ -20,6 +20,9 @@ export const EVIDENCE_CSS = `
 .nsx-ev-pre { margin: 0; overflow-x: auto; overscroll-behavior-x: contain; white-space: pre-wrap; overflow-wrap: anywhere; min-inline-size: 0; max-inline-size: 100%; max-block-size: 24rem; padding: .55rem .65rem; border-radius: .65rem; background: var(--default); font-family: var(--font-mono, ui-monospace, monospace); font-size: .72rem; line-height: 1.45; color: var(--foreground); }
 .nsx-ev-link { font-size: .82rem; line-height: 1.45; overflow-wrap: anywhere; word-break: break-word; }
 .nsx-ev-chip-stage { font-size: .7rem; padding: .08rem .45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+/* Before reads red, after reads green, like a diff. */
+.nsx-ev-chip-stage--before { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 40%, var(--border)); background: color-mix(in oklab, var(--danger) 8%, var(--surface)); }
+.nsx-ev-chip-stage--after { color: var(--success); border-color: color-mix(in oklab, var(--success) 40%, var(--border)); background: color-mix(in oklab, var(--success) 8%, var(--surface)); }
 @media print {
   .nsx-ev-item { break-inside: avoid; }
 }

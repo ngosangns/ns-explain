@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { GraphModel } from "../../src/types.ts";
 import { escAttr, escHtml, escJson, stripTags } from "../../core/html.ts";
+import { diffRows } from "../../core/diff.ts";
 import { inertTerms, wrapConcepts } from "../../core/concepts.ts";
 import type { Concept } from "../../core/concepts.ts";
 import { REF_RE, checkBareCode, refSpan, refsIn } from "../../core/refs.ts";
@@ -298,15 +299,33 @@ function renderOverview(
   return sectionCard("overview", escHtml(t.overview), `<div class="nsx-pf">${product}${views}</div>`, ' data-nsx-field="problem"');
 }
 
-function diffHtml(diff: string): string {
-  return diff.split(/\r?\n/).map((line) => {
-    const cls = line.startsWith("+") && !line.startsWith("+++")
-      ? "ft-add"
-      : line.startsWith("-") && !line.startsWith("---")
-        ? "ft-del"
-        : "ft-ctx";
-    return `<span class="${cls}">${escHtml(line)}</span>`;
-  }).join("\n");
+function diffHtml(diff: string, startLine?: number): string {
+  const rows = diffRows(diff, startLine);
+  if (!rows.length) return "";
+  return rows.map((row) => {
+    const text = escHtml(row.text) || "&#8203;";
+    return `<span class="ft-diff-row ft-${row.kind}">` +
+      `<span class="ft-ln" aria-hidden="true"><span class="ft-lno">${row.old}</span><span class="ft-lnn">${row.neu}</span></span>` +
+      `<span class="ft-code">${text}</span></span>`;
+  }).join("");
+}
+
+/**
+ * A file path the page can copy: the full path in `data-nsx-path`, a shortened
+ * rendering that keeps the file name visible, and a copy button added by the
+ * runtime (`enhancePaths`).
+ */
+function filePath(path: string, line?: number): string {
+  const full = line != null ? `${path}:${line}` : path;
+  return `<code class="nsx-filepath font-mono wrap-anywhere" data-nsx-path="${escAttr(full)}">${shortPath(path, line)}</code>`;
+}
+
+/** A path inside a plain list entry; folder entries (ending in /) keep their raw text. */
+function listPath(value: string): string {
+  if (value.endsWith("/")) {
+    return `<code class="nsx-filepath font-mono wrap-anywhere" data-nsx-path="${escAttr(value)}">${escHtml(value)}</code>`;
+  }
+  return filePath(value);
 }
 
 /** One diff, everywhere diffs show: what it does, then the code, in one column. */
@@ -331,8 +350,8 @@ function hunkItem(
     (opts.where ? `<p class="ft-where text-xs text-muted">${textOf(opts.where)}</p>` : "") +
     (opts.heading ? `<p class="ft-heading text-xs font-medium text-muted">${escHtml(opts.heading)}</p>` : "") +
     about +
-    `<p class="ft-path font-mono text-xs text-muted wrap-anywhere">${escHtml(at)}</p>` +
-    `<pre tabindex="0" class="ft-diff surface surface--secondary rounded-xl p-3 font-mono text-xs leading-5">${diffHtml(hunk.diff)}</pre>` +
+    `<p class="ft-path font-mono text-xs text-muted wrap-anywhere">${filePath(hunk.path, hunk.line)}</p>` +
+    `<pre tabindex="0" class="ft-diff surface surface--secondary rounded-xl font-mono text-xs leading-5" data-nsx-at="${escAttr(at)}">${diffHtml(hunk.diff, hunk.line)}</pre>` +
     `<p class="ft-codehint text-xs text-muted">${escHtml(t.codeHint)}</p></li>`;
 }
 
@@ -632,7 +651,7 @@ function renderEvidenceSection(items: EvidenceItem[], t: Copy): string {
     const chips = [
       chipSpan(`tr-chip ${chipClass("default")}`, t.evidence.kinds[item.kind]),
       item.stage
-        ? `<span class="nsx-ev-chip-stage">${escHtml(item.stage === "before" ? t.evidence.before : t.evidence.after)}</span>`
+        ? `<span class="nsx-ev-chip-stage nsx-ev-chip-stage--${escAttr(item.stage)}">${escHtml(item.stage === "before" ? t.evidence.before : t.evidence.after)}</span>`
         : "",
     ].filter(Boolean).join("");
     const support = item.supportHref
@@ -669,7 +688,7 @@ function renderEvidenceSection(items: EvidenceItem[], t: Copy): string {
       if (item.relPath) {
         const size = item.size != null ? ` · ${t.evidence.size(item.size)}` : "";
         body.push(
-          `<p class="nsx-ev-note"><a class="nsx-ev-link" href="${escAttr(item.relPath)}" target="_blank" rel="noopener">${escHtml(t.evidence.local)}: ${escHtml(item.relPath)}</a>${escHtml(size)}</p>`,
+          `<p class="nsx-ev-note"><a class="nsx-ev-link" href="${escAttr(item.relPath)}" target="_blank" rel="noopener" data-nsx-path="${escAttr(item.relPath)}">${escHtml(t.evidence.local)}: ${escHtml(item.relPath)}</a>${escHtml(size)}</p>`,
         );
       }
       if (item.redacted) body.push(`<p class="nsx-ev-note">${escHtml(t.evidence.redacted)}</p>`);
@@ -882,16 +901,19 @@ function beforePathsIn(raw: unknown, out = new Set<string>()): Set<string> {
 
 function renderEvidenceItem(ev: BehaviorEvidence, baseKnown: boolean): string {
   const parts: string[] = [];
+  // Evidence reads like a code diff line: red with `-` for before, green with `+` for after.
+  const sign = ev.stage === "before" ? "-" : "+";
+  parts.push(`<span class="nsx-ba-ev-sign" aria-hidden="true">${sign}</span>`);
   if (ev.path) {
     const full = ev.line != null ? `${ev.path}:${ev.line}` : ev.path;
     const base = ev.stage === "before" && baseKnown ? ' data-nsx-open-base="1"' : "";
     parts.push(
-      `<button type="button" class="nsx-ba-file button button--ghost button--sm" data-nsx-open-path="${escAttr(ev.path)}" data-nsx-open-line="${ev.line ?? ""}"${base} title="${escAttr(full)}" aria-label="${escAttr(full)}">${shortPath(ev.path, ev.line)}</button>`,
+      `<button type="button" class="nsx-ba-file button button--ghost button--sm" data-nsx-open-path="${escAttr(ev.path)}" data-nsx-open-line="${ev.line ?? ""}"${base} data-nsx-path="${escAttr(full)}" title="${escAttr(full)}" aria-label="${escAttr(full)}">${shortPath(ev.path, ev.line)}</button>`,
     );
   }
   if (ev.quote) parts.push(`<code class="nsx-ba-quote">${escHtml(ev.quote)}</code>`);
   if (ev.note) parts.push(`<span class="nsx-ba-note">${escHtml(ev.note)}</span>`);
-  return `<li class="nsx-ba-ev">${parts.join("")}</li>`;
+  return `<li class="nsx-ba-ev nsx-ba-ev--${ev.stage}">${parts.join("")}</li>`;
 }
 
 function renderBehaviorCases(
@@ -1490,7 +1512,7 @@ function renderReview(raw: unknown, t: ReviewCopy, concepts: Concept[], warnings
   const read = (["full", "partly", "notRead"] as const).map((kind) => {
     const list = items(review.read?.[kind]);
     return list.length
-      ? `<p><span class="tr-sub font-semibold">${t.readKinds[kind]}:</span> ${list.map((p) => `<code class="font-mono wrap-anywhere">${escHtml(p)}</code>`).join(", ")}</p>`
+      ? `<p><span class="tr-sub font-semibold">${t.readKinds[kind]}:</span> ${list.map((p) => listPath(p)).join(", ")}</p>`
       : "";
   }).join("");
   if (read) parts.push(head(t.read), `<div class="flex flex-col gap-1 text-sm" data-nsx-field="review.read">${read}</div>`);
@@ -1594,7 +1616,7 @@ function renderSkipped(raw: Manifest["skipped"], heading: string, warnings: stri
   const rows = raw.map((item, i) => {
     if (!filled(item?.path)) warnings.push(`skipped[${i}]: missing path`);
     if (!filled(item?.why)) warnings.push(`skipped[${i}]: missing why`);
-    return `<li data-nsx-field="skipped[${i}]"><code class="font-mono wrap-anywhere">${escHtml(item?.path ?? "")}</code> — ${escHtml(item?.why ?? "")}</li>`;
+    return `<li data-nsx-field="skipped[${i}]">${listPath(item?.path ?? "")} — ${escHtml(item?.why ?? "")}</li>`;
   });
   return rows.length
     ? sectionCard("skipped", heading, `<ul class="flex list-disc flex-col gap-1 ps-5 text-sm">${rows.join("")}</ul>`, ' data-nsx-field="skipped"')
@@ -1937,33 +1959,63 @@ function renderEndToEnd(
 function renderCoverage(result: CoverageResult, t: Copy): string {
   const toneFor = (status: string): Color =>
     status === "added" ? "success" : status === "deleted" ? "danger" : status === "modified" ? "warning" : "default";
-  const fileHtml = (file: CoverageResult["files"][number]) => {
-    const path = file.from
-      ? `${escHtml(file.from)} → <code class="font-mono wrap-anywhere">${escHtml(file.path)}</code>`
-      : `<code class="font-mono wrap-anywhere">${escHtml(file.path)}</code>`;
-    return path;
-  };
   const statusChip = (file: CoverageResult["files"][number]) =>
     chipSpan(`tr-chip ${chipClass(toneFor(file.status))}`, t.coverage.statuses[file.status]);
-  const mainItems = result.main
-    .map((file) => `<li class="nsx-cov-item" data-kind="main" data-status="${escHtml(file.status)}">${statusChip(file)} ${fileHtml(file)}</li>`)
-    .join("");
-  const excludedItems = result.excluded
-    .map((file) => `<li class="nsx-cov-item" data-kind="${escHtml(file.kind)}" data-status="${escHtml(file.status)}">${statusChip(file)} ${fileHtml(file)} — <span class="nsx-cov-reason">${escHtml(t.coverage.reasons[file.kind as keyof typeof t.coverage.reasons])}</span></li>`)
-    .join("");
+  // The file list as a folder tree: files group under their directories, in the
+  // order the manifest lists them. Each file keeps its status chip, rename arrow
+  // and excluded reason; a folder label copies the folder path like a file does.
+  const tree = (files: CoverageResult["files"]): string => {
+    interface Entry { file: CoverageResult["files"][number]; name: string }
+    interface Folder { dirs: Map<string, Folder>; files: Entry[] }
+    const root: Folder = { dirs: new Map(), files: [] };
+    for (const file of files) {
+      const parts = file.path.split("/");
+      const name = parts.pop() ?? file.path;
+      let node = root;
+      for (const part of parts) {
+        let child = node.dirs.get(part);
+        if (!child) {
+          child = { dirs: new Map(), files: [] };
+          node.dirs.set(part, child);
+        }
+        node = child;
+      }
+      node.files.push({ file, name });
+    }
+    const row = (entry: { file: CoverageResult["files"][number]; name: string }): string => {
+      const file = entry.file;
+      const renamed = file.from
+        ? `<span class="nsx-cov-rename" data-nsx-path="${escAttr(file.from)}">${escHtml(file.from)}</span> →`
+        : "";
+      const reason = file.kind !== "main"
+        ? ` — <span class="nsx-cov-reason">${escHtml(t.coverage.reasons[file.kind as keyof typeof t.coverage.reasons])}</span>`
+        : "";
+      // The tree shows the file name only; the marker still copies the full path.
+      const pathHtml = `<code class="nsx-filepath font-mono wrap-anywhere" data-nsx-path="${escAttr(file.path)}">${shortPath(entry.name)}</code>`;
+      return `<li class="ft-item"><div class="ft-row nsx-cov-item" data-kind="${escAttr(file.kind)}" data-status="${escHtml(file.status)}">` +
+        `${statusChip(file)} ${renamed} ${pathHtml}${reason}</div></li>`;
+    };
+    const folder = (name: string, node: Folder, prefix: string): string => {
+      const path = `${prefix}${name}/`;
+      const kids = [...node.dirs].map(([dir, child]) => folder(dir, child, path)).join("") + node.files.map(row).join("");
+      return `<li class="ft-item"><div class="ft-row"><code class="nsx-filepath nsx-cov-folder font-mono" data-nsx-path="${escAttr(path)}">${escHtml(name)}/</code></div><ul>${kids}</ul></li>`;
+    };
+    const top = [...root.dirs].map(([dir, child]) => folder(dir, child, "")).join("") + root.files.map(row).join("");
+    return `<ul class="ftree nsx-cov-tree text-sm">${top}</ul>`;
+  };
   const hunks = result.main.reduce((sum, file) => sum + file.hunks, 0);
   const parts: string[] = [
     `<p class="text-sm text-muted">${escHtml(t.coverage.summary(result.main.length, hunks, result.excluded.length))}</p>`,
   ];
-  if (mainItems)
+  if (result.main.length)
     parts.push(
       `<h3 class="tr-sub font-semibold">${escHtml(t.coverage.mainTitle)}</h3>` +
-      `<ul class="nsx-cov-list flex list-disc flex-col gap-1 ps-5 text-sm">${mainItems}</ul>`,
+      tree(result.main),
     );
-  if (excludedItems)
+  if (result.excluded.length)
     parts.push(
       `<h3 class="tr-sub font-semibold">${escHtml(t.coverage.excludedTitle)}</h3>` +
-      `<ul class="nsx-cov-list flex list-disc flex-col gap-1 ps-5 text-sm">${excludedItems}</ul>`,
+      tree(result.excluded),
     );
   parts.push(`<p class="text-xs text-muted">${escHtml(t.coverage.note)}</p>`);
   return sectionCard("coverage", escHtml(t.coverage.title), parts.join(""), "");

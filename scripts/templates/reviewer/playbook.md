@@ -89,7 +89,7 @@ section: `Tóm tắt`/`Summary` is `oneLiner`, the feature section and its befor
 `Edits` is `edits`, `Sơ đồ`/`Diagram` is `graph`, flows are `pseudocode`,
 `File đã đổi nhưng không giải thích`/`Changed files not explained here` is `skipped`, and
 `Kết quả test`/`Test results` is `testResults`. The changed-files coverage
-list comes from the diff and the feature tree, not from a manifest field.
+tree comes from the diff and the feature tree, not from a manifest field.
 The page marks these blocks with `data-nsx-field`, so a comment normally
 carries the `Field:` line already.
 

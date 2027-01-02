@@ -212,6 +212,9 @@ describe("playbook schema matches the renderer", () => {
     expect(reviewerMd).toContain("Never upload anything");
     expect(reviewerMd).toContain("causeState");
     expect(reviewerMd).toContain("Newcomer check");
+    expect(reviewerMd).toContain("## Fact check");
+    expect(reviewerMd).toContain('{"factCheck": false}');
+    expect(skill).toContain("**Fact check**");
     expect(sharedMd).not.toContain("reuse the chat content");
     expect(sharedMd).toContain("Newcomer check");
     expect(sharedMd).toContain("Behaviour evidence");

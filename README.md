@@ -63,6 +63,15 @@ node scripts/ns-explain.ts serve .ns-explain/<name>.html
 | `poll <file.html> [--agent-reply <text>] [--timeout-ms <ms>]` | Long-polls the review server for chat messages, comments, answers, and the decision. `--agent-reply` posts an agent reply (shown in the chat box) and keeps listening; `--timeout-ms` ends a test wait. |
 | `glossary` | Prints the terms to keep untranslated, merged from `~/.ns-explain/glossary.json` and `.ns-explain/glossary.json`, and the files they came from. |
 
+### config
+
+The fact check is on by default when the page explains a commit, a branch, or a
+pull request: after the newcomer check, a second fresh reader with the code marks
+each thing the page says as true, false, or unverifiable, and the page is fixed.
+`{"factCheck": false}` turns it off, in `~/.ns-explain/config.json` for every
+repository, or in `.ns-explain/config.json` for one; the repository file wins.
+`playbook reviewer` prints which applies.
+
 ### glossary
 
 Pin terms that the agent must not translate, such as product or editor names:
@@ -471,6 +480,7 @@ reference kept here and in the headers of `scripts/serve.ts` and
 SKILL.md                         skill instructions for the agent (router)
 scripts/ns-explain.ts            CLI dispatch: playbook, templates, render, serve, poll, tasks, glossary
 scripts/serve.ts                 loopback review server used by `serve`: token/origin guard, send/poll/reply/state, live reload
+scripts/config.ts                settings: fact check on or off (.ns-explain/config.json)
 scripts/rules.ts                 rules of one repository (.ns-explain/rules.md)
 scripts/playbook-shared.md       shared rules, printed first by `playbook <template>`
 scripts/core/                    shared code: html, i18n, concepts, refs, target, locate, graph, charts, revision, l10n, shell, review session meta

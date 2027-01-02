@@ -270,10 +270,12 @@ page for warnings.
   With a `target`, a `change` page needs `behavior` on at least one feature
   change (none exits 2). A before/after pair on a flow step is optional.
 - **Coverage of a real change.** For a `change` page with a `target`, every real
-  changed hunk of a main source file must be quoted in full in one feature-tree
-  hunk with a plain `explain`. A partial quote is uncovered. Added, deleted, and
-  renamed files count; a pure rename or empty file needs a hunk with its path, a
-  non-empty `diff` note, and a plain explanation. Configuration counts as main
+  changed line of a main source file must be named by a feature-tree hunk with a
+  plain `explain` (`{path, line}` or `{path, lines}`; `render` takes the diff
+  from git, and `ns-explain.ts hunks <base> <head>` lists the places). A hunk
+  named in part is uncovered. Added, deleted, and renamed files count; a pure
+  rename or empty file needs a hunk with its path and a plain explanation.
+  Configuration counts as main
   source. Only tests, formal specifications and proofs, generated files,
   lockfiles, vendored third-party code, build output, test snapshots, and binary
   files may stay out; the HTML coverage

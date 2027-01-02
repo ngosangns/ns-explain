@@ -24,6 +24,7 @@ import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { checkGlossary, formatGlossary, loadGlossary } from "./glossary.ts";
+import { factCheckBlock } from "./config.ts";
 import { repoRulesBlock } from "./rules.ts";
 import { conceptIsPresent, normalizeConcepts } from "./core/concepts.ts";
 import { listHunks } from "./core/coverage.ts";
@@ -132,7 +133,8 @@ async function playbook(id: string | undefined): Promise<void> {
     return;
   }
   const shared = await readFile(join(DIR, "playbook-shared.md"), "utf8");
-  process.stdout.write(`${await glossaryBlock()}${shared}\n---\n\n${body}${await repoRulesBlock()}`);
+  const factCheck = id === "reviewer" ? await factCheckBlock() : "";
+  process.stdout.write(`${await glossaryBlock()}${shared}\n---\n\n${body}${factCheck}${await repoRulesBlock()}`);
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {

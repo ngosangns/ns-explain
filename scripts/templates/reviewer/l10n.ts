@@ -116,6 +116,7 @@ export interface Copy {
   problem: ProblemCopy;
   fix: FixCopy;
   watch: WatchCopy;
+  readFirst: string;
   views: { user: string; technical: string };
   remote: RemoteCopy;
   skipped: string;
@@ -240,6 +241,7 @@ export const L10N: Record<Lang, Copy> = {
       terms: "Từ ngữ kỹ thuật", untraced: "Chưa lần theo",
       branches: { main: "Luồng chính", error: "Lỗi", wait: "Đang chờ", retry: "Thử lại" },
     },
+    readFirst: "Đọc trước",
     coverage: {
       title: "File thay đổi và độ phủ",
       summary: (main, hunks, excluded) => `${main} tệp nguồn chính được phủ (${hunks} đoạn thay đổi); ${excluded} tệp đã loại trừ khỏi kiểm tra phủ.`,
@@ -381,6 +383,7 @@ export const L10N: Record<Lang, Copy> = {
       terms: "Technical terms", untraced: "Not traced",
       branches: { main: "Main path", error: "Error", wait: "Waiting", retry: "Retry" },
     },
+    readFirst: "Read first",
     coverage: {
       title: "Changed files and coverage",
       summary: (main, hunks, excluded) => `${main} main source files covered (${hunks} hunks); ${excluded} files excluded from coverage.`,

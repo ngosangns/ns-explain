@@ -365,3 +365,40 @@ describe("size of the change", () => {
     expect(r.render({ target: { base, head }, featureTree: tree }).html).not.toMatch(size);
   });
 });
+
+describe("a large change", () => {
+  const change = (text: string, hunks: unknown[]) =>
+    ({ kind: "added", text, behavior: { cases: [{ trigger: "Open the page.", beforeState: "none", after: "It shows." }] }, hunks });
+
+  test("long coverage lists fold, a parent links to the diffs below it, and the branch to read first is named", () => {
+    const r = repo();
+    const base = r.commit({ "keep.txt": "x\n" });
+    const names = Array.from({ length: 31 }, (_, i) => `src/f${i}.ts`);
+    const body = Array.from({ length: 8 }, (_, i) => `export const v${i} = ${i};`).join("\n") + "\n";
+    const head = r.commit(Object.fromEntries(names.map((name) => [name, body])));
+    const tree = [{
+      label: "Asking", readFirst: "A mistake here shows other people's data.",
+      children: names.map((path, i) => ({ label: `Part ${i}`, changes: [change("New part.", [{ path, line: 1, explain: "Adds a part." }])] })),
+    }];
+    const page = r.render({ target: { base, head }, featureTree: tree });
+    expect(page.warnings.filter((w) => w.includes("readFirst"))).toEqual([]);
+    expect(page.html).toContain('class="nsx-cov-more"');
+    expect(page.html).toMatch(/class="nsx-first[^>]*>.*Asking.*A mistake here/);
+    expect(page.html).toContain("nsx-read-first");
+    // Each diff is drawn once: the parent only links to it.
+    expect(page.html.split("export const v7 = 7;").length - 1).toBe(31);
+    expect(page.html).toContain('href="#nsx-hunk-src-f30-ts-1"');
+    expect(page.html).toContain('id="nsx-hunk-src-f30-ts-1"');
+  });
+
+  test("a small change keeps the lists open and a parent shows the diffs", () => {
+    const r = repo();
+    const base = r.commit({ "a.ts": "export const a = 1;\n" });
+    const head = r.commit({ "a.ts": "export const a = 2;\n" });
+    const tree = [{ label: "Value", children: [{ label: "Number", changes: [{ ...change("It changed.", [{ path: "a.ts", line: 1, explain: "Two now." }]) }] }] }];
+    const page = r.render({ target: { base, head }, featureTree: tree });
+    expect(page.html).not.toContain('class="nsx-cov-more"');
+    expect(page.html).not.toContain('class="nsx-first');
+    expect(page.html.split("export const a = 2;").length - 1).toBe(2);
+  });
+});

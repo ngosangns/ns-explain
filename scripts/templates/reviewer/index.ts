@@ -121,7 +121,7 @@ interface FeatureChange {
   kind?: string; text?: string; old?: string; new?: string; hunks: FeatureHunk[];
   behavior: BehaviorSet; field: string;
 }
-interface FeatureNode { label: string; children: FeatureNode[]; changes: FeatureChange[] }
+interface FeatureNode { label: string; readFirst?: string; children: FeatureNode[]; changes: FeatureChange[] }
 interface LegacyGroup { group?: string; items?: unknown[] }
 interface EndToEndTerm { term: string; explain: string }
 interface EndToEndStep {
@@ -276,6 +276,7 @@ function normPath(path: string): string {
 function renderOverview(
   bg: BackgroundModel | null, problem: ProblemModel | null, fix: FixModel | null, t: Copy, concepts: Concept[],
   scale = "",
+  first: { label: string; reason: string }[] = [],
 ): string {
   if (!bg && !problem && !fix) return "";
   const text = (value: string) => wrapConcepts(escHtml(value), concepts);
@@ -304,7 +305,8 @@ function renderOverview(
       { key: "technical", label: t.views.technical, html: technical },
     ])
     : user;
-  return sectionCard("overview", escHtml(t.overview), `<div class="nsx-pf">${scale ? `<p class="nsx-scale text-sm text-muted">${escHtml(scale)}</p>` : ""}${product}${views}</div>`, ' data-nsx-field="problem"');
+  return sectionCard("overview", escHtml(t.overview), `<div class="nsx-pf">${scale ? `<p class="nsx-scale text-sm text-muted">${escHtml(scale)}</p>` : ""}${first.map((item, i) =>
+    `<p class="nsx-first text-sm" data-nsx-field="featureTree"><strong>${escHtml(t.readFirst)}:</strong> <a class="link" href="#sec-featureTree">${text(item.label)}</a> — ${text(item.reason)}</p>`).join("")}${product}${views}</div>`, ' data-nsx-field="problem"');
 }
 
 function diffHtml(diff: string, startLine?: number): string {
@@ -1097,7 +1099,8 @@ function normalizeNode(raw: unknown, code: CodeVersion, warnings: string[], path
   const changes = (Array.isArray(rec.changes) ? rec.changes : [])
     .map((change, i) => cleanChange(change, `${path} "${label}"`, `${path}.changes[${i}]`, code, warnings))
     .filter((change): change is FeatureChange => change != null);
-  return { label, children, changes };
+  const readFirst = typeof rec.readFirst === "string" ? rec.readFirst.trim() : "";
+  return { label, ...(readFirst ? { readFirst } : {}), children, changes };
 }
 
 function legacyNode(group: LegacyGroup, t: Copy, code: CodeVersion, warnings: string[]): FeatureNode | null {
@@ -1159,6 +1162,11 @@ function sourceHunks(node: FeatureNode, prefix: string): ShownHunk[] {
     sourceHunks(child, prefix ? `${prefix} / ${child.label}` : child.label));
   return [...own, ...nested];
 }
+
+/** Above this many diff lines under one item, its popover links to the diffs below instead of repeating them. */
+const INLINE_NESTED_LINES = 200;
+/** Above this many changed files, the coverage lists start folded under their counts. */
+const LARGE_FILES = 30;
 
 // The row already shows this node's own description. The popover lists the
 // source hunks that implement it and the features under it.
@@ -1222,10 +1230,11 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
     if (change.kind === "added") return `<span class="ft-new">${text}</span>`;
     return text;
   };
-  const renderNode = (node: FeatureNode): string => {
+  const renderNode = (node: FeatureNode, top = false): string => {
+    const first = top && node.readFirst ? `${chipSpan(`tr-chip nsx-read-first ${chipClass("accent")} me-1`, t.readFirst)}` : "";
     const hunks = relativeHunks(node);
     const kids = node.children.length
-      ? `<ul>${node.children.map(renderNode).join("")}</ul>`
+      ? `<ul>${node.children.map((child) => renderNode(child)).join("")}</ul>`
       : "";
     const toneSource = node.changes.length
       ? node.changes.map((change) => change.kind ?? "")
@@ -1235,10 +1244,15 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
     const desc = node.changes.map(hunkBody).join(" ");
     const gone = node.changes.length > 0 && node.changes.every((change) => change.kind === "removed");
     const label = gone ? `<del>${textOf(node.label)}</del>` : textOf(node.label);
-    const face = desc ? `${label} ${desc}` : label;
+    const face = first + (desc ? `${label} ${desc}` : label);
     if (!hunks.length)
       return `<li class="ft-item"><div class="ft-row"><span class="${["ft-label", tone].filter(Boolean).join(" ")}"><span>${inertTerms(face)}</span></span></div>${kids}</li>`;
     const n = ++seq;
+    const nestedLines = hunks.filter((hunk) => hunk.where).reduce((sum, hunk) => sum + hunk.diff.split("\n").length, 0);
+    const inline = nestedLines > INLINE_NESTED_LINES ? hunks.filter((hunk) => !hunk.where) : hunks;
+    const linked = inline === hunks ? "" : hunks.filter((hunk) => hunk.where).map((hunk) =>
+      `<li class="ft-hunk ft-nested flex min-w-0 flex-col gap-1"><a class="link" href="#${hunkId(hunk.path, hunk.line)}">${textOf(hunk.where)}</a>` +
+      (hunk.explain ? `<p class="ft-explain text-sm wrap-break-word">${textOf(hunk.explain)}</p>` : "") + `</li>`).join("");
     const behaviorHtml = node.changes
       .map((change) => renderBehaviorCases(
         change.behavior.cases,
@@ -1252,16 +1266,16 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
       .filter(Boolean)
       .join("");
     const behaviorBlock = behaviorHtml ? `<div class="ft-behavior">${behaviorHtml}</div>` : "";
-    const items = hunks.map((hunk, i) => hunkItem(
+    const items = inline.map((hunk, i) => hunkItem(
       `ftc-${n}-views-${i}`, hunk, { where: hunk.where, cls: hunk.where ? "ft-nested" : "", attrs: idOf(hunk) }, t, concepts,
-    )).join("");
+    )).join("") + linked;
     const summary = desc ? `<p class="ft-change text-sm">${desc}</p>` : "";
     return `<li class="ft-item"><div class="ft-row">` +
       `<button type="button" class="${["ft-trigger nsx-dlg-trigger button button--ghost button--sm", tone].filter(Boolean).join(" ")}" id="ftb-${n}" popovertarget="ftc-${n}" aria-haspopup="dialog"><span>${inertTerms(face)}</span></button>` +
       diffDialog(`ftc-${n}`, textOf(node.label), `${summary}${behaviorBlock}<ul class="flex flex-col gap-4">${items}</ul>`, close) +
       `</div>${kids}</li>`;
   };
-  return `<div class="ftree-scroll"><ul class="ftree">${nodes.map(renderNode).join("")}</ul></div>`;
+  return `<div class="ftree-scroll"><ul class="ftree">${nodes.map((node) => renderNode(node, true)).join("")}</ul></div>`;
 }
 
 // Tokens that mean "code", not "what the user sees" — features-only fields
@@ -2057,20 +2071,16 @@ function renderCoverage(result: CoverageResult, t: Copy): string {
     const top = [...root.dirs].map(([dir, child]) => folder(dir, child, "")).join("") + root.files.map(row).join("");
     return `<ul class="ftree nsx-cov-tree text-sm">${top}</ul>`;
   };
+  const large = result.main.length + result.excluded.length > LARGE_FILES;
   const hunks = result.main.reduce((sum, file) => sum + file.hunks, 0);
   const parts: string[] = [
     `<p class="text-sm text-muted">${escHtml(t.coverage.summary(result.main.length, hunks, result.excluded.length))}</p>`,
   ];
-  if (result.main.length)
-    parts.push(
-      `<h3 class="tr-sub font-semibold">${escHtml(t.coverage.mainTitle)}</h3>` +
-      tree(result.main),
-    );
-  if (result.excluded.length)
-    parts.push(
-      `<h3 class="tr-sub font-semibold">${escHtml(t.coverage.excludedTitle)}</h3>` +
-      tree(result.excluded),
-    );
+  const group = (title: string, files: CoverageResult["files"]) => large
+    ? `<details class="nsx-cov-more"><summary class="tr-sub font-semibold">${escHtml(title)} (${files.length})</summary>${tree(files)}</details>`
+    : `<h3 class="tr-sub font-semibold">${escHtml(title)}</h3>` + tree(files);
+  if (result.main.length) parts.push(group(t.coverage.mainTitle, result.main));
+  if (result.excluded.length) parts.push(group(t.coverage.excludedTitle, result.excluded));
   parts.push(`<p class="text-xs text-muted">${escHtml(t.coverage.note)}</p>`);
   return sectionCard("coverage", escHtml(t.coverage.title), parts.join(""), "");
 }
@@ -2276,7 +2286,14 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     ? t.watch.scale(code.target.files.length, hunksOfChange.reduce((n, h) => n + h.added.length, 0),
       hunksOfChange.reduce((n, h) => n + h.removed.length, 0), manifest.watch.length)
     : "";
-  const overviewSection = renderOverview(background, problem, fix, t, concepts, scale);
+  const branches = show("featureTree") && Array.isArray(manifest.featureTree) ? manifest.featureTree.filter(isObject) as Record<string, unknown>[] : [];
+  const first = branches
+    .map((node) => ({ label: flatText(node.label), reason: flatText(node.readFirst) }))
+    .filter((item) => item.label && item.reason);
+  if (first.length > 1) warnings.push("featureTree: more than one branch has readFirst — name the one to read first");
+  if (!first.length && branches.length > 1 && (code.target?.files.length ?? 0) > LARGE_FILES)
+    warnings.push("featureTree: a large change needs readFirst on the branch to read first, with why");
+  const overviewSection = renderOverview(background, problem, fix, t, concepts, scale, first);
   const watchSection = show("watch") ? renderWatch(manifest.watch, t, concepts, warnings) : "";
   const termsSection = background ? renderTerms(background, t, concepts) : "";
   const evidenceSection = show("evidence") ? renderEvidenceSection(evidenceItems, t) : "";

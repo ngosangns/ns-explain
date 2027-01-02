@@ -701,6 +701,13 @@ in `review.beforeMerge`.
   Example: "the server answers 'try again' while the user service is down".
 - The same edit in many modules: explain it once. Then list the modules and
   name each one that differs.
+- Large change (more than 30 changed files): the top-level branches of
+  `featureTree` follow what a user triggers, in the order it runs — not the
+  layers of the code (no "backend" and "frontend" branches). Set
+  `readFirst` on exactly one top-level branch: one sentence on why a reviewer
+  should start there (where a mistake costs the most). The page shows it on the
+  Overview tab and on the branch. The page itself folds the long coverage lists
+  and links a parent item to the diffs below it.
 
 ## Newcomer check (required for every explanation)
 

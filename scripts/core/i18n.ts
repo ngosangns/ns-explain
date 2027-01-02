@@ -4,7 +4,7 @@
 /** Keys whose strings are prose a reader sees. A list of strings takes the key of the list. */
 const PROSE = new Set([
   "title", "oneLiner", "plainTerms", "product", "users", "area", "problem", "what", "who", "when", "cause", "why",
-  "role", "user", "technical", "cost", "explain", "label", "text", "old", "new", "trigger", "before", "after", "untraced",
+  "role", "user", "technical", "cost", "readFirst", "explain", "label", "text", "old", "new", "trigger", "before", "after", "untraced",
   "plain", "detail", "receives", "handsOn", "claim", "proof", "scenario", "fix", "evidence", "rule", "scopeNote", "check", "expect",
   "notRun", "desc", "behavior", "decides", "note", "beforeMerge", "creational", "structural", "behavioral", "alt",
 ]);

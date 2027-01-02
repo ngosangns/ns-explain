@@ -1,5 +1,6 @@
 // Tests for the newcomer background at the top of an explanation: required with a
 // target, everyday fields, terms, first-use abbreviation check, and section order.
+import { lens } from "./test-lens.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -61,7 +62,7 @@ function repo() {
         const body: Record<string, unknown> = {
           title: "T", oneLiner: "One.", lang: "en",
           case: "map",
-          lenses: { structural: "<p>The page shows a list.</p>" },
+          lenses: { structural: lens("<p>The page shows a list.</p>") },
           graph: { nodes: [], edges: [], flows: [] },
           ...manifest,
         };

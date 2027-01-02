@@ -1,6 +1,7 @@
 // Tests for the required problem and fix, and the real diffs in the feature tree:
 // near-top order, hard failures when missing, cause-unknown wording, plain problem/fix
 // rules, and coverage tie so every main-file hunk is explained next to its real diff.
+import { lens } from "./test-lens.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -100,7 +101,7 @@ const baseManifest = (extra: Record<string, unknown> = {}) => ({
 describe("problem, fix, and per-file code changes", () => {
   test("refuses a missing problem or fix with a target", () => {
     const r = changedRepo();
-    const bgOnly = { case: "map", lenses: { structural: "<p>The page shows a list.</p>" }, background, target: { base: r.base, head: r.head } };
+    const bgOnly = { case: "map", lenses: { structural: lens("<p>The page shows a list.</p>") }, background, target: { base: r.base, head: r.head } };
     const noProblem = r.render(bgOnly);
     expect(noProblem.exitCode).toBe(2);
     expect(noProblem.wrote).toBe(false);

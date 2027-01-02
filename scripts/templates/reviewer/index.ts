@@ -21,6 +21,8 @@ import type { RenderContext, Template, TemplateResult } from "../../core/templat
 import { SHARED_COPY } from "../../core/l10n.ts";
 import { L10N } from "./l10n.ts";
 import { renderHowToReview } from "./how-to.ts";
+import { renderQuiz } from "./quiz.ts";
+import { LENS_KEYS, lensPresent, renderLens, type LensKey } from "./lens.ts";
 import { END_TO_END_CSS } from "./flow-css.ts";
 import { BEHAVIOR_CSS } from "./behavior-css.ts";
 import { BACKGROUND_CSS } from "./background-css.ts";
@@ -118,12 +120,11 @@ interface EvidenceItem {
 }
 interface DiffNote { line?: number; oldLine?: number; text: string }
 interface FeatureHunk { path: string; line?: number; diff: string; explain: string; technical?: string; notes?: DiffNote[] }
-interface SelfCheck { ask: string; answer: string }
 interface FeatureChange {
   kind?: string; text?: string; old?: string; new?: string; hunks: FeatureHunk[];
   behavior: BehaviorSet; field: string;
 }
-interface FeatureNode { label: string; readFirst?: string; selfCheck?: SelfCheck[]; children: FeatureNode[]; changes: FeatureChange[] }
+interface FeatureNode { label: string; readFirst?: string; children: FeatureNode[]; changes: FeatureChange[] }
 interface LegacyGroup { group?: string; items?: unknown[] }
 interface EndToEndTerm { term: string; explain: string }
 interface EndToEndStep {
@@ -1127,14 +1128,9 @@ function normalizeNode(raw: unknown, code: CodeVersion, warnings: string[], path
     .map((change, i) => cleanChange(change, `${path} "${label}"`, `${path}.changes[${i}]`, code, warnings))
     .filter((change): change is FeatureChange => change != null);
   const readFirst = typeof rec.readFirst === "string" ? rec.readFirst.trim() : "";
-  const selfCheck = (Array.isArray(rec.selfCheck) ? rec.selfCheck : []).flatMap((entry, i) => {
-    const ask = flatText((entry as SelfCheck | null)?.ask);
-    const answer = flatText((entry as SelfCheck | null)?.answer);
-    if (ask && answer) return [{ ask, answer }];
-    warnings.push(`featureTree: ${path}.selfCheck[${i}] needs ask and answer`);
-    return [];
-  });
-  return { label, ...(readFirst ? { readFirst } : {}), ...(selfCheck.length ? { selfCheck } : {}), children, changes };
+  if ("selfCheck" in rec)
+    warnings.push(`featureTree: ${path}.selfCheck moved to the top-level quiz — write {ask, choices, correct, why, chapter} there`);
+  return { label, ...(readFirst ? { readFirst } : {}), children, changes };
 }
 
 function legacyNode(group: LegacyGroup, t: Copy, code: CodeVersion, warnings: string[]): FeatureNode | null {
@@ -1267,11 +1263,9 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
   const renderNode = (node: FeatureNode, top = false): string => {
     const first = top && node.readFirst ? `${chipSpan(`tr-chip nsx-read-first ${chipClass("accent")} me-1`, t.readFirst)}` : "";
     const hunks = relativeHunks(node);
-    const quiz = (node.selfCheck ?? []).map((item) =>
-      `<details class="nsx-selfcheck text-sm"><summary>${escHtml(t.read.ask)} ${textOf(item.ask)}</summary><p>${textOf(item.answer)}</p></details>`).join("");
-    const kids = quiz + (node.children.length
+    const kids = node.children.length
       ? `<ul>${node.children.map((child) => renderNode(child)).join("")}</ul>`
-      : "");
+      : "";
     const toneSource = node.changes.length
       ? node.changes.map((change) => change.kind ?? "")
       : nestedKinds(node);
@@ -1646,6 +1640,7 @@ interface Manifest {
   featureTree?: unknown[];
   case?: string;
   plainTerms?: string;
+  quiz?: unknown;
   background?: unknown;
   problem?: unknown;
   fix?: unknown;
@@ -1654,7 +1649,7 @@ interface Manifest {
   behavior?: unknown;
   endToEndFlows?: unknown;
   components?: unknown;
-  lenses?: { creational?: string; structural?: string; behavioral?: string };
+  lenses?: Partial<Record<LensKey, unknown>>;
   edits?: { before?: string; after?: string; rule?: string }[];
   pseudocode?: { title?: string; code?: string }[];
   graph?: GraphModel;
@@ -1796,11 +1791,6 @@ async function renderPlan(
   return html;
 }
 
-function lensText(manifest: Manifest, key: "creational" | "structural" | "behavioral"): string {
-  const value = manifest.lenses?.[key];
-  return typeof value === "string" ? value.trim() : "";
-}
-
 function warnCase(manifest: Manifest, spec: CaseSpec, warnings: string[]) {
   const show = (id: string) => spec.sections.includes(id);
   for (const field of spec.warnIfMissing) {
@@ -1814,8 +1804,8 @@ function warnCase(manifest: Manifest, spec: CaseSpec, warnings: string[]) {
       continue;
     }
     if (field.startsWith("lenses.")) {
-      const key = field.slice("lenses.".length) as "creational" | "structural" | "behavioral";
-      if (!lensText(manifest, key)) warnings.push(`case ${spec.id}: missing ${field}`);
+      const key = field.slice("lenses.".length) as LensKey;
+      if (!lensPresent(manifest.lenses?.[key])) warnings.push(`case ${spec.id}: missing ${field}`);
     }
   }
   const extra: string[] = [];
@@ -1827,8 +1817,8 @@ function warnCase(manifest: Manifest, spec: CaseSpec, warnings: string[]) {
   if (manifest.endToEndFlows != null && !show("endToEndFlows")) extra.push("endToEndFlows");
   if (Array.isArray(manifest.featureTree) && manifest.featureTree.length > 0 && !show("featureTree"))
     extra.push("featureTree");
-  for (const key of ["creational", "structural", "behavioral"] as const) {
-    if (lensText(manifest, key) && !show(`lenses.${key}`)) extra.push(`lenses.${key}`);
+  for (const key of LENS_KEYS) {
+    if (lensPresent(manifest.lenses?.[key]) && !show(`lenses.${key}`)) extra.push(`lenses.${key}`);
   }
   if (manifest.graph != null && !show("graph")) extra.push("graph");
   if (Array.isArray(manifest.pseudocode) && manifest.pseudocode.length > 0 && !show("flows"))
@@ -2154,8 +2144,15 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   if (show("graph")) warnings.push(...validateGraph(manifest.graph));
   if (spec) warnCase(manifest, spec, warnings);
 
-  const lensOn = (key: "creational" | "structural" | "behavioral") =>
-    show(`lenses.${key}`) && lensText(manifest, key).length > 0;
+  // Each part of "how the code works" is a diagram. A part without one stops the render.
+  const drawnLenses = LENS_KEYS.filter((key) => show(`lenses.${key}`) && lensPresent(manifest.lenses?.[key]))
+    .map((key) => ({ key, ...renderLens(key, manifest.lenses?.[key], t, warnings) }));
+  const lensErrors = drawnLenses.flatMap((lens) => ("error" in lens ? [lens.error] : []));
+  if (lensErrors.length) {
+    for (const error of lensErrors) console.error(error);
+    process.exit(2);
+  }
+  const lensParts = drawnLenses.flatMap((lens) => ("html" in lens ? [lens] : []));
 
   const coverage = spec?.id === "change" && code.target && show("featureTree")
     ? checkFeatureCoverage(code.target, manifest.featureTree, code)
@@ -2265,9 +2262,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
     ...endToEndDetails.map((d) => d.html),
     problem?.technical,
     fix?.technical,
-    lensOn("creational") ? manifest.lenses?.creational : "",
-    lensOn("structural") ? manifest.lenses?.structural : "",
-    lensOn("behavioral") ? manifest.lenses?.behavioral : "",
+    ...lensParts.map((lens) => lens.html),
   ].filter(Boolean);
   const paths = new Set<string>();
   for (const frag of fragments) {
@@ -2277,6 +2272,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   for (const n of graphModel?.nodes || []) if (n.path) paths.add(n.path);
   for (const e of graphModel?.edges || []) if (e.path) paths.add(e.path);
   for (const p of evidencePathsIn(manifest)) paths.add(p);
+  for (const lens of lensParts) for (const p of lens.paths) paths.add(p);
   if (show("review")) for (const p of reviewPaths(manifest.review)) paths.add(p);
   const watched = show("watch") && Array.isArray(manifest.watch) ? manifest.watch as WatchPoint[] : [];
   for (const [i, point] of watched.entries()) {
@@ -2356,13 +2352,10 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const skippedSection = show("skipped") ? renderSkipped(manifest.skipped, t.skipped, warnings) : "";
   const reviewSection = show("review") ? renderReview(manifest.review, t.review, concepts, warnings) : "";
 
-  const prose = (html: string) => `<div class="typography-prose nsx-prose">${html}</div>`;
-  const lenses = (["creational", "structural", "behavioral"] as const).filter(lensOn).map((key) => ({
-    key, html: wrapConcepts(manifest.lenses?.[key] || "", concepts),
-  }));
+  const lenses = lensParts.map(({ key, html }) => ({ key, html: wrapConcepts(html, concepts) }));
   const lensSection = lenses.length
     ? sectionCard("lenses", t.lensesTitle, lenses.map(({ key, html }) =>
-      `<div id="sec-lenses-${key}" data-nsx-field="lenses.${key}"><h3 class="text-base font-semibold">${escHtml(t.lenses[key])}</h3>${prose(html)}</div>`).join(""))
+      `<div id="sec-lenses-${key}" class="flex flex-col gap-2" data-nsx-field="lenses.${key}"><h3 class="text-base font-semibold">${escHtml(t.lenses[key])}</h3>${html}</div>`).join(""))
     : "";
   const graphSection = show("graph")
     ? sectionCard("graph", t.diagram, `<div class="lens-diagram rounded-2xl"><script class="graph-model" type="application/json">${escJson(graph)}</script></div>`, ' data-nsx-field="graph"')
@@ -2380,7 +2373,13 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   const treeSection = featureTree ? sectionCard("featureTree", t.features, featureTree, ' data-nsx-field="featureTree"') : "";
   const changes = join(treeSection, editsSection, readers(coverageSection, skippedSection, lensSection));
   const flows = join(endToEndSection, readers(graphSection, flowsSection));
-  const checks = join(reviewSection, evidenceSection, planSection ?? "", testsSection);
+  const quizSection = show("quiz")
+    ? renderQuiz(manifest.quiz, {
+      t, concepts, warnings, chapters: branches.map((node) => flatText(node.label)),
+      large: (code.target?.files.length ?? 0) > LARGE_FILES && branches.length > 1,
+    })
+    : "";
+  const checks = join(quizSection, reviewSection, evidenceSection, planSection ?? "", testsSection);
   // Written from the manifest: what to check on this very change.
   const guide = renderHowToReview(manifest.howToReview, {
     t, lang, warnings, flows: endToEndFlows, hunkRefs: featureHunks(manifest.featureTree),
@@ -2413,9 +2412,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   for (const detail of endToEndDetails) bareFields.push([detail.field, detail.html]);
   if (problem?.technical) bareFields.push(["problem.technical", problem.technical]);
   if (fix?.technical) bareFields.push(["fix.technical", fix.technical]);
-  if (lensOn("creational")) bareFields.push(["lenses.creational", manifest.lenses?.creational]);
-  if (lensOn("structural")) bareFields.push(["lenses.structural", manifest.lenses?.structural]);
-  if (lensOn("behavioral")) bareFields.push(["lenses.behavioral", manifest.lenses?.behavioral]);
+  for (const lens of lensParts) bareFields.push([`lenses.${lens.key}`, lens.html]);
 
   return {
     oneLiner,
@@ -2435,7 +2432,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
       featureTree || endToEndSection ? BEHAVIOR_CSS : "",
       coverageSection ? COVERAGE_CSS : "",
     ].filter(Boolean).join("") || undefined,
-    prose: [oneLiner, overviewSection, watchSection, termsSection, endToEndSection, featureTree, lensSection, reviewSection, editsSection],
+    prose: [oneLiner, overviewSection, watchSection, termsSection, endToEndSection, featureTree, lensSection, quizSection, reviewSection, editsSection],
     labels,
     refFragments: fragments,
     afterWrite: () => checkBareCode(bareFields, warnings),

@@ -1,6 +1,7 @@
 // Tests for remote links at the top of the explanation page: GitHub/GitLab and
 // self-hosted URLs, credential stripping, PR/MR/branch/compare/commit links,
 // unpushed commits and local-only branches, uncommitted base, and unknown hosts.
+import { lens } from "./test-lens.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -69,7 +70,7 @@ function repo() {
         const body: Record<string, unknown> = {
           title: "T", oneLiner: "One.", lang: "en",
           case: "map",
-          lenses: { structural: "<p>The page shows a list.</p>" },
+          lenses: { structural: lens("<p>The page shows a list.</p>") },
           graph: { nodes: [], edges: [], flows: [] },
           ...manifest,
         };

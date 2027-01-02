@@ -1,6 +1,7 @@
 // Tests for before/after behaviour comparison: the whole-change section, per feature
 // change, per flow step, base-code evidence, required behaviour with a target, and
 // new-feature/unknown defaults. Runs the real CLI in scratch git repositories.
+import { lens } from "./test-lens.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -227,7 +228,7 @@ describe("behaviour before and after", () => {
     r.commit({ "src/a.ts": "x\n" });
     const page = r.render({
       case: "map",
-      lenses: { structural: "<p>The page shows a list.</p>" },
+      lenses: { structural: lens("<p>The page shows a list.</p>") },
       behavior: { cases: [{ trigger: "When the page opens.", before: "Old.", after: "New." }] },
     });
     expect(page.warnings.join("\n")).toContain("behavior is not in this case");

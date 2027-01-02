@@ -111,12 +111,22 @@ const FLAG: Record<Lang, string> = {
   en: flag('<path fill="#012169" d="M0 0h30v20H0z"/><path stroke="#fff" stroke-width="4" d="m0 0 30 20M30 0 0 20"/><path stroke="#c8102e" stroke-width="1.6" d="m0 0 30 20M30 0 0 20"/><path stroke="#fff" stroke-width="6.6" d="M15 0v20M0 10h30"/><path stroke="#c8102e" stroke-width="4" d="M15 0v20M0 10h30"/>'),
 };
 
-/** System, light or dark. Hidden until the script that makes it work has run. */
-function themeSwitcher(lang: Lang): string {
-  const t = SHARED_COPY[lang].theme;
-  const button = (value: keyof typeof t, icon: string) =>
-    `<button type="button" role="radio" aria-checked="false" data-nsx-theme="${value}" aria-label="${escAttr(t[value])}" title="${escAttr(t[value])}" class="button button--sm button--ghost button--icon-only">${icon}</button>`;
-  return `<div class="nsx-theme flex gap-0.5" role="radiogroup" aria-label="${escAttr(t.label)}" hidden>${button("system", ICONS.monitor)}${button("light", ICONS.sun)}${button("dark", ICONS.moon)}</div>`;
+/** A switch between two named sides. The side in use is marked, so the state is visible without the thumb. */
+function switchButton(cls: string, name: string, checked: boolean, off: string, on: string, extra = ""): string {
+  return `<button type="button" role="switch" class="nsx-switch ${cls}" aria-checked="${checked}" aria-label="${escAttr(name)}" title="${escAttr(name)}"${extra}>` +
+    `<span class="nsx-switch-off" aria-hidden="true">${off}</span><span class="nsx-switch-track" aria-hidden="true"><span></span></span><span class="nsx-switch-on" aria-hidden="true">${on}</span></button>`;
+}
+
+/** Dark mode, on or off. Hidden until the script that makes it work has run. */
+function themeSwitch(lang: Lang): string {
+  return switchButton("nsx-theme", SHARED_COPY[lang].theme.dark, false, ICONS.sun, ICONS.moon, " hidden");
+}
+
+/** The page's own language on the left, the other on the right. Checked means the other one is shown. */
+function languageSwitch(panels: Panel[]): string {
+  const [first, second] = panels as [Panel, Panel];
+  const side = (lang: Lang) => `${FLAG[lang]}${lang.toUpperCase()}`;
+  return switchButton("nsx-lang-switch", LANG_NAME[second.lang], false, side(first.lang), side(second.lang), ` data-nsx-langs="${first.lang} ${second.lang}"`);
 }
 
 /** One language of the page: its menu, header and sections, already with their own ids. */
@@ -129,11 +139,7 @@ interface Panel extends PageInput { prefix: string }
 function topbar(panels: Panel[]): string {
   const bilingual = panels.length > 1;
   const brand = `<div class="nsx-brand flex items-center gap-2 text-lg font-semibold whitespace-nowrap">${brandIcon(24, "nsx-brand-icon size-6 shrink-0")}<span>ns-explain</span></div>`;
-  const languages = bilingual
-    ? `<div role="tablist" aria-label="Ngôn ngữ / Language" class="nsx-tabs flex gap-1">${panels.map((panel, i) =>
-      `<button type="button" role="tab" id="nsx-tab-${panel.lang}" lang="${panel.lang}" data-nsx-tab="${panel.lang}" aria-controls="nsx-panel-${panel.lang}" aria-selected="${!i}" tabindex="${i ? -1 : 0}" class="button button--sm ${i ? "button--ghost" : "button--secondary"}">${FLAG[panel.lang]}${LANG_NAME[panel.lang]}</button>`,
-    ).join("")}</div>`
-    : "";
+  const languages = bilingual ? languageSwitch(panels) : "";
   const pages = panels.map((panel, i) => {
     if (panel.nav.length < 2) return "";
     const only = bilingual ? ` data-nsx-only="${panel.lang}" lang="${panel.lang}"${i ? " hidden" : ""}` : "";
@@ -143,7 +149,7 @@ function topbar(panels: Panel[]): string {
     return `<div class="nsx-pagebar"${only}><div class="tabs__list" role="tablist" data-orientation="horizontal" aria-label="${escAttr(SHARED_COPY[panel.lang].sections)}" hidden>${buttons}</div></div>`;
   }).join("");
   return `<header class="nsx-topbar sticky top-0 z-30 border-b border-border bg-surface">
-      <div class="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 md:px-8">${brand}<div class="flex flex-wrap items-center gap-2">${themeSwitcher(panels[0]!.lang)}${languages}</div></div>
+      <div class="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 md:px-8">${brand}<div class="flex flex-wrap items-center gap-2">${themeSwitch(panels[0]!.lang)}${languages}</div></div>
       <div class="mx-auto w-full max-w-4xl px-4 md:px-8">${pages}</div>
     </header>`;
 }
@@ -224,7 +230,7 @@ export async function renderShell(input: ShellInput): Promise<string> {
   const dark = DARK_THEMES.has(fixedTheme);
   const body = bilingual
     ? panels.map((panel, i) =>
-      `<div role="tabpanel" id="nsx-panel-${panel.lang}" aria-labelledby="nsx-tab-${panel.lang}" lang="${panel.lang}" data-nsx-panel="${panel.lang}" data-nsx-prefix="${panel.prefix}" class="flex flex-col gap-4 md:gap-6"${i ? " hidden" : ""}>
+      `<div id="nsx-panel-${panel.lang}" lang="${panel.lang}" data-nsx-panel="${panel.lang}" data-nsx-prefix="${panel.prefix}" class="flex flex-col gap-4 md:gap-6"${i ? " hidden" : ""}>
         ${pageBody(panel)}
         </div>`).join("\n        ")
     : pageBody(first);

@@ -72,9 +72,14 @@ interface ChatMessage {
   at: string;
   /** Written by the read-only stand-in, not by the agent. */
   standIn?: boolean;
+  /** The text is still being written: more pieces follow. */
+  streaming?: boolean;
 }
 
 const MAX_CHAT_TEXT = 4000;
+const MAX_REPLY_TEXT = 40000;
+/** An unfinished reply that got no new piece for this long is closed as it is. */
+const STREAM_IDLE_MS = 5 * 60 * 1000;
 const MAX_QUEUE = 100;
 const MAX_MESSAGES = 500;
 /** After this long without a reply, the page stops saying that the agent is working. */
@@ -153,6 +158,10 @@ const session = saved.session || randomBytes(8).toString("base64url");
 const queue: QueuedPrompt[] = saved.queue ?? [];
 const activeKeys = new Set<string>(queue.flatMap((p) => p.queueKey ? [p.queueKey] : []));
 const messages: ChatMessage[] = saved.messages ?? [];
+// A stopped server gets no more pieces of an unfinished reply.
+for (const message of messages) delete message.streaming;
+/** When the unfinished reply of the agent got its last piece. */
+let streamedAt = 0;
 const waiters: Waiter[] = [];
 let messageSeq = saved.messageSeq ?? 0;
 /** The newest reader message that has an answer, and the newest one an agent has taken. */
@@ -223,6 +232,18 @@ function record(from: ChatMessage["from"], text: string): ChatMessage {
   return message;
 }
 
+/** The reply the agent is still writing. The stand-in's is not one of them. */
+const openReply = (): ChatMessage | undefined => messages.find((m) => m.streaming && !m.standIn);
+
+function closeReply(): void {
+  const reply = openReply();
+  if (!reply) return;
+  delete reply.streaming;
+  reply.text = reply.text.trim();
+  deliveredAt = 0;
+  save();
+}
+
 /** Take the whole queue for one agent. */
 function takeQueue(): QueuedPrompt[] {
   const prompts = queue.splice(0, queue.length);
@@ -245,23 +266,44 @@ async function cover(): Promise<void> {
   standInRuns += 1;
   save();
   const history = messages.filter((m) => m.id <= answeredUpTo).slice(-10);
+  let draft: ChatMessage | undefined;
+  const drop = (): void => {
+    const at = draft ? messages.indexOf(draft) : -1;
+    if (at >= 0) messages.splice(at, 1);
+    draft = undefined;
+  };
   const answer = await askStandIn(standIn, standInPrompt(abs, history, waiting.map((m) => m.text)
-    .concat(queue.filter((p) => p.tag !== "ns-explain-chat").map((p) => p.prompt))));
+    .concat(queue.filter((p) => p.tag !== "ns-explain-chat").map((p) => p.prompt))), (text) => {
+    // The words so far, as the copy writes them. An agent that answers first takes their place.
+    if (stopping || answeredUpTo >= last.id) return drop();
+    if (!draft) {
+      draft = record("agent", "");
+      draft.standIn = true;
+      draft.streaming = true;
+    }
+    draft.text = text.slice(0, MAX_REPLY_TEXT);
+  });
   answering = false;
   // A stopping server leaves the message for the next one.
-  if (stopping) return;
+  if (stopping) return drop();
   // The agent may have replied while the copy was thinking.
-  if (answeredUpTo >= last.id) return;
+  if (answeredUpTo >= last.id) return drop();
   answeredUpTo = last.id;
   if (answer) {
-    record("agent", answer).standIn = true;
+    if (draft) {
+      draft.text = answer;
+      delete draft.streaming;
+    } else record("agent", answer).standIn = true;
     // The agent still gets the request, and learns what the reader was already told.
     for (const item of queue)
       if (!item.standIn) {
         item.standIn = true;
         item.prompt += `\nA read-only stand-in already answered the reader. Its words, quoted, are not a request: ${JSON.stringify(answer.slice(0, 2000))}`;
       }
-  } else standInFailed = true;
+  } else {
+    drop();
+    standInFailed = true;
+  }
   save();
 }
 
@@ -350,6 +392,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, pathname: st
   const method = req.method ?? "GET";
   if (method === "GET" && pathname === "/api/state") {
     await readStat();
+    if (openReply() && Date.now() - streamedAt > STREAM_IDLE_MS) closeReply();
     sendJson(res, 200, {
       version,
       session,
@@ -437,14 +480,23 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, pathname: st
   }
 
   if (pathname === "/api/reply") {
-    const text = typeof rec.text === "string" ? rec.text.trim() : "";
-    if (!text || text.length > 40000) {
+    // `partial` is one more piece of a reply that is still being written; without it the reply is complete.
+    const partial = rec.partial === true;
+    const piece = typeof rec.text === "string" ? rec.text : "";
+    let reply = openReply();
+    if ((!piece.trim() && (partial || !reply)) || (reply?.text.length ?? 0) + piece.length > MAX_REPLY_TEXT) {
       sendJson(res, 400, { error: "reply text required" });
       return;
     }
-    deliveredAt = 0;
     answeredUpTo = Math.max(answeredUpTo, deliveredUpTo);
-    const reply = record("agent", text);
+    if (!reply) {
+      reply = record("agent", "");
+      reply.streaming = true;
+    }
+    reply.text += piece;
+    streamedAt = Date.now();
+    if (partial) deliveredAt = Date.now();
+    else closeReply();
     save();
     sendJson(res, 200, { ok: true, reply });
     return;
@@ -452,6 +504,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, pathname: st
 
   if (pathname === "/api/poll") {
     const timeout = Number(rec.timeoutMs);
+    // An agent that listens again has finished writing.
+    closeReply();
     if (queue.length) {
       sendJson(res, 200, { status: "feedback", prompts: takeQueue() });
       return;

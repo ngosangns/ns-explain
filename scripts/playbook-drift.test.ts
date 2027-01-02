@@ -102,7 +102,7 @@ describe("playbook schema matches the renderer", () => {
     expect(REVIEWER_L10N.en.lenses).toEqual({ creational: "Creational", structural: "Structural", behavioral: "Behavioral" });
     const src = read("templates/reviewer/index.ts");
     for (const key of ["creational", "structural", "behavioral"])
-      expect(src).toContain(`"${key}"`);
+      expect(read("templates/reviewer/lens.ts")).toContain(`"${key}"`);
     expect(src).toContain("t.lenses[key]");
   });
 

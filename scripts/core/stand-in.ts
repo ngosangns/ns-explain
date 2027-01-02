@@ -27,7 +27,8 @@ export function standInFromEnv(env: Record<string, string | undefined>, cwd: str
 
 const FLAGS = [
   "-p", "--restricted", "--safe-mode", "--strict-mcp-config", "--tools", "Read,Grep,Glob",
-  "--permission-mode", "default", "--no-session-persistence", "--max-budget-usd", "2", "--output-format", "text",
+  "--permission-mode", "default", "--no-session-persistence", "--max-budget-usd", "2",
+  "--output-format", "stream-json", "--verbose", "--include-partial-messages",
 ];
 const TIMEOUT_MS = 4 * 60 * 1000;
 
@@ -51,10 +52,58 @@ function childEnv(env: Record<string, string | undefined>): Record<string, strin
   return out;
 }
 
-function run(standIn: StandIn, args: string[], prompt: string): Promise<string | null> {
+/**
+ * Reads the `stream-json` lines of the copy: each text piece as it is written, then the final answer. A
+ * program that prints plain text instead is read as plain text.
+ */
+export function readStream(onText?: (soFar: string) => void): { push(chunk: string): void; answer(): string } {
+  let rest = "";
+  let plain = "";
+  let written = "";
+  let result = "";
+  let failed = false;
+  const line = (text: string): void => {
+    let event: {
+      type?: string; result?: unknown; is_error?: boolean;
+      event?: { type?: string; delta?: { type?: string; text?: unknown }; content_block?: { type?: string } };
+    };
+    try {
+      event = JSON.parse(text);
+    } catch {
+      if (plain.length < 40000) plain += `${text}\n`;
+      return;
+    }
+    if (event?.type === "result") {
+      failed = !!event.is_error;
+      if (typeof event.result === "string") result = event.result;
+      return;
+    }
+    const inner = event?.type === "stream_event" ? event.event : undefined;
+    // Words before and after a file read are separate blocks.
+    if (inner?.type === "content_block_start" && inner.content_block?.type === "text" && written) written += "\n\n";
+    if (inner?.delta?.type === "text_delta" && typeof inner.delta.text === "string" && written.length < 40000) {
+      written += inner.delta.text;
+      if (written.trim()) onText?.(written);
+    }
+  };
+  return {
+    push(chunk) {
+      const lines = (rest + chunk).split("\n");
+      rest = lines.pop()!;
+      for (const text of lines) if (text.trim()) line(text);
+    },
+    answer() {
+      if (rest.trim()) line(rest);
+      rest = "";
+      return failed ? "" : (result || plain || written).trim().slice(0, 40000);
+    },
+  };
+}
+
+function run(standIn: StandIn, args: string[], prompt: string, onText?: (soFar: string) => void): Promise<string | null> {
   return new Promise((done) => {
     if (stopped) return done(null);
-    let out = "";
+    const stream = readStream(onText);
     let child: ReturnType<typeof spawn>;
     try {
       child = spawn(standIn.bin, args, { cwd: standIn.cwd, env: childEnv(process.env), stdio: ["pipe", "pipe", "ignore"] });
@@ -64,18 +113,17 @@ function run(standIn: StandIn, args: string[], prompt: string): Promise<string |
     }
     running.add(child);
     const timer = setTimeout(() => child.kill("SIGKILL"), TIMEOUT_MS);
-    child.stdout?.on("data", (chunk) => {
-      if (out.length < 40000) out += chunk.toString();
-    });
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk) => stream.push(String(chunk)));
     child.on("error", () => {
       running.delete(child);
       clearTimeout(timer);
       done(null);
     });
-    child.on("exit", (code) => {
+    child.on("close", (code) => {
       running.delete(child);
       clearTimeout(timer);
-      done(code === 0 && out.trim() ? out.trim().slice(0, 40000) : null);
+      done(code === 0 ? stream.answer() || null : null);
     });
     child.stdin?.on("error", () => {});
     child.stdin?.end(prompt);
@@ -83,12 +131,12 @@ function run(standIn: StandIn, args: string[], prompt: string): Promise<string |
 }
 
 /** Ask the copy of the session. If that session cannot be resumed, ask a fresh one. `null`: no answer. */
-export async function askStandIn(standIn: StandIn, prompt: string): Promise<string | null> {
+export async function askStandIn(standIn: StandIn, prompt: string, onText?: (soFar: string) => void): Promise<string | null> {
   const started = Date.now();
-  const answer = await run(standIn, [...FLAGS, "--resume", standIn.session, "--fork-session"], prompt);
+  const answer = await run(standIn, [...FLAGS, "--resume", standIn.session, "--fork-session"], prompt, onText);
   // A session that cannot be resumed fails at once. A later failure (budget, usage limit) is not tried twice.
   if (answer !== null || Date.now() - started > 15_000) return answer;
-  return run(standIn, FLAGS, prompt);
+  return run(standIn, FLAGS, prompt, onText);
 }
 
 export function standInPrompt(page: string, history: { from: string; text: string }[], waiting: string[]): string {

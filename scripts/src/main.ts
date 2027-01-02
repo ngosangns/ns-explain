@@ -7,6 +7,7 @@ import { mountLightbox } from "./lightbox.ts";
 import { mountPage } from "./page.ts";
 import { mountPages } from "./pages.ts";
 import { mountPaths } from "./paths.ts";
+import { mountQuiz } from "./quiz.ts";
 import { mountRead } from "./read.ts";
 import { mountFolds } from "./reveal.ts";
 import { mountTheme } from "./theme.ts";
@@ -22,6 +23,7 @@ function boot(): void {
   mountTheme();
   mountLightbox();
   mountRead();
+  mountQuiz();
   mountLang();
   // Copyable file paths: scan after the language is applied so button titles match.
   mountPaths();

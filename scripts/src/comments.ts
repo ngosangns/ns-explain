@@ -189,13 +189,13 @@ export function mountComments(): CommentBridge | null {
 
   const dock = el("div", "nsx-c-ui nsx-c-dock flex flex-wrap justify-end gap-2");
   dock.dataset.close = t.close;
-  const group = el("div", "nsx-c-group button-group shadow-overlay");
+  const group = el("div", "nsx-c-group");
   group.setAttribute("role", "group");
-  const listBtn = el("button", "nsx-c-listbtn button button--tertiary");
+  const listBtn = el("button", "nsx-c-listbtn button button--tertiary shadow-overlay");
   listBtn.type = "button";
   listBtn.setAttribute("aria-haspopup", "dialog");
   listBtn.setAttribute("aria-expanded", "false");
-  const copyBtn = el("button", "nsx-c-copy button button--tertiary");
+  const copyBtn = el("button", "nsx-c-copy button button--tertiary shadow-overlay");
   copyBtn.type = "button";
   group.append(listBtn, copyBtn);
   dock.append(group);

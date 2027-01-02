@@ -144,7 +144,7 @@ describe("bilingual page", () => {
   test("shows both languages under tabs, each with all content and its own ids", () => {
     const { html, warnings } = render();
     expect(warnings).toEqual([]);
-    expect(html.match(/role="tab" id="nsx-tab-/g)).toHaveLength(2);
+    expect(html.match(/role="switch" class="nsx-switch nsx-lang-switch"/g)).toHaveLength(1);
     expect(html).toContain('data-nsx-panel="vi"');
     expect(html).toContain('data-nsx-panel="en"');
     expect(html).toContain('id="sec-featureTree"');
@@ -176,9 +176,9 @@ describe("bilingual page", () => {
 
   test("renders a manifest without translations as one language, with a reminder", () => {
     const { html, warnings } = render({ translations: undefined });
-    expect(html).not.toContain("data-nsx-tab=\"");
+    expect(html).not.toContain("data-nsx-langs=\"");
     expect(html).toContain('id="sec-problem"');
-    expect(warnings).toEqual(['translations.en: missing — add the text in "en" so the page has both language tabs']);
+    expect(warnings).toEqual(['translations.en: missing — add the text in "en" so the page has both languages']);
   });
 
   test("renders an older manifest without the new fields", () => {

@@ -423,13 +423,13 @@ describe("reading all of the code", () => {
     }
   });
 
-  test("notes sit under their line, each diff has a read tick, and a branch can ask a question", () => {
+  test("notes sit under their line, each diff has a read tick, and a self check on a branch points to the quiz", () => {
     const { r, target } = setup();
     const page = r.render({
       target,
       featureTree: tree(
         { explain: "The value is now two.", notes: [{ line: 1, text: "Callers read this." }, { oldLine: 1, text: "The old value goes." }, { line: 99, text: "Nowhere." }] },
-        { selfCheck: [{ ask: "What is the value now?", answer: "Two of them." }, { ask: "Alone" }] },
+        { selfCheck: [{ ask: "What is the value now?", answer: "Two of them." }] },
       ),
     });
     expect(page.exitCode).toBe(0);
@@ -438,8 +438,8 @@ describe("reading all of the code", () => {
     expect(page.warnings.some((w) => w.includes("notes[2] names no line"))).toBe(true);
     expect(page.html).toContain('data-nsx-read="a.ts:1"');
     expect(page.html).toContain("data-nsx-read-count");
-    expect(page.html).toMatch(/<details class="nsx-selfcheck[^>]*><summary>[^<]*What is the value now\?/);
-    expect(page.warnings.some((w) => w.includes("selfCheck[1] needs ask and answer"))).toBe(true);
+    expect(page.html).not.toContain("What is the value now?");
+    expect(page.warnings.some((w) => w.includes("selfCheck moved to the top-level quiz"))).toBe(true);
   });
 
   test("a long hunk without notes warns", () => {

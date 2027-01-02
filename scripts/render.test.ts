@@ -1,6 +1,7 @@
 // Tests for the render CLI. Each case runs the real `ns-explain.ts render` in a scratch directory, because
 // render writes `.ns-explain/<name>.html` under the working directory and the CLI runs on import, so there
 // is no function to call directly. Run with `bun test` (bun is already required to render).
+import { lens } from "./test-lens.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -327,13 +328,13 @@ describe("templates", () => {
   });
 
   test("a manifest without template renders as the reviewer", () => {
-    const r = render(manifest({ lang: "en", lenses: { structural: "<p>s</p>" } }));
+    const r = render(manifest({ lang: "en", lenses: { structural: lens("<p>s</p>") } }));
     expect(r.exitCode).toBe(0);
     expect(r.html).toContain(">Structural<");
   });
 
   test("should omit a lens heading when a change has no text for that lens", () => {
-    const r = render(manifest({ lang: "en", lenses: { creational: "  ", structural: "<p>s</p>" } }));
+    const r = render(manifest({ lang: "en", lenses: { creational: "  ", structural: lens("<p>s</p>") } }));
     expect(r.exitCode).toBe(0);
     expect(r.html).toContain(">Structural<");
     expect(r.html).not.toContain(">Creational<");
@@ -343,7 +344,7 @@ describe("templates", () => {
   test("Vietnamese renders the lens headings in Vietnamese", () => {
     const r = render(manifest({
       lang: "vi",
-      lenses: { creational: "<p>c</p>", structural: "<p>s</p>", behavioral: "<p>b</p>" },
+      lenses: { creational: lens("<p>c</p>"), structural: lens("<p>s</p>"), behavioral: lens("<p>b</p>") },
     }));
     expect(r.exitCode).toBe(0);
     expect(r.html).toContain(">Khởi tạo<");
@@ -452,8 +453,8 @@ describe("reviewer cases", () => {
       lang: "vi",
       plainTerms: "<p>Nút lưu báo lỗi.</p>",
       lenses: {
-        structural: "<p>Nút gọi máy chủ.</p>",
-        behavioral: "<p>Kết quả sai là lỗi. Kết quả đúng là đã lưu.</p>",
+        structural: lens("<p>Nút gọi máy chủ.</p>"),
+        behavioral: lens("<p>Kết quả sai là lỗi. Kết quả đúng là đã lưu.</p>"),
       },
       pseudocode: [{ title: "Lưu", code: "khi bấm lưu" }],
     }));
@@ -472,7 +473,7 @@ describe("reviewer cases", () => {
       case: "fault",
       lang: "en",
       plainTerms: "<p>Save fails.</p>",
-      lenses: { structural: "<p>The button calls the server.</p>" },
+      lenses: { structural: lens("<p>The button calls the server.</p>") },
     }));
     expect(r.exitCode).toBe(0);
     expect(r.warnings.join("\n")).toContain("lenses.behavioral");
@@ -485,7 +486,7 @@ describe("reviewer cases", () => {
       case: "map",
       lang: "en",
       plainTerms: "<p>The page loads orders.</p>",
-      lenses: { structural: "<p>The page asks the store.</p>" },
+      lenses: { structural: lens("<p>The page asks the store.</p>") },
       pseudocode: [{ title: "Load", code: "when the page opens" }],
     }));
     expect(r.exitCode).toBe(0);
@@ -545,7 +546,7 @@ describe("reviewer cases", () => {
     const r = render(withoutGraph({
       case: "wording",
       plainTerms: "<p>The sentence is shorter.</p>",
-      lenses: { creational: "<p>An object is born.</p>" },
+      lenses: { creational: lens("<p>An object is born.</p>") },
       edits: [{ before: "old sentence", after: "new sentence", rule: "short sentences" }],
     }));
     expect(r.exitCode).toBe(0);
@@ -816,7 +817,7 @@ describe("data-nsx-field hooks", () => {
         hunks: [{ path: "a.ts", diff: "+ x", explain: "Adds a filter." }],
       }],
     }],
-    lenses: { creational: "<p>c</p>", structural: "<p>s</p>", behavioral: "<p>b</p>" },
+    lenses: { creational: lens("<p>c</p>"), structural: lens("<p>s</p>"), behavioral: lens("<p>b</p>") },
     pseudocode: [{ title: "A", code: "do a" }, { title: "B", code: "do b" }],
     testResults: { ...passingRun, files: [] },
   });
@@ -834,8 +835,14 @@ describe("data-nsx-field hooks", () => {
       "section:featureTree",
       "article:featureTree[0].changes[0].behavior.cases[0]",
       "div:lenses.creational",
+      "div:lenses.creational.nodes[0]",
+      "div:lenses.creational.nodes[1]",
       "div:lenses.structural",
+      "div:lenses.structural.nodes[0]",
+      "div:lenses.structural.nodes[1]",
       "div:lenses.behavioral",
+      "div:lenses.behavioral.nodes[0]",
+      "div:lenses.behavioral.nodes[1]",
       "section:graph",
       "figure:pseudocode[0]",
       "figure:pseudocode[1]",
@@ -889,7 +896,7 @@ describe("code-reader part", () => {
         hunks: [{ path: "a.ts", diff: "+ const rows = 1;", explain: "Shows more rows." }],
       }],
     }],
-    lenses: { structural: "<p><span class=\"ref\" data-path=\"a.ts\" data-line=\"1\" data-desc=\"Shows rows.\">rows</span> asks the list.</p>" },
+    lenses: { structural: lens("<p><span class=\"ref\" data-path=\"a.ts\" data-line=\"1\" data-desc=\"Shows rows.\">rows</span> asks the list.</p>") },
     pseudocode: [{ title: "Load", code: "show rows" }],
   }), { "a.ts": "const rows = 1;\n" });
 
@@ -1050,7 +1057,7 @@ describe("end-to-end flow", () => {
       case: "fault",
       lang: "en",
       plainTerms: "<p>Save fails.</p>",
-      lenses: { structural: "<p>The button calls the server.</p>", behavioral: "<p>The save fails.</p>" },
+      lenses: { structural: lens("<p>The button calls the server.</p>"), behavioral: lens("<p>The save fails.</p>") },
       endToEndFlows: [{ title: "Save", steps: [{ plain: "The person saves." }] }],
     }));
     expect(fault.warnings.join("\n")).toContain("endToEndFlows is not in this case");
@@ -1196,5 +1203,13 @@ describe("where to look", () => {
     const r = render(manifest({ case: "wording", edits: [], watch: [point] }), files);
     expect(r.html).not.toContain('id="sec-watch"');
     expect(r.warnings.some((w) => w.includes("watch"))).toBe(true);
+  });
+});
+
+describe("how the code works needs a diagram", () => {
+  test("render stops with exit code 2 when a part is text only", () => {
+    const r = render(manifest({ lang: "en", lenses: { structural: "<p>The button calls the server.</p>" } }));
+    expect(r.exitCode).toBe(2);
+    expect(r.html).toBe("");
   });
 });

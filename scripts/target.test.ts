@@ -1,5 +1,6 @@
 // Tests for the explained version (`target`) and for the checks of places and diffs. Each render runs the
 // real CLI in a scratch git repository. Run with `bun test`.
+import { lens } from "./test-lens.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -234,7 +235,7 @@ describe("the page shows the explained version", () => {
     const header = ["-----BEGIN", "PRIVATE", "KEY-----"].join(" ");
     const head = r.commit({ "k.txt": `${header}\nonly-a-test-value\n` });
     r.git("checkout", "-q", base);
-    const page = r.render({ target: { base, head }, files: ["k.txt"], case: "map", lenses: { structural: "<p>s</p>" } });
+    const page = r.render({ target: { base, head }, files: ["k.txt"], case: "map", lenses: { structural: lens("<p>s</p>") } });
     expect(text(page)).toContain("k.txt: not embedded — it holds a private key");
     expect(page.html + page.err).not.toContain("only-a-test-value");
   });
@@ -315,7 +316,7 @@ describe("wrong places and diffs warn", () => {
     expect(r.render({ target, case: "review", graph: undefined, review }).warnings)
       .toEqual(["target: 1 of 13 changed files are not named on the page: srcs.ts"]);
     // `map` explains code, not a change, so it owes no list of files.
-    expect(text(r.render({ target, case: "map", lenses: { structural: "<p>s</p>" } }))).toBe("");
+    expect(text(r.render({ target, case: "map", lenses: { structural: lens("<p>s</p>") } }))).toBe("");
   });
 
   test("should check the quotes of a draft plan only", () => {

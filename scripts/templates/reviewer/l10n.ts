@@ -117,7 +117,8 @@ export interface Copy {
   fix: FixCopy;
   watch: WatchCopy;
   readFirst: string;
-  read: { tick: string; count: string; ask: string };
+  read: { tick: string; count: string };
+  quiz: { title: string; intro: string; score: string; right: string; wrong: string; reset: string };
   views: { user: string; technical: string };
   remote: RemoteCopy;
   skipped: string;
@@ -243,7 +244,11 @@ export const L10N: Record<Lang, Copy> = {
       branches: { main: "Luồng chính", error: "Lỗi", wait: "Đang chờ", retry: "Thử lại" },
     },
     readFirst: "Đọc trước",
-    read: { tick: "Tôi đã đọc đoạn này", count: "Đã đọc {done}/{total} đoạn mã", ask: "Tự kiểm:" },
+    read: { tick: "Tôi đã đọc đoạn này", count: "Đã đọc {done}/{total} đoạn mã" },
+    quiz: {
+      title: "Tự kiểm tra", intro: "Chọn một đáp án cho mỗi câu. Bạn không cần trả lời để đọc tiếp.",
+      score: "Đúng {right}/{done} câu đã trả lời, trên tổng {total} câu.", right: "Đúng.", wrong: "Chưa đúng.", reset: "Làm lại",
+    },
     coverage: {
       title: "File thay đổi và độ phủ",
       summary: (main, hunks, excluded) => `${main} tệp nguồn chính được phủ (${hunks} đoạn thay đổi); ${excluded} tệp đã loại trừ khỏi kiểm tra phủ.`,
@@ -388,7 +393,11 @@ export const L10N: Record<Lang, Copy> = {
       branches: { main: "Main path", error: "Error", wait: "Waiting", retry: "Retry" },
     },
     readFirst: "Read first",
-    read: { tick: "I have read this piece", count: "{done} of {total} pieces of code read", ask: "Check yourself:" },
+    read: { tick: "I have read this piece", count: "{done} of {total} pieces of code read" },
+    quiz: {
+      title: "Check yourself", intro: "Pick one answer for each question. You do not have to answer to keep reading.",
+      score: "{right} right of {done} answered, {total} questions in all.", right: "Right.", wrong: "Not right.", reset: "Start again",
+    },
     coverage: {
       title: "Changed files and coverage",
       summary: (main, hunks, excluded) => `${main} main source files covered (${hunks} hunks); ${excluded} files excluded from coverage.`,

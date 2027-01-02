@@ -1,5 +1,9 @@
 // Just enough of Node's types for this CLI. The skill does not install
 // @types/node; `node ns-explain.ts` type-strips these imports at runtime.
+interface TextInput extends AsyncIterable<string> {
+  setEncoding(encoding: "utf8"): void;
+}
+
 declare const process: {
   argv: string[];
   env: Record<string, string | undefined>;
@@ -11,6 +15,7 @@ declare const process: {
   exit(code?: number): never;
   kill(pid: number, signal: string): void;
   stdout: { write(s: string): void };
+  stdin: TextInput;
   on(event: string, handler: () => void): void;
 };
 
@@ -89,10 +94,13 @@ declare module "node:child_process" {
     pid?: number;
     kill(signal: string): void;
     unref(): void;
-    on(event: "exit", handler: (code: number | null) => void): void;
+    on(event: "exit" | "close", handler: (code: number | null) => void): void;
     on(event: "error", handler: (error: unknown) => void): void;
     stdin: { on(event: "error", handler: () => void): void; end(text: string): void } | null;
-    stdout: { on(event: "data", handler: (chunk: Uint8Array & { toString(): string }) => void): void } | null;
+    stdout: {
+      setEncoding(encoding: "utf8"): void;
+      on(event: "data", handler: (chunk: Uint8Array & { toString(): string }) => void): void;
+    } | null;
   }
   export function spawn(
     command: string,

@@ -8,7 +8,7 @@ import { request } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { readReviewSession, reviewStateFile, serverProof, writeReviewSession } from "../scripts/core/review.ts";
-import { standInFromEnv } from "../scripts/core/stand-in.ts";
+import { readStream, standInFromEnv } from "../scripts/core/stand-in.ts";
 import { buildCommentPrompt, buildReportPrompt } from "../scripts/src/comments-report.ts";
 
 const SERVE = join(import.meta.dir, "serve.ts");
@@ -334,7 +334,7 @@ describe("own review server", () => {
     };
   }
 
-  type State = { standIn: boolean; session: string; messages: { from: string; text: string; standIn?: boolean }[] };
+  type State = { standIn: boolean; session: string; messages: { from: string; text: string; standIn?: boolean; streaming?: boolean }[] };
 
   async function stateWhen(server: Started, token: string, done: (s: State) => boolean): Promise<State> {
     for (let i = 0; ; i++) {
@@ -380,6 +380,57 @@ describe("own review server", () => {
     } finally {
       await server.stop();
     }
+  });
+
+  test("a reply arrives in pieces: the page sees each one, and the final part closes it", async () => {
+    const server = await start([]);
+    try {
+      const token = await tokenOf(server.url);
+      await api(server.origin, "/api/chat", token, { text: "why?" }, { origin: server.origin });
+      const run = (args: string[], input?: string) =>
+        spawnSync(process.execPath, [CLI, "poll", server.file, ...args], { env: envWithoutLavish, encoding: "utf8", input });
+      run(["--timeout-ms", "2000"]);
+      type Reply = { messages: { from: string; text: string; streaming?: boolean }[] };
+      const reply = async () => ((await (await api(server.origin, "/api/state", token)).json()) as Reply).messages.slice(1);
+      expect(run(["--agent-reply-part", "Because"]).status).toBe(0);
+      expect(await reply()).toMatchObject([{ from: "agent", text: "Because\n", streaming: true }]);
+      expect(run(["--agent-reply", "-", "--timeout-ms", "100"], "the size changed.\n").status).toBe(0);
+      const closed = await reply();
+      expect(closed).toMatchObject([{ from: "agent", text: "Because\nthe size changed." }]);
+      expect(closed[0]!.streaming).toBeUndefined();
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test("the copy's words show while it is still writing", async () => {
+    const delta = (text: string) => JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } });
+    const done = JSON.stringify({ type: "result", is_error: false, result: "First half. Second half." });
+    const fake = fakeClaude(`echo '${delta("First half.")}'\n/bin/sleep 2\necho '${delta(" Second half.")}'\necho '${done}'`);
+    const server = await start([], fake.env);
+    try {
+      const token = await tokenOf(server.url);
+      await api(server.origin, "/api/chat", token, { text: "why?" }, { origin: server.origin });
+      const early = await stateWhen(server, token, (s) => s.messages.length > 1);
+      expect(early.messages[1]).toMatchObject({ text: "First half.", streaming: true });
+      const late = await stateWhen(server, token, (s) => !s.standIn);
+      expect(late.messages[1]).toMatchObject({ text: "First half. Second half.", standIn: true });
+    } finally {
+      await server.stop();
+    }
+  }, 20_000);
+
+  test("reads the stream of the copy across cut lines, and takes plain output as it is", () => {
+    const seen: string[] = [];
+    const stream = readStream((soFar) => seen.push(soFar));
+    const line = JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: "Hi" } } });
+    stream.push(line.slice(0, 10));
+    stream.push(`${line.slice(10)}\n`);
+    expect(seen).toEqual(["Hi"]);
+    expect(stream.answer()).toBe("Hi");
+    const plain = readStream();
+    plain.push("From the copy.\n");
+    expect(plain.answer()).toBe("From the copy.");
   });
 
   test("serve listens by itself, and a waiting listener brings a stopped server back with its messages", async () => {

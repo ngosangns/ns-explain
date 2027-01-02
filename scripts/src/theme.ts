@@ -1,48 +1,32 @@
-// The theme switcher in the top bar. The script in the head applies and remembers the choice; this one wires
-// the buttons and keeps their names in the language on screen.
+// The dark mode switch in the top bar. The script in the head applies and remembers the choice; this one wires
+// the switch and keeps its name in the language on screen. A choice that matches the device is stored as
+// "follow the device", so the page keeps following it.
 import { readUi } from "./lang.ts";
 
-type Names = Record<"label" | "system" | "light" | "dark", string>;
-
 export function mountTheme(): void {
-  const group = document.querySelector<HTMLElement>(".nsx-theme");
-  if (!group) return;
-  const buttons = [...group.querySelectorAll<HTMLButtonElement>("[data-nsx-theme]")];
-  const show = (): void => {
-    const choice = document.documentElement.dataset.themeChoice;
-    for (const button of buttons) {
-      const on = button.dataset.nsxTheme === choice;
-      button.setAttribute("aria-checked", String(on));
-      button.tabIndex = on ? 0 : -1;
-      button.classList.toggle("button--secondary", on);
-      button.classList.toggle("button--ghost", !on);
-    }
-  };
-  const choose = (button: HTMLButtonElement): void => {
-    document.dispatchEvent(new CustomEvent("ns:theme", { detail: button.dataset.nsxTheme }));
+  const toggle = document.querySelector<HTMLButtonElement>(".nsx-theme");
+  if (!toggle) return;
+  const device = matchMedia("(prefers-color-scheme: dark)");
+  const show = (): void => toggle.setAttribute("aria-checked", String(document.documentElement.dataset.theme === "dark"));
+  const choose = (dark: boolean): void => {
+    const choice = dark === device.matches ? "system" : dark ? "dark" : "light";
+    document.dispatchEvent(new CustomEvent("ns:theme", { detail: choice }));
     show();
   };
-  buttons.forEach((button, i) => {
-    button.addEventListener("click", () => choose(button));
-    button.addEventListener("keydown", (event) => {
-      const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
-      if (!step) return;
-      event.preventDefault();
-      const next = buttons[(i + step + buttons.length) % buttons.length]!;
-      next.focus();
-      choose(next);
-    });
+  toggle.addEventListener("click", () => choose(toggle.getAttribute("aria-checked") !== "true"));
+  toggle.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    choose(event.key === "ArrowRight");
   });
+  // The head script hears the device change first, and this reads what it set.
+  device.addEventListener("change", show);
   document.addEventListener("ns:lang", (event) => {
-    const names = readUi<{ byLang?: Record<string, { theme?: Names }> }>().byLang?.[(event as CustomEvent<{ lang: string }>).detail.lang]?.theme;
-    if (!names) return;
-    group.setAttribute("aria-label", names.label);
-    for (const button of buttons) {
-      const name = names[button.dataset.nsxTheme as "system" | "light" | "dark"];
-      button.setAttribute("aria-label", name);
-      button.title = name;
-    }
+    const name = readUi<{ byLang?: Record<string, { theme?: { dark: string } }> }>().byLang?.[(event as CustomEvent<{ lang: string }>).detail.lang]?.theme?.dark;
+    if (!name) return;
+    toggle.setAttribute("aria-label", name);
+    toggle.title = name;
   });
-  group.hidden = false;
+  toggle.hidden = false;
   show();
 }

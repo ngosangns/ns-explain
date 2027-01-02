@@ -10,7 +10,7 @@ export interface SharedCopy {
   baseVersion: string;
   comments: Record<string, string>;
   theme: { label: string; system: string; light: string; dark: string };
-  chat: Record<"open" | "title" | "placeholder" | "send" | "you" | "agent" | "listening" | "working" | "away" | "standin" | "answering" | "copyAgent" | "stopped" | "offline" | "copy" | "copied" | "copyFailed" | "failed" | "attach" | "empty", string>;
+  chat: Record<"sending" | "notSent" | "typing" | "latest" | "open" | "title" | "placeholder" | "send" | "you" | "agent" | "listening" | "working" | "away" | "standin" | "answering" | "copyAgent" | "stopped" | "offline" | "copy" | "copied" | "copyFailed" | "failed" | "attach" | "empty", string>;
   lightbox: { open: string; close: string; previous: string; next: string };
   path: { copy: string; copied: string };
 }
@@ -24,6 +24,7 @@ export const SHARED_COPY: Record<Lang, SharedCopy> = {
     baseVersion: "Bản trước khi sửa",
     theme: { label: "Giao diện", system: "Theo hệ thống", light: "Sáng", dark: "Tối" },
     chat: {
+      sending: "Đang gửi…", notSent: "Chưa gửi được", typing: "Agent đang soạn trả lời", latest: "Tin mới ↓",
       open: "Chat", title: "Chat với agent", placeholder: "Hỏi hoặc yêu cầu sửa trang…", send: "Gửi", you: "Bạn", agent: "Agent",
       listening: "Agent đang nghe.",
       working: "Agent đã nhận tin và đang làm.",
@@ -58,6 +59,7 @@ export const SHARED_COPY: Record<Lang, SharedCopy> = {
     baseVersion: "Base version",
     theme: { label: "Theme", system: "Follow system", light: "Light", dark: "Dark" },
     chat: {
+      sending: "Sending…", notSent: "Not sent", typing: "The agent is writing a reply", latest: "New messages ↓",
       open: "Chat", title: "Chat with the agent", placeholder: "Ask a question or request an edit…", send: "Send", you: "You", agent: "Agent",
       listening: "The agent is listening.",
       working: "The agent got your message and is working.",

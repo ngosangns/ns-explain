@@ -126,7 +126,6 @@ function samplePage(): string {
       label: "Orders",
       children: [{
         label: "Page size",
-        selfCheck: [{ ask: "How many rows does the page show?", answer: line }],
         changes: [{
           kind: "modified", old: "Ten rows.", new: "Fifty rows.",
           behavior: { cases: [{ trigger: "Open the page.", beforeState: "unknown", after: line }] },
@@ -137,6 +136,17 @@ function samplePage(): string {
         }],
       }],
     }],
+    lenses: {
+      behavioral: {
+        nodes: [
+          { id: "a", label: "LongComponentName".repeat(6), note: line, kind: "added", path, line: 1 },
+          ...["b", "c", "d"].map((id) => ({ id, label: `Step ${id}`, note: line })),
+        ],
+        edges: ["b", "c", "d"].map((to) => ({ from: "a", to, label: "pageSize".repeat(12) })),
+        text: `<p>${line}</p>`,
+      },
+    },
+    quiz: [{ ask: line, choices: [line, "pageSize".repeat(30)], correct: 0, why: line, chapter: 0 }],
   };
   writeFileSync(join(dir, ".ns-explain", "r.json"), JSON.stringify(manifest));
   const run = Bun.spawnSync(["bun", CLI, "render", ".ns-explain/r.json"], { cwd: dir, stdout: "pipe", stderr: "pipe" });

@@ -68,7 +68,11 @@ code change. Its manifest field `case` picks the sections (`change`, `review`,
    again (the server reloads the page), and answer with
    `node <this skill's dir>/scripts/ns-explain.ts poll .ns-explain/<name>.html --agent-reply "<your answer>"`,
    again in the background: the answer shows in the chat box and the command
-   waits for the next message. If it ends with no input, run `poll` again. When
+   waits for the next message. For an answer that takes more than a few
+   seconds, send it in pieces as you write it: each finished part with
+   `poll <file> --agent-reply-part "<part>"` (it returns at once), then the
+   last part with `--agent-reply`. A program that writes the answer itself can
+   pipe it to `--agent-reply -`, and the page shows it as it arrives. If it ends with no input, run `poll` again. When
    no agent listens, a read-only copy of the Claude Code session that served the
    page answers the reader, and the request still reaches the next `poll`. When
    the page is standalone, exported, or `--plain`-served, the user pastes the

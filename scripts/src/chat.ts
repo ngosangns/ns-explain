@@ -24,7 +24,7 @@ export interface CommentBridge {
   api<T>(path: string, init?: RequestInit): Promise<T>;
 }
 
-interface Message { key: string; from: "reader" | "agent"; text: string; standIn?: boolean }
+interface Message { key: string; from: "reader" | "agent"; text: string; standIn?: boolean; streaming?: boolean }
 
 interface State {
   version: number;
@@ -33,7 +33,7 @@ interface State {
   working: boolean;
   standIn: boolean;
   answering: boolean;
-  messages: { id: number; from: "reader" | "agent"; text: string; standIn?: boolean }[];
+  messages: { id: number; from: "reader" | "agent"; text: string; standIn?: boolean; streaming?: boolean }[];
 }
 
 type Strings = Record<string, string>;
@@ -79,22 +79,30 @@ export function mountChat(bridge: CommentBridge): void {
   head.append(title, close);
   const statusLine = make("p", "nsx-chat-status border-b border-border px-3 py-2 text-xs text-muted");
   statusLine.setAttribute("role", "status");
+  /** The message on its way to the server, and whether it failed. */
+  let outgoing: { text: string; failed: boolean } | null = null;
   const log = make("div", "nsx-chat-log flex flex-col gap-2 overflow-y-auto p-3");
   log.setAttribute("role", "log");
   log.tabIndex = 0;
   const attach = press("nsx-chat-attach button button--tertiary button--sm", () => {
     void bridge.sendPending().then(poll).catch(() => fail());
   });
-  const input = make("textarea", "nsx-chat-input textarea textarea--secondary textarea--full-width");
-  input.rows = 2;
+  const input = make("textarea", "nsx-chat-input textarea textarea--secondary");
+  input.rows = 1;
   input.maxLength = MAX_TEXT;
-  const send = press("nsx-chat-send button button--primary button--sm", () => void submit());
+  const send = press("nsx-chat-send button button--primary button--icon-only", () => void submit());
   const copyButton = press("nsx-chat-copy button button--secondary button--sm", () => void copyOut());
   const actions = make("div", "flex flex-wrap items-center justify-end gap-2");
-  actions.append(attach, copyButton, send);
-  const form = make("div", "flex flex-col gap-2 border-t border-border p-3");
-  form.append(input, actions);
-  panel.append(head, statusLine, log, form);
+  actions.append(attach, copyButton);
+  const row = make("div", "flex items-end gap-2");
+  row.append(input, send);
+  const form = make("div", "nsx-chat-composer flex flex-col gap-2 border-t border-border p-3");
+  form.append(actions, row);
+  const latest = press("nsx-chat-latest button button--secondary button--sm shadow-overlay", () => toBottom());
+  latest.hidden = true;
+  const body = make("div", "nsx-chat-body");
+  body.append(log, latest);
+  panel.append(head, statusLine, body, form);
   panel.style.display = "none";
   bridge.dock.append(toggle);
   bridge.adopt(panel);
@@ -144,7 +152,9 @@ export function mountChat(bridge: CommentBridge): void {
     input.placeholder = t.placeholder!;
     input.setAttribute("aria-label", t.placeholder!);
     const reachable = live && status !== "stopped";
-    label(send, ICONS.send, t.send!);
+    send.innerHTML = ICONS.send;
+    send.setAttribute("aria-label", t.send!);
+    send.title = t.send!;
     send.hidden = !reachable;
     send.disabled = !input.value.trim();
     label(copyButton, ICONS.copy, t.copy!);
@@ -154,25 +164,78 @@ export function mountChat(bridge: CommentBridge): void {
     const waiting = reachable ? bridge.pending() : 0;
     attach.hidden = !waiting;
     attach.textContent = `${t.attach} (${waiting})`;
+    actions.hidden = attach.hidden && copyButton.hidden;
+    // The input grows with its text, up to the height the stylesheet allows.
+    input.style.height = "auto";
+    if (input.scrollHeight) input.style.height = `${input.scrollHeight + 2}px`;
   }
 
+  const atBottom = (): boolean => log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+  function toBottom(): void {
+    log.scrollTop = log.scrollHeight;
+    latest.hidden = true;
+  }
+
+  /** One bubble. The reader's own sit on the right, the agent's on the left. */
+  function bubble(from: Message["from"], who: string): { item: HTMLElement; text: HTMLElement; meta: HTMLElement } {
+    const item = make("div", `nsx-chat-msg nsx-chat-msg--${from}`);
+    const name = make("span", from === "reader" ? "sr-only" : "text-xs font-medium text-muted");
+    name.textContent = who;
+    const text = make("p", "nsx-chat-text");
+    const meta = make("span", "nsx-chat-meta text-xs text-muted");
+    item.append(name, text, meta);
+    return { item, text, meta };
+  }
+
+  /** The bubbles on screen, by message, so that a growing reply changes in place. */
+  const drawn = new Map<string, ReturnType<typeof bubble>>();
   function drawLog(): void {
-    log.replaceChildren();
-    if (!messages.length) {
+    const follow = atBottom();
+    const before = log.textContent;
+    const rows: HTMLElement[] = [];
+    const keys = new Set<string>();
+    for (const m of messages) {
+      const who = m.from !== "agent" ? t.you! : m.standIn ? t.copyAgent! : t.agent!;
+      let row = drawn.get(m.key);
+      if (!row) drawn.set(m.key, (row = bubble(m.from, who)));
+      row.item.firstChild!.textContent = who;
+      if (row.text.textContent !== m.text) row.text.textContent = m.text;
+      // A screen reader reads the reply when it is complete, not piece by piece.
+      row.item.setAttribute("aria-busy", String(!!m.streaming));
+      row.item.classList.toggle("is-streaming", !!m.streaming);
+      keys.add(m.key);
+      rows.push(row.item);
+    }
+    for (const key of [...drawn.keys()]) if (!keys.has(key)) drawn.delete(key);
+    if (outgoing) {
+      const row = bubble("reader", t.you!);
+      row.text.textContent = outgoing.text;
+      row.meta.textContent = outgoing.failed ? t.notSent! : t.sending!;
+      row.item.classList.add(outgoing.failed ? "is-failed" : "is-sending");
+      rows.push(row.item);
+    }
+    const writing = (status === "working" || status === "answering") && messages.at(-1)?.from === "reader";
+    if (writing) {
+      const dots = make("div", "nsx-chat-msg nsx-chat-msg--agent nsx-chat-typing");
+      const name = make("span", "sr-only");
+      name.textContent = t.typing!;
+      dots.append(name, make("i", ""), make("i", ""), make("i", ""));
+      rows.push(dots);
+    }
+    if (!rows.length) {
       const none = make("p", "text-muted");
       none.textContent = t.empty!;
-      log.append(none);
+      rows.push(none);
     }
-    for (const m of messages) {
-      const item = make("div", `nsx-chat-msg nsx-chat-msg--${m.from}`);
-      const who = make("span", "text-xs font-medium text-muted");
-      who.textContent = m.from !== "agent" ? t.you! : m.standIn ? t.copyAgent! : t.agent!;
-      const text = make("p", "nsx-chat-text");
-      text.textContent = m.text;
-      item.append(who, text);
-      log.append(item);
-    }
-    log.scrollTop = log.scrollHeight;
+    // Move only what is out of place: a node that stays is not announced again.
+    rows.forEach((node, i) => {
+      if (log.children[i] !== node) log.insertBefore(node, log.children[i] ?? null);
+    });
+    while (log.children.length > rows.length) log.lastElementChild!.remove();
+    // A reader who scrolled up stays there, and gets a button to the newest message.
+    if (follow) toBottom();
+    else if (log.textContent !== before) latest.hidden = false;
+    latest.textContent = t.latest!;
   }
 
   function setOpen(next: boolean): void {
@@ -186,6 +249,8 @@ export function mountChat(bridge: CommentBridge): void {
     draw();
     if (next) {
       drawLog();
+      toBottom();
+      draw();
       input.focus({ preventScroll: true });
     }
   }
@@ -197,14 +262,24 @@ export function mountChat(bridge: CommentBridge): void {
   async function submit(): Promise<void> {
     const text = input.value.trim();
     if (!text || send.disabled || send.hidden) return;
-    send.disabled = true;
+    outgoing = { text, failed: false };
+    input.value = "";
+    keep("draft", "");
+    draw();
+    drawLog();
+    toBottom();
     try {
       await bridge.api("/api/chat", { method: "POST", body: JSON.stringify({ text }) });
-      input.value = "";
-      keep("draft", "");
+      outgoing = null;
       await poll();
+      toBottom();
     } catch {
-      send.disabled = false;
+      outgoing = { text, failed: true };
+      // The words go back to the box, so that nothing is lost.
+      if (!input.value) input.value = text;
+      keep("draft", input.value);
+      draw();
+      drawLog();
       fail();
     }
   }
@@ -216,14 +291,23 @@ export function mountChat(bridge: CommentBridge): void {
   }
 
   function merge(state: State): void {
+    const theirs: Message[] = state.messages
+      .map((m) => ({ key: `${state.session}:${m.id}`, from: m.from, text: m.text, standIn: m.standIn, streaming: m.streaming }));
+    const byKey = new Map(theirs.map((m) => [m.key, m]));
     const known = new Set(messages.map((m) => m.key));
-    const fresh = state.messages
-      .map((m) => ({ key: `${state.session}:${m.id}`, from: m.from, text: m.text, standIn: m.standIn }))
-      .filter((m) => !known.has(m.key));
+    const fresh = theirs.filter((m) => !known.has(m.key));
+    // A reply that was still being written grows, ends, or is withdrawn. Finished messages stay as they are.
+    let changed = false;
+    const kept = messages.flatMap((m) => {
+      const now = byKey.get(m.key);
+      if (!m.streaming) return [m];
+      if (!now || now.text !== m.text || now.streaming !== m.streaming) changed = true;
+      return now ? [now] : [];
+    });
     const first = !seen;
     seen = true;
-    if (!fresh.length) return;
-    messages = [...messages, ...fresh].slice(-KEPT);
+    if (!fresh.length && !changed) return;
+    messages = [...kept, ...fresh].slice(-KEPT);
     try {
       localStorage.setItem(scope, JSON.stringify(messages));
     } catch {
@@ -233,7 +317,7 @@ export function mountChat(bridge: CommentBridge): void {
     if (answers && !open && !first) {
       unread += answers;
       setOpen(true);
-    } else if (open) drawLog();
+    }
   }
 
   let timer = 0;
@@ -269,13 +353,19 @@ export function mountChat(bridge: CommentBridge): void {
       }
     }
     draw();
-    timer = window.setTimeout(() => void poll(), 1000);
+    if (open) drawLog();
+    // Faster while a reply is being written, so that its words show as they come.
+    const busy = status === "answering" || messages.some((m) => m.streaming);
+    timer = window.setTimeout(() => void poll(), busy ? 250 : status === "working" ? 500 : 1000);
   }
 
   input.addEventListener("input", () => {
     keep("draft", input.value);
     draw();
   });
+  log.addEventListener("scroll", () => {
+    if (atBottom()) latest.hidden = true;
+  }, { passive: true });
   input.addEventListener("keydown", (event) => {
     // Enter while an input method composes a letter (Vietnamese, CJK) belongs to that method.
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;

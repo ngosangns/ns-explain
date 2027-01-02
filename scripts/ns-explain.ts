@@ -56,7 +56,7 @@ commands:
   render <manifest.json>   build the viewer and pack it into .ns-explain/<name>.html (--check-sources: planner also checks source URLs)
   serve <file.html>        open the loopback review server, then wait for the reader like poll (run it in the background); --plain/--static serves copy-only
   stop <file.html>         stop the review server of a page
-  poll <file.html>         wait for queued comments from the running review server; --agent-reply "<text>" posts a reply and keeps waiting; --timeout-ms <n> ends a test wait
+  poll <file.html>         wait for queued comments from the running review server; --agent-reply "<text>" posts a reply and keeps waiting; --agent-reply - streams standard input to the page as it is written; --agent-reply-part "<text>" shows one piece and returns; --timeout-ms <n> ends a test wait
   tasks <manifest.json>    planner only: steps in dependency order, one per line, for a todo list
   help                     this index
 
@@ -64,7 +64,7 @@ common manifest fields:
   template     "reviewer" (default) | "planner" — picks the report kind
   name         kebab-case output name (default: manifest filename stem)
   lang         "vi" (default) | "en" — language of the manifest text: section labels + diagram legend
-  translations reviewer: {"en": {…}} (or "vi") — the same shape as the manifest with only the text, lists by position; adds the second language tab
+  translations reviewer: {"en": {…}} (or "vi") — the same shape as the manifest with only the text, lists by position; adds the second language and its switch
   theme        "system" (default) or a daisyui theme name
   extraHead    optional HTML for <head> — project fonts, tokens
   concepts     [{term, explain}] — plain popovers on words the user asked about
@@ -88,7 +88,8 @@ reviewer manifest[15]{field,required}:
   behavior     change only: {cases:[{trigger, kind?, beforeState?, afterState?, before?, after?, evidence?, untraced?}], untraced?} — required with a target; whole-change before/after side by side with base/current evidence; new feature says beforeState none, unknown old behavior says beforeState unknown
   endToEndFlows change only: [{title, steps:[{plain, detail?, terms?, change?, trigger?, beforeState?, before?, after?, afterState?, evidence?, branch?, untraced?}], untraced?}] — whole journey with expandable technical detail and before/after pair on touched steps; plain fields have no code names/status codes/unseen numbers
   components   change only: [{id, name, what, receives, handsOn, talksTo, external?, change?, before?, flowSteps?, graphNodes?, detail, terms, untraced?}] — system parts in plain words with links to flow steps and diagram nodes and expandable technical detail
-  lenses       {creational, structural, behavioral} — HTML fragments
+  lenses       {creational, structural, behavioral} — each a diagram {nodes:[{id, label, note?, kind?, path?, line?}], edges:[{from, to, label?}], text?}; no diagram stops render with exit 2
+  quiz         [{ask, choices, correct, why, chapter?}] — pick an answer, right or wrong at once, with a score; reading does not wait for it
   pseudocode   [{title, code}] — one per flow; code is plain text
   testResults  {command, scope: full|package|related, scopeNote, passed, total, skipped, failed:[{name, message}], earlier:[run], files:[{path, line, tests:[{kind: added|modified, name, behavior}]}]} | {notRun: "reason", files} — LAST section; only when the change added or edited tests; numbers from a run that really happened
   skipped      change only: [{path, why}] — changed files that the page does not explain; main source cannot be skipped, excluded files are listed with reasons by coverage
@@ -233,7 +234,7 @@ async function render(manifestPath: string, flags: string[]) {
   const main = await build(manifest, lang, warnings);
   const pages = [main];
 
-  // The second language tab. Only the reviewer page has one; without the text, the page keeps one language.
+  // The second language. Only the reviewer page has one; without the text, the page keeps one language.
   const other: Lang = lang === "vi" ? "en" : "vi";
   const translations = manifest.translations;
   const extra: string[] = [];
@@ -243,7 +244,7 @@ async function render(manifestPath: string, flags: string[]) {
       for (const key of Object.keys(translations))
         if (key !== other) warnings.push(`translations.${key}: the page is already written in "${lang}" — translate to "${other}"`);
     } else if (manifest.target != null || translations != null) {
-      warnings.push(`translations.${other}: missing — add the text in "${other}" so the page has both language tabs`);
+      warnings.push(`translations.${other}: missing — add the text in "${other}" so the page has both languages`);
     }
   }
 
@@ -481,15 +482,53 @@ async function waitForReader(file: string, timeoutMs: number): Promise<void> {
   console.error("no feedback yet");
 }
 
+/** `--agent-reply -`: send standard input to the page as it arrives, then close the reply. */
+async function streamReply(meta: { url: string; token: string }, input: TextInput): Promise<void> {
+  input.setEncoding("utf8");
+  let pending = "";
+  let sent = false;
+  let sending: Promise<unknown> = Promise.resolve();
+  const flush = (): void => {
+    sending = sending.then(async () => {
+      if (!pending.trim()) return;
+      const text = pending;
+      pending = "";
+      await reviewPost(meta, "/api/reply", { text, partial: true });
+      sent = true;
+    });
+  };
+  const timer = setInterval(flush, 150);
+  try {
+    for await (const chunk of input) pending += chunk;
+  } finally {
+    clearInterval(timer);
+  }
+  await sending;
+  if (!sent && !pending.trim()) throw new Error("poll: --agent-reply - got no text on standard input");
+  await reviewPost(meta, "/api/reply", { text: pending });
+}
+
 async function poll(file: string, args: string[]): Promise<void> {
   let reply: string | null = null;
   let timeoutMs = 0;
+  let piece: string | null = null;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--agent-reply") reply = args[++i] ?? "";
+    else if (args[i] === "--agent-reply-part") piece = args[++i] ?? "";
     else if (args[i] === "--timeout-ms") timeoutMs = Number(args[++i]);
     else if (!args[i].startsWith("-")) throw new Error(`poll: unexpected argument "${args[i]}"`);
   }
-  if (reply != null) {
+  if (piece != null) {
+    if (!piece.trim() || reply != null) throw new Error("poll: --agent-reply-part needs text, and comes alone");
+    // One piece of a reply that is not finished: show it and return, without waiting for the reader.
+    await reviewPost(await liveServer(file), "/api/reply", { text: /\s$/.test(piece) ? piece : `${piece}\n`, partial: true });
+    console.error("part of the reply is on the page; finish with --agent-reply");
+    return;
+  }
+  if (reply === "-") {
+    await streamReply(await liveServer(file), process.stdin);
+    console.error("reply recorded for the page");
+  } else if (reply != null) {
     const text = reply.trim();
     if (!text) throw new Error("poll: --agent-reply needs text");
     await reviewPost(await liveServer(file), "/api/reply", { text });
@@ -513,7 +552,7 @@ try {
     if (!rest[0]) throw new Error("usage: stop <file.html>");
     await stop(rest[0]);
   } else if (cmd === "poll") {
-    if (!rest[0]) throw new Error("usage: poll <file.html> [--agent-reply <text>] [--timeout-ms <ms>]");
+    if (!rest[0]) throw new Error("usage: poll <file.html> [--agent-reply <text|->] [--agent-reply-part <text>] [--timeout-ms <ms>]");
     await poll(rest[0], rest.slice(1));
   } else if (cmd === "tasks") {
     if (!rest[0]) throw new Error("usage: tasks <manifest.json>");

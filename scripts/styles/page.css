@@ -11,7 +11,6 @@
 @import "@heroui/styles/components/card.css" layer(components);
 @import "@heroui/styles/components/chip.css" layer(components);
 @import "@heroui/styles/components/close-button.css" layer(components);
-@import "@heroui/styles/components/button-group.css" layer(components);
 @import "@heroui/styles/components/input.css" layer(components);
 @import "@heroui/styles/components/label.css" layer(components);
 @import "@heroui/styles/components/link.css" layer(components);
@@ -107,8 +106,41 @@
   .ft-note { display: block; white-space: pre-wrap; font-family: var(--font-sans); background: var(--surface); border-inline-start: 3px solid var(--accent); padding: .25rem .6rem; margin-block: .2rem; }
   .nsx-read { display: flex; align-items: center; gap: .4rem; }
   .nsx-read-done::after { content: "✓"; margin-inline-start: .3rem; color: var(--success); }
-  .nsx-selfcheck summary { cursor: pointer; }
-  .nsx-selfcheck p { padding-inline-start: 1rem; }
+  .nsx-flow ul { list-style: none; margin: 0; padding: 0; }
+  .nsx-flow li { display: flex; flex-direction: column; align-items: stretch; min-inline-size: 0; }
+  .nsx-flow .nsx-branches { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .75rem; margin-block-start: .25rem; }
+  .nsx-flow .nsx-branches > li { flex: 1 1 min(100%, 13rem); border-block-start: 2px solid var(--border); }
+  .nsx-flow .nsx-roots > li { border-block-start: 0; }
+  .nsx-arrow { padding-block: .25rem; text-align: center; font-size: .8125rem; color: var(--muted); overflow-wrap: anywhere; }
+  .nsx-node { border: 1px solid var(--border); border-radius: .75rem; background: var(--surface); padding: .5rem .75rem; text-align: center; overflow-wrap: anywhere; }
+  .nsx-node-label { font-weight: 600; }
+  .nsx-node-note { font-size: .8125rem; color: var(--muted); }
+  .nsx-node-kind { font-size: .75rem; font-weight: 700; text-transform: uppercase; }
+  .nsx-node--added { border: 2px solid var(--success); }
+  .nsx-node--added > .nsx-node-kind { color: var(--success); }
+  .nsx-node--modified { border: 2px solid var(--warning); }
+  .nsx-node--removed { border: 2px dashed var(--danger); }
+  .nsx-node--removed > .nsx-node-kind { color: var(--danger); }
+  .nsx-node--removed .nsx-node-label { text-decoration: line-through; }
+  .nsx-node--again { border-style: dashed; color: var(--muted); }
+  .nsx-questions { display: flex; flex-direction: column; gap: 1.5rem; list-style: decimal; padding-inline-start: 1.25rem; }
+  .nsx-question { min-inline-size: 0; overflow-wrap: anywhere; }
+  .nsx-choices { display: flex; flex-direction: column; gap: .5rem; margin-block: .5rem; }
+  .nsx-choice { display: flex; align-items: center; justify-content: space-between; gap: .5rem; inline-size: 100%; min-block-size: 2.75rem; padding: .5rem .875rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--surface); text-align: start; cursor: pointer; }
+  .nsx-choice:hover:not([aria-disabled]) { background: var(--default); }
+  .nsx-choice[aria-disabled] { cursor: default; }
+  .nsx-question[data-nsx-result] .nsx-choice[data-nsx-right] { border: 2px solid var(--success); }
+  .nsx-question[data-nsx-result] .nsx-choice[data-nsx-right]::after { content: "✓"; color: var(--success); font-weight: 700; }
+  .nsx-question[data-nsx-result] .nsx-choice[aria-pressed="true"]:not([data-nsx-right]) { border: 2px solid var(--danger); }
+  .nsx-question[data-nsx-result] .nsx-choice[aria-pressed="true"]:not([data-nsx-right])::after { content: "✗"; color: var(--danger); font-weight: 700; }
+  .nsx-why, .nsx-why > strong { display: none; }
+  .nsx-question[data-nsx-result] .nsx-why { display: block; }
+  .nsx-question[data-nsx-result="right"] .nsx-if-right { display: inline; color: var(--success); }
+  .nsx-question[data-nsx-result="wrong"] .nsx-if-wrong { display: inline; color: var(--danger); }
+  @media print {
+    .nsx-why { display: block; }
+    .nsx-choice[data-nsx-right] { border-width: 2px; font-weight: 700; }
+  }
   .ft-item { position: relative; min-inline-size: 0; }
   .ft-item::before { content: ""; position: absolute; inset-inline-start: -0.75rem; inset-block: 0; border-inline-start: 1px solid var(--border); }
   .ft-item:last-child::before { block-size: 1.25rem; inset-block-end: auto; }
@@ -242,12 +274,40 @@
   .nsx-c-dot::after { content: ""; display: inline-block; inline-size: 0.45em; block-size: 0.45em; margin-inline-start: 0.25em; border-radius: 9999px; vertical-align: super; background: var(--accent); }
   .nsx-c-composer { display: none; inline-size: min(22rem, calc(100vw - 16px)); color: var(--foreground); }
   .nsx-flag { inline-size: 1.125rem; block-size: 0.75rem; flex: none; border-radius: 2px; }
-  .nsx-chat { display: none; position: fixed; inset-block-end: 4.5rem; inset-inline-end: 1rem; z-index: 66; inline-size: min(24rem, calc(100vw - 2rem)); max-block-size: min(75vh, 36rem); color: var(--foreground); }
-  .nsx-chat-log { min-block-size: 6rem; flex: 1 1 auto; }
-  .nsx-chat-msg { display: flex; flex-direction: column; max-inline-size: 90%; border-radius: 0.75rem; padding: 0.375rem 0.75rem; background: var(--surface-secondary); }
-  .nsx-chat-msg--reader { align-self: flex-end; background: var(--accent-soft); }
-  .nsx-chat-msg--agent { align-self: flex-start; }
+  .nsx-switch { display: inline-flex; align-items: center; gap: .375rem; min-block-size: 2.25rem; padding-inline: .625rem; border: 1px solid var(--border); border-radius: 9999px; background: var(--surface); font-size: .8125rem; white-space: nowrap; cursor: pointer; }
+  .nsx-switch[hidden] { display: none; }
+  .nsx-switch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .nsx-switch-off, .nsx-switch-on { display: inline-flex; align-items: center; gap: .25rem; color: var(--muted); }
+  .nsx-switch[aria-checked="false"] > .nsx-switch-off, .nsx-switch[aria-checked="true"] > .nsx-switch-on { color: var(--foreground); font-weight: 700; }
+  .nsx-switch-track { position: relative; flex: none; inline-size: 2rem; block-size: 1.125rem; border-radius: 9999px; background: var(--accent); }
+  .nsx-switch-track > span { position: absolute; inset-block-start: .1875rem; inset-inline-start: .1875rem; inline-size: .75rem; block-size: .75rem; border-radius: 9999px; background: var(--accent-foreground); transition: translate .15s ease; }
+  .nsx-switch[aria-checked="true"] .nsx-switch-track > span { translate: .875rem; }
+  @media (prefers-reduced-motion: reduce) { .nsx-switch-track > span { transition: none; } }
+  @media print { .nsx-switch { display: none; } }
+  .nsx-chat { display: none; position: fixed; inset-block-end: 4.5rem; inset-inline-end: 1rem; z-index: 66; inline-size: min(24rem, calc(100vw - 2rem)); block-size: min(75vh, 36rem); color: var(--foreground); }
+  /* Only the messages scroll; the head and the composer stay where they are. */
+  .nsx-chat-body { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-block-size: 0; }
+  .nsx-chat-log { flex: 1 1 auto; min-block-size: 0; overscroll-behavior: contain; }
+  .nsx-chat-latest { position: absolute; inset-block-end: 0.5rem; inset-inline-start: 50%; translate: -50% 0; }
+  .nsx-chat-msg { display: flex; flex: none; flex-direction: column; max-inline-size: 85%; border-radius: 1.125rem; padding: 0.375rem 0.75rem; }
+  .nsx-chat-msg--reader { align-self: flex-end; background: var(--accent); color: var(--accent-foreground); border-end-end-radius: 0.375rem; }
+  .nsx-chat-msg--agent { align-self: flex-start; background: color-mix(in oklab, var(--foreground) 12%, var(--surface)); border-end-start-radius: 0.375rem; }
+  .nsx-chat-msg--reader .nsx-chat-meta { color: inherit; align-self: flex-end; }
+  .nsx-chat-meta:empty { display: none; }
+  .nsx-chat-msg.is-sending { opacity: 0.75; }
+  .nsx-chat-msg.is-failed { outline: 2px solid var(--danger); outline-offset: 1px; }
   .nsx-chat-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .nsx-chat-msg.is-streaming .nsx-chat-text::after { content: "▍"; color: var(--muted); }
+  .nsx-chat-typing { flex-direction: row; gap: 0.25rem; padding-block: 0.75rem; }
+  .nsx-chat-typing i { inline-size: 0.4rem; block-size: 0.4rem; border-radius: 9999px; background: var(--muted); animation: nsx-typing 1.2s infinite ease-in-out; }
+  .nsx-chat-typing i:nth-of-type(2) { animation-delay: 0.15s; }
+  .nsx-chat-typing i:nth-of-type(3) { animation-delay: 0.3s; }
+  @keyframes nsx-typing { 0%, 60%, 100% { opacity: 0.35; } 30% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .nsx-chat-typing i { animation: none; } }
+  .nsx-chat-input { flex: 1 1 auto; min-inline-size: 0; resize: none; max-block-size: 7rem; border-radius: 1.25rem; }
+  /* 16px or more: a phone does not zoom in when the box takes focus. */
+  @media (pointer: coarse) { .nsx-chat-input { font-size: 1rem; } }
+  .nsx-chat-send { flex: none; border-radius: 9999px; }
   .nsx-chat-status[data-state="away"], .nsx-chat-status[data-state="stopped"] { color: var(--warning-soft-foreground); }
   .nsx-zoom { cursor: zoom-in; }
   .nsx-lightbox { position: fixed; inset: 0; margin: 0; inline-size: 100vw; block-size: 100dvh; max-inline-size: none; max-block-size: none; border: 0; padding: 3.5rem 1rem 1rem; background: rgb(0 0 0 / 0.92); color: #fff; }
@@ -263,16 +323,18 @@
   /* Phones: the two buttons are a bottom bar, as the shared AppShell has. */
   @media (width < 48rem) {
     .nsx-c-dock { inset-inline: 0; inset-block-end: 0; max-inline-size: none; flex-wrap: wrap; padding: 0.5rem 1rem max(0.5rem, env(safe-area-inset-bottom)); background: var(--surface); border-block-start: 1px solid var(--border); }
-    .nsx-c-dock > .button-group { flex: 1 1 14rem; min-inline-size: 0; }
+    .nsx-c-dock > .nsx-c-group { flex: 1 1 14rem; min-inline-size: 0; }
     .nsx-c-group > .button { flex: 1 1 auto; min-inline-size: 0; }
     .nsx-c-dock > .button { flex: 0 0 auto; }
-    .nsx-chat { inset-inline: 0.5rem; inline-size: auto; inset-block-end: 4rem; max-block-size: calc(100dvh - 8rem); }
+    .nsx-chat { inset-inline: 0.5rem; inline-size: auto; inset-block-end: 4rem; block-size: calc(100dvh - 5rem); }
     /* Full-screen boxes end above the bar, so their own controls stay reachable. */
     dialog.cy-fs-dialog[open] { padding-block-end: 3.75rem; }
     dialog.file-dialog[open], dialog.ft-changes { max-block-size: calc(100dvh - 8rem); }
     dialog.ft-changes { inset-block-end: 3.75rem; }
     .nsx-c-panel { inset-block-end: 4rem; inset-inline-end: 1rem; }
   }
+  .nsx-c-group { display: flex; gap: 0.5rem; }
+  .nsx-c-group > .button { border-radius: 9999px; }
   .nsx-c-panel { display: none; position: fixed; inset-block-end: 4.5rem; inset-inline-end: 1rem; z-index: 66; inline-size: min(26rem, calc(100vw - 2rem)); max-block-size: min(70vh, 34rem); color: var(--foreground); }
   .nsx-c-quote { border-inline-start: 3px solid var(--accent); max-block-size: 6rem; overflow: auto; overflow-wrap: anywhere; }
   .nsx-c-item.is-editing, .nsx-c-pitem.is-editing { outline: 2px solid var(--focus); }

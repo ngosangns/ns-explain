@@ -146,8 +146,79 @@
     }
   ],
   "lenses": {
-    "structural": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Answers the list-orders request for one page.\">handleListOrders</span> asks <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cuts one page out of the full list of orders.\">pageOfOrders</span> for the rows. Both read <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"How many orders one page holds.\">PAGE_SIZE</span>, so the page size lives in one place.</p>",
-    "behavioral": "<p>With 120 orders, page 0 returns 50 rows and <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Tells the page whether a next button is needed.\">hasMore</span> is true; page 2 returns the last 20 and <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Tells the page whether a next button is needed.\">hasMore</span> is false.</p>"
+    "structural": {
+      "nodes": [
+        {
+          "id": "handler",
+          "label": "handleListOrders",
+          "note": "Answers the list-orders request for one page.",
+          "path": "orders/handler.ts",
+          "line": 3
+        },
+        {
+          "id": "filter",
+          "label": "pageOfOrders",
+          "note": "Cuts one page out of the full list of orders.",
+          "path": "orders/filter.ts",
+          "line": 9
+        },
+        {
+          "id": "size",
+          "label": "PAGE_SIZE",
+          "note": "The one place that holds the page size.",
+          "path": "orders/filter.ts",
+          "line": 7
+        }
+      ],
+      "edges": [
+        {
+          "from": "handler",
+          "to": "filter",
+          "label": "asks for the rows"
+        },
+        {
+          "from": "filter",
+          "to": "size",
+          "label": "reads"
+        },
+        {
+          "from": "handler",
+          "to": "size",
+          "label": "reads"
+        }
+      ]
+    },
+    "behavioral": {
+      "nodes": [
+        {
+          "id": "ask",
+          "label": "A list request arrives",
+          "note": "There are 120 orders."
+        },
+        {
+          "id": "first",
+          "label": "Page 0",
+          "note": "50 rows. hasMore is true."
+        },
+        {
+          "id": "last",
+          "label": "Page 2",
+          "note": "The last 20 rows. hasMore is false."
+        }
+      ],
+      "edges": [
+        {
+          "from": "ask",
+          "to": "first",
+          "label": "page 0"
+        },
+        {
+          "from": "ask",
+          "to": "last",
+          "label": "page 2"
+        }
+      ]
+    }
   },
   "pseudocode": [
     {
@@ -393,8 +464,57 @@
         }
       ],
       "lenses": {
-        "structural": "<p><span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"3\" data-desc=\"Trả lời yêu cầu xem một trang đơn.\">handleListOrders</span> xin <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"9\" data-desc=\"Cắt một trang ra khỏi toàn bộ danh sách đơn.\">pageOfOrders</span> các dòng. Cả hai đọc <span class=\"ref\" tabindex=\"0\" data-path=\"orders/filter.ts\" data-line=\"7\" data-desc=\"Một trang chứa bao nhiêu đơn.\">PAGE_SIZE</span>, nên số dòng mỗi trang nằm ở một chỗ.</p>",
-        "behavioral": "<p>Với 120 đơn, trang 0 trả 50 dòng và <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Báo cho trang biết có cần nút sang trang không.\">hasMore</span> đúng; trang 2 trả 20 dòng cuối và <span class=\"ref\" tabindex=\"0\" data-path=\"orders/handler.ts\" data-line=\"5\" data-desc=\"Báo cho trang biết có cần nút sang trang không.\">hasMore</span> sai.</p>"
+        "structural": {
+          "nodes": [
+            {
+              "note": "Trả lời yêu cầu xem một trang đơn.",
+              "label": "handleListOrders"
+            },
+            {
+              "note": "Cắt một trang ra khỏi toàn bộ danh sách đơn.",
+              "label": "pageOfOrders"
+            },
+            {
+              "note": "Nơi duy nhất giữ số dòng mỗi trang.",
+              "label": "PAGE_SIZE"
+            }
+          ],
+          "edges": [
+            {
+              "label": "xin các dòng"
+            },
+            {
+              "label": "đọc"
+            },
+            {
+              "label": "đọc"
+            }
+          ]
+        },
+        "behavioral": {
+          "nodes": [
+            {
+              "label": "Có yêu cầu xem danh sách",
+              "note": "Có 120 đơn."
+            },
+            {
+              "label": "Trang 0",
+              "note": "50 dòng. hasMore đúng."
+            },
+            {
+              "label": "Trang 2",
+              "note": "20 dòng cuối. hasMore sai."
+            }
+          ],
+          "edges": [
+            {
+              "label": "trang 0"
+            },
+            {
+              "label": "trang 2"
+            }
+          ]
+        }
       },
       "pseudocode": [
         {
@@ -472,6 +592,26 @@
           "check": "Đếm thử trên đường truyền chậm, vì mỗi trang giờ dài gấp năm lần.",
           "expect": "Danh sách vẫn hiện mà nhân viên không phải chờ lâu hơn rõ rệt; việc này chưa được đo."
         }
+      ],
+      "quiz": [
+        {
+          "ask": "Có 120 đơn. Trang thứ ba hiện bao nhiêu dòng?",
+          "choices": [
+            "50 dòng",
+            "20 dòng",
+            "10 dòng"
+          ],
+          "why": "Hai trang đầu lấy 100 đơn, nên còn 20 đơn."
+        },
+        {
+          "ask": "Số dòng mỗi trang nằm ở đâu?",
+          "choices": [
+            "Ở từng nơi gọi",
+            "Ở một giá trị dùng chung",
+            "Ở trình duyệt"
+          ],
+          "why": "Hai phần đọc cùng một giá trị, nên chỉ sửa một lần."
+        }
       ]
     }
   },
@@ -490,6 +630,28 @@
       "check": "Count the orders on a page with a slow connection, since each page is now five times longer.",
       "expect": "The list still appears without a wait that staff would notice; this was not measured.",
       "at": "endToEndFlows[0].steps[2]"
+    }
+  ],
+  "quiz": [
+    {
+      "ask": "There are 120 orders. How many rows does the third page show?",
+      "choices": [
+        "50 rows",
+        "20 rows",
+        "10 rows"
+      ],
+      "correct": 1,
+      "why": "The first two pages take 100 orders, so 20 are left."
+    },
+    {
+      "ask": "Where does the page size live?",
+      "choices": [
+        "In each caller",
+        "In one shared value",
+        "In the browser"
+      ],
+      "correct": 1,
+      "why": "Both parts read the same value, so a change is made once."
     }
   ]
 }

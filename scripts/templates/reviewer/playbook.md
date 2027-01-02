@@ -36,7 +36,7 @@ The page has four tabs, and a tab with nothing to show is left out:
 
 | Tab | Holds |
 | --- | --- |
-| Overview / Tổng quan | one "Problem and fix" card, the few terms, "How to review" |
+| Overview / Tổng quan | one "Problem and fix" card, the few terms, "Where to look", "How to review" |
 | Changes / Thay đổi | feature tree with before and after; for readers of code: changed files and coverage, "How the code works" |
 | Flows / Luồng | end-to-end flow; for readers of code: diagram, pseudocode flows |
 | Checks / Kiểm chứng | review, evidence, plan, test results |
@@ -62,7 +62,7 @@ five items:
 - `expect` — the result that means the change is right.
 - `at` — the place on the page that says more: `problem`, `fix`,
   `endToEndFlows[i].steps[j]`, `hunk:path:line`, `featureTree`, `graph`,
-  `flows`, `edits`, `review`, `evidence`, or `testResults`.
+  `flows`, `edits`, `review`, `evidence`, `testResults`, or `watch`.
 
 Start from the risk: the main path, then the edge or error case that this change
 can break. An item that would fit another change is wrong. Do not write "read the
@@ -76,6 +76,30 @@ Good: `check: "Open the orders list of a shop with more than 50 orders."`,
 that names no place on the page. It cannot judge the wording: you must. A review
 comment that says `Approve` (`Đồng ý`) is an approval, not an edit request.
 
+## Where to look
+
+`watch` is a `change`-case list of the places a reviewer should open first. Give
+it with every `target`; `[]` is a valid answer and the page then says so. It
+points attention, it does not give a verdict: defects you can show belong to a
+review.
+
+Each item is `{title, level, status, path, line, scenario, checked}`:
+
+- `title` — what can go wrong, in plain feature words. "The place is not clear"
+  is not a title.
+- `level` — `critical` when a wrong result loses data or money, opens access, or
+  stops the main path; otherwise `watch`.
+- `status` — `proven` only when the scenario was run or the code shows it must
+  happen; otherwise `plausible`.
+- `path`, `line` — the place in the explained version.
+- `scenario` — required: who does what, and what then goes wrong. Without it the
+  point is not worth listing.
+- `checked` — `ran` only when you ran it in this session, otherwise `read`.
+
+Look at what the change can break: a changed default, a value that crosses two
+services, a permission, a retry, data already stored. The page also prints the
+size of the change next to the list.
+
 ## Field mapping for review comments
 
 When a pasted comment has no `Field:` line, find the manifest field from the
@@ -84,7 +108,7 @@ section: `Tóm tắt`/`Summary` is `oneLiner`, the feature section and its befor
 `Vấn đề và cách sửa`/`Problem and fix` is `background.product`, `problem`, or
 `fix`, the terms are `background.terms`, evidence is `evidence`,
 `Luồng từ đầu đến cuối`/`End-to-end flow` is
-`endToEndFlows`, the review section is `review`, `Cách mã hoạt động`/
+`endToEndFlows`, `Chỗ cần nhìn`/`Where to look` is `watch`, the review section is `review`, `Cách mã hoạt động`/
 `How the code works` is `lenses.*`, `Sửa câu chữ`/
 `Edits` is `edits`, `Sơ đồ`/`Diagram` is `graph`, flows are `pseudocode`,
 `File đã đổi nhưng không giải thích`/`Changed files not explained here` is `skipped`, and
@@ -214,6 +238,17 @@ carries the `Field:` line already.
       "check": "Mở trang đơn hàng của một cửa hàng có hơn 50 đơn.",
       "expect": "Trang đầu liệt kê 50 đơn.",
       "at": "featureTree"
+    }
+  ],
+  "watch": [
+    {
+      "title": "Trang dài hơn có thể mở chậm ở cửa hàng nhiều đơn",
+      "level": "watch",
+      "status": "plausible",
+      "path": "internal/orders/filter.go",
+      "line": 12,
+      "scenario": "Nhân viên mở trang đơn hàng của cửa hàng lớn và phải chờ lâu hơn trước.",
+      "checked": "read"
     }
   ],
   "endToEndFlows": [
@@ -349,7 +384,7 @@ Fields:
 
   | case | sections |
   | --- | --- |
-  | `change` | `background`, `problem`, `fix`, `howToReview`, `evidence`, `endToEndFlows`, `featureTree`, `coverage` (generated), `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
+  | `change` | `background`, `problem`, `fix`, `watch`, `howToReview`, `evidence`, `endToEndFlows`, `featureTree`, `coverage` (generated), `lenses.creational`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `skipped`, `plan`, `testResults` |
   | `review` | `background`, `problem`, `fix`, `howToReview`, `evidence`, `review`, `testResults` |
   | `fault` | `background`, `problem`, `fix`, `howToReview`, `evidence`, `lenses.structural`, `lenses.behavioral`, `graph`, `flows`, `testResults` |
   | `map` | `background`, `problem`, `fix`, `howToReview`, `evidence`, `lenses.structural`, `graph`, `flows` |
@@ -361,7 +396,8 @@ Fields:
   list is a warning. The page omits that field. Every section in this table is
   an HTML section, grouped into the tabs above. Chat never repeats the
   code-reader sections.
-- `title`, `oneLiner` — required. `oneLiner` is item 1 of the chat reply:
+- `title`, `oneLiner` — required. `title` states a fact about the change, not a
+  topic. `oneLiner` is item 1 of the chat reply:
   who does what, then what the user sees. Keep it plain: no function or file
   names, no status codes, no unseen numbers. `graph` — required for `change`,
   `fault`, and `map`. `review` and `wording` do not use `graph`.
@@ -452,9 +488,13 @@ Fields:
   identifiers, status codes, or hidden measurements; `render` warns on leaks and
   missing fields, and when `causeState` is `known` with no `cause`.
 - `fix` — required for every reviewer explanation with a `target` (missing exits
-  code 2), shown under the problem in the same card. It is `{what, why,
+  code 2), shown under the problem in the same card. It is `{what, why, cost?,
   technical}`: what was done and why this way, both plain fields under the same
-  rule, plus the `technical` HTML fragment for code readers.
+  rule, plus the `technical` HTML fragment for code readers. When the commit,
+  PR, or issue gives no reason, say in `why` that the reason is your reading of
+  the code. Say where the obvious approach would break only when it really
+  would. `cost` is one plain sentence on what this choice costs or what it
+  leaves undone; leave it out when there is nothing to say.
 - `evidence` — shown in the Checks tab of every reviewer page. With a `target`, a missing field warns; use `evidence: []` when
   none was found and the page states that. Each item is
   `{kind, title, supports, source, when, stage?, url?, file?, text?, alt?}`:
@@ -509,7 +549,8 @@ Fields:
   different before. Read callers and callees for every step; facts come from
   the code under the `.ref` contract. If you did not trace a caller, callee, or
   branch, say so in `untraced` instead of guessing. Each flow is
-  `{title, steps, untraced?}`:
+  `{title, steps, untraced?}`. Follow one concrete person with one concrete
+  value through all the steps (still only numbers the user can see):
   - `title` — plain name of the journey.
   - `steps` — ordered list; include the important branches (error, waiting,
     retry), not only the happy path. Each step is
@@ -704,7 +745,7 @@ the same reader the changed sentences. Stop after two rounds: what is still
 open goes into `untraced` of the flow or the behavior it belongs to, in plain
 words. Do not drop a true sentence to make the check pass. When the change has
 more than 30 changed files, the reader checks only `problem`, `fix`,
-`howToReview`, `behavior`, and `endToEndFlows`.
+`howToReview`, `watch`, `behavior`, and `endToEndFlows`.
 
 Skip this check when the end of this playbook says `Fact check: off` — the user
 or the repository turned it off with `{"factCheck": false}` in

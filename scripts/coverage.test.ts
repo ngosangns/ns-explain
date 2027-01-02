@@ -351,3 +351,17 @@ describe("hunks that name a place and leave the diff to git", () => {
     expect(out).toContain("a.test.ts\ttest");
   });
 });
+
+describe("size of the change", () => {
+  test("the line comes with watch and not without it", () => {
+    const r = repo();
+    const base = r.commit({ "a.ts": "export const a = 1;\n" });
+    const head = r.commit({ "a.ts": "export const a = 2;\n" });
+    const tree = [{ label: "Value", changes: [{ kind: "modified", text: "The value changed.", behavior: { cases: [{ trigger: "Open the page.", before: "One.", after: "Two.", beforeState: "unknown" }] }, hunks: [{ path: "a.ts", line: 1, explain: "The value is now two." }] }] }];
+    const size = /class="nsx-scale[^"]*">([^<]*)</;
+    const page = r.render({ target: { base, head }, featureTree: tree, watch: [] });
+    expect(page.html).toMatch(size);
+    expect(page.html.match(size)![1]).toContain("1");
+    expect(r.render({ target: { base, head }, featureTree: tree }).html).not.toMatch(size);
+  });
+});

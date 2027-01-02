@@ -18,6 +18,13 @@ export interface ReviewCopy {
   severities: Record<string, string>; statuses: Record<string, string>; holds: Record<string, string>;
   scenario: string; evidence: string; fix: string; proof: string; findingDesc: string; claimDesc: string;
 }
+export interface WatchCopy {
+  title: string; hint: string; none: string; desc: string;
+  levels: Record<"watch" | "critical", string>;
+  checked: Record<"ran" | "read", string>;
+  /** The size of the change, above the problem. */
+  scale: (files: number, added: number, removed: number, points: number) => string;
+}
 export interface EndToEndCopy {
   title: string;
   changed: string;
@@ -40,6 +47,7 @@ export interface FixCopy {
   title: string;
   what: string;
   why: string;
+  cost: string;
 }
 export interface EvidenceCopy {
   title: string;
@@ -107,6 +115,7 @@ export interface Copy {
   evidence: EvidenceCopy;
   problem: ProblemCopy;
   fix: FixCopy;
+  watch: WatchCopy;
   views: { user: string; technical: string };
   remote: RemoteCopy;
   skipped: string;
@@ -148,6 +157,16 @@ export const L10N: Record<Lang, Copy> = {
       title: "Cách sửa",
       what: "Đã làm gì",
       why: "Vì sao làm cách này",
+      cost: "Cái giá và phần chưa làm",
+    },
+    watch: {
+      title: "Chỗ cần nhìn",
+      hint: "Chỉ chỗ nên xem kỹ, không phải kết luận.",
+      none: "Không thấy chỗ nào cần để ý riêng.",
+      desc: "Chỗ trong mã cần xem kỹ.",
+      levels: { watch: "Để ý", critical: "Quan trọng" },
+      checked: { ran: "Đã chạy thử", read: "Mới đọc mã" },
+      scale: (files, added, removed, points) => `${files} file thay đổi · thêm ${added} dòng, bớt ${removed} dòng · ${points} chỗ cần nhìn`,
     },
     evidence: {
       title: "Bằng chứng",
@@ -270,6 +289,16 @@ export const L10N: Record<Lang, Copy> = {
       title: "Fix",
       what: "What was done",
       why: "Why this way",
+      cost: "Cost and what is not done",
+    },
+    watch: {
+      title: "Where to look",
+      hint: "Places to read closely, not a verdict.",
+      none: "No place needs a closer look than the rest.",
+      desc: "The code to read closely.",
+      levels: { watch: "Watch", critical: "Critical" },
+      checked: { ran: "Ran it", read: "Read the code only" },
+      scale: (files, added, removed, points) => `${files} ${files === 1 ? "file" : "files"} changed · ${added} lines added, ${removed} removed · ${points} ${points === 1 ? "place" : "places"} to look at`,
     },
     evidence: {
       title: "Evidence",

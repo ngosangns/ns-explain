@@ -20,6 +20,7 @@ export const CASES: Record<CaseId, CaseSpec> = {
       "background",
       "problem",
       "fix",
+      "watch",
       "howToReview",
       "evidence",
       "featureTree",

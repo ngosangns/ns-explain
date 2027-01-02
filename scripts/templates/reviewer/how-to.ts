@@ -11,7 +11,7 @@ import { resolveEvidenceSupport, type EndToEndFlow, type EvidenceHunkRef } from 
 /** Places that `at` can name besides the targets that evidence can name, with the id each one has on the page. */
 const PLACES: Record<string, string> = {
   evidence: "sec-evidence", review: "sec-review", testResults: "sec-testResults", edits: "sec-edits",
-  graph: "sec-graph", flows: "sec-flows", featureTree: "sec-featureTree",
+  graph: "sec-graph", flows: "sec-flows", featureTree: "sec-featureTree", watch: "sec-watch",
 };
 
 const flat = (value: unknown) => String(value ?? "").replace(/\s+/g, " ").trim();

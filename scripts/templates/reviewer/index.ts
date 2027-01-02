@@ -61,6 +61,7 @@ interface TestResults extends TestRun {
 interface Located { path?: string; line?: number }
 interface Claim extends Located { claim?: string; holds?: string; proof?: string }
 interface Finding extends Located { title?: string; severity?: string; status?: string; scenario?: string; evidence?: string; fix?: string }
+interface WatchPoint extends Located { title?: string; level?: string; status?: string; scenario?: string; checked?: string }
 interface Review {
   read?: { full?: string[]; partly?: string[]; notRead?: string[] };
   claims?: Claim[]; findings?: Finding[]; beforeMerge?: string[];
@@ -91,6 +92,8 @@ interface ProblemModel {
 interface FixModel {
   what: string;
   why: string;
+  /** What the fix costs or leaves undone; empty when the writer names nothing. */
+  cost: string;
   technical: string;
 }
 export interface EvidenceHunkRef { path: string; line?: number }
@@ -252,7 +255,9 @@ function normalizeFix(raw: unknown, warnings: string[]): FixModel | null {
   };
   const what = field("what", "say in plain words what was done");
   const why = field("why", "say in plain words why this way was chosen");
-  return { what, why, technical: technicalView(rec.technical, "fix", warnings) };
+  const cost = flatText(rec.cost);
+  if (cost) checkFeaturesOnly("fix.cost", [cost], warnings);
+  return { what, why, cost, technical: technicalView(rec.technical, "fix", warnings) };
 }
 
 /** The code reader's side of `problem` and `fix`: an HTML fragment, where code names belong. */
@@ -270,6 +275,7 @@ function normPath(path: string): string {
 /** What was wrong and how it was fixed, in one card: the plain view and the technical view. */
 function renderOverview(
   bg: BackgroundModel | null, problem: ProblemModel | null, fix: FixModel | null, t: Copy, concepts: Concept[],
+  scale = "",
 ): string {
   if (!bg && !problem && !fix) return "";
   const text = (value: string) => wrapConcepts(escHtml(value), concepts);
@@ -285,6 +291,7 @@ function renderOverview(
     rows.push(row("problem.what", t.problem.what, text(problem.what), "sec-problem"), row("problem.cause", t.problem.cause, cause));
   }
   if (fix) rows.push(row("fix.what", t.fix.what, text(fix.what), "sec-fix"), row("fix.why", t.fix.why, text(fix.why)));
+  if (fix?.cost) rows.push(row("fix.cost", t.fix.cost, text(fix.cost)));
   const user = rows.length ? `<dl class="nsx-pf-grid">${rows.join("")}</dl>` : "";
   const technical = ([["problem.technical", t.problem.title, problem?.technical], ["fix.technical", t.fix.title, fix?.technical]] as const)
     .filter(([, , html]) => Boolean(html))
@@ -297,7 +304,7 @@ function renderOverview(
       { key: "technical", label: t.views.technical, html: technical },
     ])
     : user;
-  return sectionCard("overview", escHtml(t.overview), `<div class="nsx-pf">${product}${views}</div>`, ' data-nsx-field="problem"');
+  return sectionCard("overview", escHtml(t.overview), `<div class="nsx-pf">${scale ? `<p class="nsx-scale text-sm text-muted">${escHtml(scale)}</p>` : ""}${product}${views}</div>`, ' data-nsx-field="problem"');
 }
 
 function diffHtml(diff: string, startLine?: number): string {
@@ -1456,6 +1463,51 @@ function reviewPaths(raw: unknown): string[] {
   return [...items(review.findings), ...items(review.claims)].map((item) => item?.path).filter(filled);
 }
 
+/** A place in the code as a link to it. */
+function placeRef(item: Located, desc: string): string {
+  if (!filled(item.path)) return "";
+  const line = Number.isInteger(item.line) && Number(item.line) >= 1 ? item.line : undefined;
+  return refSpan(item.path, line, desc, item.path.split("/").pop() ?? item.path);
+}
+
+/** One card of a finding or of a point to watch: chips, title, place, then labeled paragraphs. */
+const pointCard = (field: string, chips: string, title: string, ref: string, body: string) =>
+  `<article class="surface surface--secondary flex flex-col gap-1 rounded-2xl p-3 text-sm" data-nsx-field="${field}"><p>${chips}<span class="tr-sub font-semibold">${title}</span> ${ref}</p>${body}</article>`;
+
+const toneChip = (tone: string, label: string) => chipSpan(`tr-chip tr-${tone} ${chipClass(TONE[tone])} me-1`, label);
+
+/** Places a reader should look at closely. The list may be empty; it is not a verdict. */
+function renderWatch(raw: unknown, t: Copy, concepts: Concept[], warnings: string[]): string {
+  if (raw == null) return "";
+  if (!Array.isArray(raw)) {
+    warnings.push("watch: expected a list — an empty list is a valid answer");
+    return "";
+  }
+  const text = (value: unknown) => wrapConcepts(escHtml(value ?? ""), concepts);
+  const cards = (raw as WatchPoint[]).map((point, i) => {
+    const where = `watch[${i}]`;
+    for (const field of ["title", "scenario", "path"] as const)
+      if (!filled(point?.[field])) warnings.push(`${where}: missing ${field}`);
+    const level = oneOf(t.watch.levels, point?.level) ? point.level as "watch" | "critical" : null;
+    const status = oneOf(t.review.statuses, point?.status) ? point.status as string : null;
+    const checked = oneOf(t.watch.checked, point?.checked) ? point.checked as "ran" | "read" : null;
+    if (!level) warnings.push(`${where}: level must be watch or critical (got "${point?.level ?? ""}")`);
+    if (!status) warnings.push(`${where}: status must be proven or suspected (got "${point?.status ?? ""}")`);
+    if (!checked) warnings.push(`${where}: checked must be ran or read (got "${point?.checked ?? ""}")`);
+    for (const field of ["title", "scenario"] as const)
+      if (filled(point?.[field])) checkFeaturesOnly(`${where}.${field}`, [String(point[field])], warnings);
+    const chips = (level ? toneChip(level === "critical" ? "fail" : "warn", t.watch.levels[level]) : "") +
+      (status ? toneChip(status === "proven" ? "fail" : "info", t.review.statuses[status]) : "") +
+      (checked ? toneChip("info", t.watch.checked[checked]) : "");
+    return pointCard(where, chips, text(point?.title), placeRef(point ?? {}, t.watch.desc),
+      filled(point?.scenario) ? `<p>${text(point.scenario)}</p>` : "");
+  });
+  const body = cards.length
+    ? `<p class="text-sm text-muted">${escHtml(t.watch.hint)}</p>${cards.join("")}`
+    : `<p class="text-sm">${escHtml(t.watch.none)}</p>`;
+  return sectionCard("watch", escHtml(t.watch.title), `<div class="flex flex-col gap-2">${body}</div>`, ' data-nsx-field="watch"');
+}
+
 function renderReview(raw: unknown, t: ReviewCopy, concepts: Concept[], warnings: string[]): string {
   if (raw == null) return "";
   if (!isObject(raw)) {
@@ -1464,12 +1516,8 @@ function renderReview(raw: unknown, t: ReviewCopy, concepts: Concept[], warnings
   }
   const review = raw as Review;
   const text = (value: unknown) => wrapConcepts(escHtml(value ?? ""), concepts);
-  const chip = (tone: string, label: string) => chipSpan(`tr-chip tr-${tone} ${chipClass(TONE[tone])} me-1`, label);
-  const at = (item: Located, desc: string) => {
-    if (!filled(item.path)) return "";
-    const line = Number.isInteger(item.line) && Number(item.line) >= 1 ? item.line : undefined;
-    return refSpan(item.path, line, desc, item.path.split("/").pop() ?? item.path);
-  };
+  const chip = toneChip;
+  const at = placeRef;
   const part = (label: string, value: unknown) =>
     filled(value) ? `<p><span class="tr-sub font-semibold">${label}:</span> ${text(value)}</p>` : "";
   const head = (label: string) => `<h3 class="mt-3 text-base font-semibold">${label}</h3>`;
@@ -1492,8 +1540,8 @@ function renderReview(raw: unknown, t: ReviewCopy, concepts: Concept[], warnings
     const status = oneOf(t.statuses, f?.status)
       ? chip(f.status === "proven" ? "fail" : "warn", t.statuses[f.status])
       : "";
-    return `<article class="surface surface--secondary flex flex-col gap-1 rounded-2xl p-3 text-sm" data-nsx-field="${where}"><p>${severity}${status}<span class="tr-sub font-semibold">${text(f?.title)}</span> ${at(f ?? {}, t.findingDesc)}</p>` +
-      `${part(t.scenario, f?.scenario)}${part(t.evidence, f?.evidence)}${part(t.fix, f?.fix)}</article>`;
+    return pointCard(where, severity + status, text(f?.title), at(f ?? {}, t.findingDesc),
+      `${part(t.scenario, f?.scenario)}${part(t.evidence, f?.evidence)}${part(t.fix, f?.fix)}`);
   });
   parts.push(head(t.findings), findings.length ? findings.join("") : `<p>${t.noFindings}</p>`);
 
@@ -1529,6 +1577,7 @@ interface Manifest {
   /** Changed files that the page leaves out on purpose. */
   skipped?: { path?: string; why?: string }[];
   review?: unknown;
+  watch?: unknown;
   title?: string;
   oneLiner?: string;
   featureTree?: unknown[];
@@ -1710,6 +1759,7 @@ function warnCase(manifest: Manifest, spec: CaseSpec, warnings: string[]) {
   if (manifest.background != null && !show("background")) extra.push("background");
   if (manifest.problem != null && !show("problem")) extra.push("problem");
   if (manifest.fix != null && !show("fix")) extra.push("fix");
+  if (manifest.watch != null && !show("watch")) extra.push("watch");
   if (manifest.behavior != null && !show("behavior") && spec.id !== "change") extra.push("behavior");
   if (manifest.endToEndFlows != null && !show("endToEndFlows")) extra.push("endToEndFlows");
   if (Array.isArray(manifest.featureTree) && manifest.featureTree.length > 0 && !show("featureTree"))
@@ -2169,6 +2219,11 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   for (const e of graphModel?.edges || []) if (e.path) paths.add(e.path);
   for (const p of evidencePathsIn(manifest)) paths.add(p);
   if (show("review")) for (const p of reviewPaths(manifest.review)) paths.add(p);
+  const watched = show("watch") && Array.isArray(manifest.watch) ? manifest.watch as WatchPoint[] : [];
+  for (const [i, point] of watched.entries()) {
+    if (filled(point?.path)) paths.add(point.path);
+    checkPlace(code, `watch[${i}]`, point?.path, point?.line, undefined, warnings);
+  }
   if (show("testResults")) {
     for (const f of testFiles(manifest.testResults))
       if (f?.path) paths.add(String(f.path));
@@ -2215,7 +2270,14 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
 
   const oneLiner = wrapConcepts(manifest.oneLiner ?? "", concepts);
   const close = SHARED_COPY[lang].close;
-  const overviewSection = renderOverview(background, problem, fix, t, concepts);
+  // The size line comes with `watch`, so that a manifest without it draws the page as before.
+  const hunksOfChange = code.target?.hunks ?? [];
+  const scale = code.target && show("watch") && Array.isArray(manifest.watch)
+    ? t.watch.scale(code.target.files.length, hunksOfChange.reduce((n, h) => n + h.added.length, 0),
+      hunksOfChange.reduce((n, h) => n + h.removed.length, 0), manifest.watch.length)
+    : "";
+  const overviewSection = renderOverview(background, problem, fix, t, concepts, scale);
+  const watchSection = show("watch") ? renderWatch(manifest.watch, t, concepts, warnings) : "";
   const termsSection = background ? renderTerms(background, t, concepts) : "";
   const evidenceSection = show("evidence") ? renderEvidenceSection(evidenceItems, t) : "";
   const endToEndSection = show("endToEndFlows") && endToEndFlows.length
@@ -2256,10 +2318,10 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
   // Written from the manifest: what to check on this very change.
   const guide = renderHowToReview(manifest.howToReview, {
     t, lang, warnings, flows: endToEndFlows, hunkRefs: featureHunks(manifest.featureTree),
-    hasProblem: Boolean(problem), hasFix: Boolean(fix), sections: overviewSection + changes + flows + checks,
+    hasProblem: Boolean(problem), hasFix: Boolean(fix), sections: overviewSection + watchSection + changes + flows + checks,
   });
   const { sections, nav } = pageTabs([
-    { id: "overview", title: t.tabs.overview, html: join(overviewSection, termsSection, guide) },
+    { id: "overview", title: t.tabs.overview, html: join(overviewSection, watchSection, termsSection, guide) },
     { id: "change", title: t.tabs.change, html: changes },
     { id: "flows", title: t.tabs.flows, html: flows },
     { id: "checks", title: t.tabs.checks, html: checks },
@@ -2307,7 +2369,7 @@ async function render(ctx: RenderContext): Promise<TemplateResult> {
       featureTree || endToEndSection ? BEHAVIOR_CSS : "",
       coverageSection ? COVERAGE_CSS : "",
     ].filter(Boolean).join("") || undefined,
-    prose: [oneLiner, overviewSection, termsSection, endToEndSection, featureTree, lensSection, reviewSection, editsSection],
+    prose: [oneLiner, overviewSection, watchSection, termsSection, endToEndSection, featureTree, lensSection, reviewSection, editsSection],
     labels,
     refFragments: fragments,
     afterWrite: () => checkBareCode(bareFields, warnings),

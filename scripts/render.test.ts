@@ -1136,3 +1136,54 @@ describe("reviewer plan link", () => {
     expect(r.html).not.toContain("Related plan");
   });
 });
+
+describe("where to look", () => {
+  const point = { title: "Big shops may open slowly", level: "critical", status: "proven", path: "src/a.ts", line: 1, scenario: "A clerk opens a big shop and waits.", checked: "read" };
+  const files = { "src/a.ts": "export const a = 1;\n" };
+  const cases = [
+    { lang: "en", heading: "Where to look", cost: "Cost and what is not done" },
+    { lang: "vi", heading: "Chỗ cần nhìn", cost: "Cái giá và phần chưa làm" },
+  ];
+
+  for (const { lang, heading, cost } of cases) {
+    test(`${lang}: the points and the cost are drawn`, () => {
+      const r = render(manifest({
+        lang,
+        watch: [point],
+        fix: { what: "w", why: "y", cost: "Older pages stay as they were.", technical: "<p>t</p>" },
+      }), files);
+      expect(r.exitCode).toBe(0);
+      expect(r.html).toContain('id="sec-watch"');
+      expect(r.html).toContain(heading);
+      expect(r.html).toContain("Big shops may open slowly");
+      expect(r.html).toContain("A clerk opens a big shop and waits.");
+      expect(r.html).toContain(cost);
+      expect(r.html).toContain("Older pages stay as they were.");
+      expect(r.warnings.filter((w) => w.startsWith("watch"))).toEqual([]);
+    });
+  }
+
+  test("a proven point without a scenario warns", () => {
+    const r = render(manifest({ watch: [{ ...point, scenario: undefined }] }), files);
+    expect(r.warnings.some((w) => w.startsWith("watch[0]") && w.includes("scenario"))).toBe(true);
+  });
+
+  test("an empty list says so, and no list draws no section", () => {
+    expect(render(manifest({ watch: [] })).html).toContain('id="sec-watch"');
+    const without = render(manifest());
+    expect(without.html).not.toContain('id="sec-watch"');
+    expect(without.html).not.toContain('class="nsx-scale');
+  });
+
+  test("how to review can point at it", () => {
+    const r = render(manifest({ watch: [point], howToReview: [{ check: "c", expect: "e", at: "watch" }] }), files);
+    expect(r.html).toContain('href="#sec-watch"');
+    expect(r.warnings.filter((w) => w.startsWith("howToReview"))).toEqual([]);
+  });
+
+  test("another case warns that the field is not shown", () => {
+    const r = render(manifest({ case: "wording", edits: [], watch: [point] }), files);
+    expect(r.html).not.toContain('id="sec-watch"');
+    expect(r.warnings.some((w) => w.includes("watch"))).toBe(true);
+  });
+});

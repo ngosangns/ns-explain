@@ -6,7 +6,7 @@ export interface TestCopy {
   title: string; notRun: string; passed: string; skipped: string;
   scope: string; scopes: Record<string, string>; command: string;
   failedHead: string; failedNone: string; earlier: string; cause: string;
-  changesHead: string; specDesc: string; kinds: Record<string, string>;
+  changesHead: string; gapsHead: string; specDesc: string; kinds: Record<string, string>;
 }
 export interface PlanCopy {
   title: string; fileDesc: string; touched: (n: number, m: number) => string;
@@ -266,6 +266,7 @@ export const L10N: Record<Lang, Copy> = {
       command: "Lệnh chạy", failedHead: "Test lỗi", failedNone: "Không có test nào lỗi.",
       earlier: "Lần chạy trước đó", cause: "Nguyên nhân",
       changesHead: "Test thêm hoặc sửa trong change này",
+      gapsHead: "Hành vi chưa có test",
       specDesc: "File spec có test thêm hoặc sửa trong change này.",
       kinds: { added: "Thêm", modified: "Sửa" },
     },
@@ -356,6 +357,7 @@ export const L10N: Record<Lang, Copy> = {
       command: "Command", failedHead: "Failed tests", failedNone: "No test failed.",
       earlier: "Earlier run", cause: "Cause",
       changesHead: "Tests added or edited in this change",
+      gapsHead: "Behaviour that no test checks",
       specDesc: "Spec file with tests added or edited in this change.",
       kinds: { added: "Added", modified: "Modified" },
     },

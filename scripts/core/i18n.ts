@@ -5,7 +5,7 @@
 const PROSE = new Set([
   "title", "oneLiner", "plainTerms", "product", "users", "area", "problem", "what", "who", "when", "cause", "why",
   "role", "user", "technical", "cost", "readFirst", "ask", "answer", "explain", "label", "text", "old", "new", "trigger", "before", "after", "untraced",
-  "plain", "detail", "receives", "handsOn", "claim", "proof", "scenario", "fix", "evidence", "rule", "scopeNote", "check", "expect",
+  "plain", "detail", "receives", "handsOn", "claim", "proof", "scenario", "fix", "evidence", "rule", "scopeNote", "gaps", "check", "expect",
   "notRun", "desc", "behavior", "decides", "note", "beforeMerge", "creational", "structural", "behavioral", "alt",
 ]);
 

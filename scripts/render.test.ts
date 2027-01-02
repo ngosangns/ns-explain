@@ -192,6 +192,17 @@ describe("testResults section", () => {
     expect(r.html).toContain('class="tr-chip tr-info ');
   });
 
+  test("lists the behaviour that no test checks, and nothing without gaps", () => {
+    const tr = { ...passingRun, files: [] };
+    const r = render(manifest({ lang: "en", testResults: { ...tr, gaps: ["No test sends <100> rows."] } }));
+    expect(r.warnings).toEqual([]);
+    expect(r.html).toContain("Behaviour that no test checks");
+    expect(r.html).toContain("No test sends &lt;100&gt; rows.");
+    expect(render(manifest({ lang: "en", testResults: tr })).html).not.toContain("Behaviour that no test checks");
+    const bad = render(manifest({ testResults: { ...tr, gaps: [""] } }));
+    expect(bad.warnings.join("\n")).toContain("gaps is a list of sentences");
+  });
+
   test("escapes HTML in test names and messages", () => {
     const r = render(manifest({
       testResults: { ...passingRun, passed: 0, total: 1, failed: [{ name: "<b>n</b>", message: "<i>m</i>" }], files: [] },

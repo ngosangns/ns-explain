@@ -56,7 +56,7 @@ interface TestCase { kind?: string; name?: string; line?: number; behavior?: str
 interface TestFile { path?: string; line?: number; desc?: string; tests?: TestCase[] }
 interface TestResults extends TestRun {
   notRun?: string; command?: string; scope?: string; scopeNote?: string;
-  environment?: string; earlier?: TestRun[]; files?: TestFile[];
+  environment?: string; earlier?: TestRun[]; files?: TestFile[]; gaps?: string[];
 }
 interface Located { path?: string; line?: number }
 interface Claim extends Located { claim?: string; holds?: string; proof?: string }
@@ -1424,6 +1424,8 @@ function checkTestResults(tr: TestResults | undefined, warnings: string[]) {
     (Array.isArray(tr.earlier) ? tr.earlier : []).forEach((run, i) =>
       checkTestRun(run, `testResults.earlier[${i}]`, warnings));
   }
+  if (tr.gaps != null && !(Array.isArray(tr.gaps) && tr.gaps.every(filled)))
+    warnings.push("testResults: gaps is a list of sentences, each naming a behaviour that no test checks");
   for (const [i, file] of testFiles(tr).entries()) {
     const at = `testResults.files[${i}] "${file?.path ?? "?"}"`;
     if (!String(file?.path ?? "").trim()) warnings.push(`${at}: missing path`);
@@ -1501,6 +1503,11 @@ function renderTestResults(tr: TestResults | undefined, t: TestCopy): string {
       });
       parts.push(`<ul class="tr-list flex flex-col gap-2 text-sm">${items.join("")}</ul>`);
     }
+  }
+  const gaps = items(tr.gaps).filter(filled);
+  if (gaps.length) {
+    parts.push(`<p class="tr-sub font-semibold">${t.gapsHead}</p>`);
+    parts.push(`<ul class="tr-list tr-gaps flex flex-col gap-2 text-sm">${gaps.map((gap) => `<li>${escHtml(gap)}</li>`).join("")}</ul>`);
   }
   // A failure must not sit behind a shut toggle.
   const failed = tr.notRun == null && Array.isArray(tr.failed) && tr.failed.length > 0;

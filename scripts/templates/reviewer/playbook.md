@@ -313,7 +313,8 @@ carries the `Field:` line already.
         { "kind": "modified", "name": "TestPageSize/default", "line": 20, "behavior": "Trang đầu trả về 50 đơn thay vì 10." },
         { "kind": "added", "name": "TestFilterByDate", "behavior": "Chỉ giữ các đơn từ ngày đã chọn trở đi." }
       ]
-    }]
+    }],
+    "gaps": ["Chưa test nào gửi pageSize lớn hơn 50 để xem server có chặn không."]
   },
   "graph": { "labels": {}, "nodes": [], "edges": [], "flows": [] },
   "skipped": [{ "path": "go.sum", "why": "File khóa, công cụ tự sinh." }],
@@ -614,9 +615,10 @@ Fields:
   referenced by `.ref` spans or graph nodes are embedded automatically; list
   only what nothing references.
 - `testResults` — optional; adds a **last** `<section>` titled "Kết quả test" /
-  "Test results" after Flows. Include it only when the explained change added
-  or edited tests; when absent, no section is rendered. Every number must come
-  from a run that actually happened in this session.
+  "Test results" after Flows. Include it when the explained change added or
+  edited tests, or when behaviour it changes has no test; when absent, no
+  section is rendered. Every number must come from a run that actually happened
+  in this session.
   - Ran: `command` (verbatim), `environment` (optional), `scope` — `full` (whole
     repo/suite), `package` (the package or project holding the change), or
     `related` (only specific spec files) — plus `scopeNote`, a plain sentence
@@ -632,6 +634,9 @@ Fields:
     `name` is verbatim, `behavior` is one plain sentence of what the test checks
     (not a restatement of the name). A test with its own `line` is also a `.ref`.
     Spec files are embedded automatically.
+  - Not tested: `gaps: ["…"]`, one plain sentence for each behaviour that a
+    `behavior` block describes and no test checks. Read the tests before naming
+    one; passing counts say nothing about what was never written.
 
 ## `review` — find what can go wrong
 

@@ -104,6 +104,11 @@
   .ftree dialog ul { padding-inline-start: 0; }
   /* A removed feature or wording is struck through. */
   .ftree del, .ft-change del { @apply text-danger line-through; }
+  .ft-note { display: block; white-space: pre-wrap; font-family: var(--font-sans); background: var(--surface); border-inline-start: 3px solid var(--accent); padding: .25rem .6rem; margin-block: .2rem; }
+  .nsx-read { display: flex; align-items: center; gap: .4rem; }
+  .nsx-read-done::after { content: "✓"; margin-inline-start: .3rem; color: var(--success); }
+  .nsx-selfcheck summary { cursor: pointer; }
+  .nsx-selfcheck p { padding-inline-start: 1rem; }
   .ft-item { position: relative; min-inline-size: 0; }
   .ft-item::before { content: ""; position: absolute; inset-inline-start: -0.75rem; inset-block: 0; border-inline-start: 1px solid var(--border); }
   .ft-item:last-child::before { block-size: 1.25rem; inset-block-end: auto; }

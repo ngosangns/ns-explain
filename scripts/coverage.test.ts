@@ -94,7 +94,7 @@ const featureTree = (hunks: { path: string; diff?: string; line?: number; lines?
     changes: [{
       kind: "modified", old: "ten", new: "fifty",
       behavior: { cases: [{ trigger: "When the rows are cut.", before: "The old rule applies.", after: "The new rule applies." }] },
-      hunks: hunks.map((h) => ({ ...h, explain: h.explain ?? "More rows." })),
+      hunks: hunks.map((h) => ({ ...h, explain: h.explain ?? "Shows more rows." })),
     }],
   }],
 }];
@@ -357,7 +357,7 @@ describe("size of the change", () => {
     const r = repo();
     const base = r.commit({ "a.ts": "export const a = 1;\n" });
     const head = r.commit({ "a.ts": "export const a = 2;\n" });
-    const tree = [{ label: "Value", changes: [{ kind: "modified", text: "The value changed.", behavior: { cases: [{ trigger: "Open the page.", before: "One.", after: "Two.", beforeState: "unknown" }] }, hunks: [{ path: "a.ts", line: 1, explain: "The value is now two." }] }] }];
+    const tree = [{ label: "Value", changes: [{ kind: "modified", old: "One.", new: "Two.", behavior: { cases: [{ trigger: "Open the page.", before: "One.", after: "Two.", beforeState: "unknown" }] }, hunks: [{ path: "a.ts", line: 1, explain: "The value is now two." }] }] }];
     const size = /class="nsx-scale[^"]*">([^<]*)</;
     const page = r.render({ target: { base, head }, featureTree: tree, watch: [] });
     expect(page.html).toMatch(size);
@@ -395,10 +395,66 @@ describe("a large change", () => {
     const r = repo();
     const base = r.commit({ "a.ts": "export const a = 1;\n" });
     const head = r.commit({ "a.ts": "export const a = 2;\n" });
-    const tree = [{ label: "Value", children: [{ label: "Number", changes: [{ ...change("It changed.", [{ path: "a.ts", line: 1, explain: "Two now." }]) }] }] }];
+    const tree = [{ label: "Value", children: [{ label: "Number", changes: [{ ...change("It changed.", [{ path: "a.ts", line: 1, explain: "It is two now." }]) }] }] }];
     const page = r.render({ target: { base, head }, featureTree: tree });
     expect(page.html).not.toContain('class="nsx-cov-more"');
     expect(page.html).not.toContain('class="nsx-first');
     expect(page.html.split("export const a = 2;").length - 1).toBe(2);
+  });
+});
+
+describe("reading all of the code", () => {
+  const tree = (hunk: Record<string, unknown>, extra: Record<string, unknown> = {}) => [{
+    label: "Value", ...extra,
+    changes: [{ kind: "modified", old: "One.", new: "Two.", behavior: { cases: [{ trigger: "Open the page.", beforeState: "unknown", after: "Two." }] }, hunks: [{ path: "a.ts", line: 1, ...hunk }] }],
+  }];
+  const setup = () => {
+    const r = repo();
+    const base = r.commit({ "a.ts": "export const a = 1;\n" });
+    const head = r.commit({ "a.ts": "export const a = 2;\n" });
+    return { r, target: { base, head } };
+  };
+
+  test("a placeholder or trailing ellipsis does not explain a hunk", () => {
+    const { r, target } = setup();
+    for (const explain of ["TODO later please", "Changes the value and…", "See the diff", "Value."]) {
+      const page = r.render({ target, featureTree: tree({ explain }) });
+      expect(page.exitCode).toBe(2);
+    }
+  });
+
+  test("notes sit under their line, each diff has a read tick, and a branch can ask a question", () => {
+    const { r, target } = setup();
+    const page = r.render({
+      target,
+      featureTree: tree(
+        { explain: "The value is now two.", notes: [{ line: 1, text: "Callers read this." }, { oldLine: 1, text: "The old value goes." }, { line: 99, text: "Nowhere." }] },
+        { selfCheck: [{ ask: "What is the value now?", answer: "Two of them." }, { ask: "Alone" }] },
+      ),
+    });
+    expect(page.exitCode).toBe(0);
+    expect(page.html).toMatch(/export const a = 2;<\/span><\/span><span class="ft-note">Callers read this\./);
+    expect(page.html).toMatch(/export const a = 1;<\/span><\/span><span class="ft-note">The old value goes\./);
+    expect(page.warnings.some((w) => w.includes("notes[2] names no line"))).toBe(true);
+    expect(page.html).toContain('data-nsx-read="a.ts:1"');
+    expect(page.html).toContain("data-nsx-read-count");
+    expect(page.html).toMatch(/<details class="nsx-selfcheck[^>]*><summary>[^<]*What is the value now\?/);
+    expect(page.warnings.some((w) => w.includes("selfCheck[1] needs ask and answer"))).toBe(true);
+  });
+
+  test("a long hunk without notes warns", () => {
+    const r = repo();
+    const base = r.commit({ "keep.txt": "x\n" });
+    const head = r.commit({ "a.ts": Array.from({ length: 70 }, (_, i) => `export const v${i} = ${i};`).join("\n") + "\n" });
+    const page = r.render({ target: { base, head }, featureTree: tree({ explain: "Adds seventy values." }) });
+    expect(page.warnings.some((w) => w.includes("add notes on the lines that matter"))).toBe(true);
+  });
+
+  test("the hunks of a change the page drops explain nothing", () => {
+    const { r, target } = setup();
+    const broken = tree({ explain: "The value is now two." });
+    delete (broken[0]!.changes[0] as { old?: string }).old;
+    const page = r.render({ target, featureTree: broken });
+    expect(page.exitCode).toBe(2);
   });
 });

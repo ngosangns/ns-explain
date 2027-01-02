@@ -84,7 +84,7 @@ const ref = (path: string, line: number, label: string) =>
   `<span class="ref" tabindex="0" data-path="${path}" data-line="${line}" data-desc="d">${label}</span>`;
 const hunk = (path: string, diff: string, line?: number) => [{
   label: "orders page",
-  children: [{ label: "rows", changes: [{ kind: "modified", old: "ten", new: "fifty", behavior: { cases: [{ trigger: "When the rows are shown.", before: "The old count applies.", after: "The new count applies." }] }, hunks: [{ path, line, diff, explain: "More rows." }] }] }],
+  children: [{ label: "rows", changes: [{ kind: "modified", old: "ten", new: "fifty", behavior: { cases: [{ trigger: "When the rows are shown.", before: "The old count applies.", after: "The new count applies." }] }, hunks: [{ path, line, diff, explain: "Shows more rows." }] }] }],
 }];
 const treeWith = (hunks: { path: string; diff: string; explain?: string }[]) => [{
   label: "orders page",
@@ -93,12 +93,12 @@ const treeWith = (hunks: { path: string; diff: string; explain?: string }[]) => 
     changes: [{
       kind: "modified", old: "ten", new: "fifty",
       behavior: { cases: [{ trigger: "When the rows are shown.", before: "The old count applies.", after: "The new count applies." }] },
-      hunks: hunks.map((h) => ({ ...h, explain: h.explain ?? "More rows." })),
+      hunks: hunks.map((h) => ({ ...h, explain: h.explain ?? "Shows more rows." })),
     }],
   }],
 }];
 const twoBranchTree = () => treeWith([
-  { path: "a.ts", diff: "- export const LIMIT = 10;\n+ export const LIMIT = 50;", explain: "More rows." },
+  { path: "a.ts", diff: "- export const LIMIT = 10;\n+ export const LIMIT = 50;", explain: "Shows more rows." },
   { path: "gone.ts", diff: "- export const old = 1;", explain: "The old file is gone." },
 ]);
 const text = (r: { warnings: string[] }) => r.warnings.join("\n");

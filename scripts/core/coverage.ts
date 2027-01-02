@@ -54,6 +54,7 @@ export interface ManifestHunk {
   labels: string[];
   technical?: string;
   catchAll: boolean;
+  rejected?: string;
   /** The real lines of the entry, when `render` took the diff from git. */
   slices?: HunkSlice[];
 }
@@ -136,7 +137,7 @@ export function collectManifestHunks(raw: unknown): ManifestHunk[] {
     const labels = label ? [...trail, label] : trail;
     const changes = Array.isArray(node.changes) ? node.changes : [];
     changes.forEach((change, ci) => {
-      if (!isObj(change)) return;
+      if (!isObj(change) || !changeDrawn(change)) return;
       const parts = [change.text, change.old, change.new].filter((v) => v != null).map(String);
       const changeCatchAll = nodeCatchAll || parts.some(isCatchAll);
       const hunks = Array.isArray(change.hunks) ? change.hunks : [];
@@ -155,7 +156,8 @@ export function collectManifestHunks(raw: unknown): ManifestHunk[] {
           path,
           ...(line != null ? { line } : {}),
           diff,
-          explain,
+          explain: explainProblem(explain) ? "" : explain,
+          ...(explain && explainProblem(explain) ? { rejected: explainProblem(explain) } : {}),
           where: [...labels, `changes[${ci}]`, `hunks[${hi}]`].join(" › "),
           labels,
           catchAll: changeCatchAll || isCatchAll(explain),
@@ -167,6 +169,27 @@ export function collectManifestHunks(raw: unknown): ManifestHunk[] {
   };
   if (Array.isArray(raw)) raw.forEach((node) => walk(node, [], false));
   return out;
+}
+
+const PLACEHOLDER = /^(todo|tbd|fixme|xxx|placeholder)\b|^(see|xem) (the )?(diff|code|mã)\b|^(same as (above|before)|như trên)\b/i;
+
+/** Why this text does not explain a hunk, or "" when it does. */
+export function explainProblem(explain: string): string {
+  const text = explain.replace(/\s+/g, " ").trim();
+  if (!text) return "no plain explanation";
+  if (/(…|\.\.\.)$/.test(text)) return "the explanation trails off with an ellipsis";
+  if (PLACEHOLDER.test(text)) return "the explanation is a placeholder";
+  if (text.split(" ").length < 3) return "the explanation is under three words";
+  return "";
+}
+
+/** The page draws a change only with a known kind and its words. The hunks of one it drops explain nothing. */
+function changeDrawn(change: Record<string, unknown>): boolean {
+  const old = change.old != null;
+  const neu = change.new != null;
+  const kind = String(change.kind ?? "").trim() || (old || neu ? "modified" : "");
+  if (kind === "modified") return old && neu;
+  return (kind === "added" || kind === "removed") && (change.text != null || old || neu);
 }
 
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -333,13 +356,13 @@ export function checkFeatureCoverage(target: Target, featureTree: unknown, code:
       const partial = pathMatches.some((m) => m.slices
         ? m.slices.some((s) => s.hunk === hunk) && m.explain && !m.catchAll
         : hunkPartlyQuoted(m, hunk));
-      const missingExplain = pathMatches.some((m) => !m.explain);
+      const missingExplain = pathMatches.find((m) => !m.explain);
       const detail = catchAll
         ? " — a catch-all feature item cannot cover it"
         : partial
           ? missingLines(pathMatches, hunk) || " — a feature hunk quotes only part of this hunk"
           : missingExplain
-            ? " — its feature hunk has no plain explanation"
+            ? missingExplain.rejected ? ` — its feature hunk is not explained: ${missingExplain.rejected}` : " — its feature hunk has no plain explanation"
             : "";
       errors.push(
         `coverage: ${hunkLocation(hunk)} is not covered by any feature change${detail} — name every changed line of it in a feature change's hunks (\"path\" with \"line\" or \"lines\", and a plain explanation)`,

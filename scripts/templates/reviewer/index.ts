@@ -13,7 +13,7 @@ import { REF_RE, checkBareCode, refSpan, refsIn } from "../../core/refs.ts";
 import { validateGraph } from "../../core/graph.ts";
 import { secretDiffReason } from "../../core/secrets.ts";
 import { checkHunk, checkPlace, holdsQuote, placeProblem } from "../../core/locate.ts";
-import { checkFeatureCoverage } from "../../core/coverage.ts";
+import { checkFeatureCoverage, explainProblem } from "../../core/coverage.ts";
 import { FILLED, fillHunks, type Filled } from "../../core/hunks.ts";
 import type { CoverageResult } from "../../core/coverage.ts";
 import type { CodeVersion, Target, TargetRemote } from "../../core/target.ts";
@@ -116,12 +116,14 @@ interface EvidenceItem {
   isRemote: boolean;
   leftOut?: string;
 }
-interface FeatureHunk { path: string; line?: number; diff: string; explain: string; technical?: string }
+interface DiffNote { line?: number; oldLine?: number; text: string }
+interface FeatureHunk { path: string; line?: number; diff: string; explain: string; technical?: string; notes?: DiffNote[] }
+interface SelfCheck { ask: string; answer: string }
 interface FeatureChange {
   kind?: string; text?: string; old?: string; new?: string; hunks: FeatureHunk[];
   behavior: BehaviorSet; field: string;
 }
-interface FeatureNode { label: string; readFirst?: string; children: FeatureNode[]; changes: FeatureChange[] }
+interface FeatureNode { label: string; readFirst?: string; selfCheck?: SelfCheck[]; children: FeatureNode[]; changes: FeatureChange[] }
 interface LegacyGroup { group?: string; items?: unknown[] }
 interface EndToEndTerm { term: string; explain: string }
 interface EndToEndStep {
@@ -309,14 +311,23 @@ function renderOverview(
     `<p class="nsx-first text-sm" data-nsx-field="featureTree"><strong>${escHtml(t.readFirst)}:</strong> <a class="link" href="#sec-featureTree">${text(item.label)}</a> — ${text(item.reason)}</p>`).join("")}${product}${views}</div>`, ' data-nsx-field="problem"');
 }
 
-function diffHtml(diff: string, startLine?: number): string {
+/** A note sits under its line: `line` counts in the new file, `oldLine` in the old one (a removed line). */
+const noteOn = (note: DiffNote, row: { old: string; neu: string }) =>
+  note.line != null ? row.neu === String(note.line) : row.old === String(note.oldLine);
+
+/** A hunk with more changed lines than this needs notes on the lines, not one sentence for all of it. */
+const NOTES_FROM_LINES = 60;
+
+function diffHtml(diff: string, startLine?: number, notes: DiffNote[] = []): string {
   const rows = diffRows(diff, startLine);
   if (!rows.length) return "";
   return rows.map((row) => {
     const text = escHtml(row.text) || "&#8203;";
+    const here = notes.filter((note) => noteOn(note, row));
     return `<span class="ft-diff-row ft-${row.kind}">` +
       `<span class="ft-ln" aria-hidden="true"><span class="ft-lno">${row.old}</span><span class="ft-lnn">${row.neu}</span></span>` +
-      `<span class="ft-code">${text}</span></span>`;
+      `<span class="ft-code">${text}</span></span>` +
+      here.map((note) => `<span class="ft-note">${escHtml(note.text)}</span>`).join("");
   }).join("");
 }
 
@@ -341,8 +352,8 @@ function listPath(value: string): string {
 /** One diff, everywhere diffs show: what it does, then the code, in one column. */
 function hunkItem(
   id: string,
-  hunk: { path: string; line?: number; diff: string; explain: string; technical?: string },
-  opts: { where?: string; heading?: string; cls?: string; attrs?: string },
+  hunk: FeatureHunk,
+  opts: { where?: string; heading?: string; cls?: string; attrs?: string; read?: boolean },
   t: Copy,
   concepts: Concept[],
 ): string {
@@ -361,7 +372,8 @@ function hunkItem(
     (opts.heading ? `<p class="ft-heading text-xs font-medium text-muted">${escHtml(opts.heading)}</p>` : "") +
     about +
     `<p class="ft-path font-mono text-xs text-muted wrap-anywhere">${filePath(hunk.path, hunk.line)}</p>` +
-    `<pre tabindex="0" class="ft-diff surface surface--secondary rounded-xl font-mono text-xs leading-5" data-nsx-at="${escAttr(at)}">${diffHtml(hunk.diff, hunk.line)}</pre>` +
+    `<pre tabindex="0" class="ft-diff surface surface--secondary rounded-xl font-mono text-xs leading-5" data-nsx-at="${escAttr(at)}">${diffHtml(hunk.diff, hunk.line, hunk.notes)}</pre>` +
+    (opts.read ? `<label class="nsx-read text-sm"><input type="checkbox" data-nsx-read="${escAttr(at)}"> ${escHtml(t.read.tick)}</label>` : "") +
     `<p class="ft-codehint text-xs text-muted">${escHtml(t.codeHint)}</p></li>`;
 }
 
@@ -998,9 +1010,10 @@ function cleanHunk(raw: unknown, where: string, code: CodeVersion, warnings: str
     else line = n;
   }
   const explain = String(rec.explain ?? "").replace(/\s+/g, " ").trim();
-  if (!explain)
+  const weak = explainProblem(explain);
+  if (weak)
     warnings.push(
-      `featureTree: ${where} hunk has no plain explanation — say what this diff does in a sentence a reader understands`,
+      `featureTree: ${where} hunk is not explained (${weak}) — say what this diff does in a sentence a reader understands`,
     );
   const secret = secretDiffReason(path, diff, code);
   if (secret) warnings.push(`featureTree: ${where} diff of ${path} left out — ${secret}`);
@@ -1010,7 +1023,21 @@ function cleanHunk(raw: unknown, where: string, code: CodeVersion, warnings: str
     checkPlace(code, `featureTree: ${where}`, path, line, undefined, warnings);
   }
   const technical = flatText(rec.technical);
-  return { path, line, diff: secret ? "…" : diff, explain, ...(technical ? { technical } : {}) };
+  const notes: DiffNote[] = [];
+  const rows = diffRows(diff, line);
+  const rawNotes = (raw as { notes?: unknown }).notes;
+  for (const [i, entry] of (Array.isArray(rawNotes) ? rawNotes : []).entries()) {
+    const note = (entry ?? {}) as { line?: unknown; oldLine?: unknown; text?: unknown };
+    const text = flatText(note.text);
+    const parsed: DiffNote = note.line != null ? { line: Number(note.line), text } : { oldLine: Number(note.oldLine), text };
+    if (!text) warnings.push(`featureTree: ${where} notes[${i}] is missing text`);
+    else if (!rows.some((row) => noteOn(parsed, row))) warnings.push(`featureTree: ${where} notes[${i}] names no line of this diff of ${path}`);
+    else notes.push(parsed);
+  }
+  const changed = rows.filter((row) => row.kind !== "ctx").length;
+  if (changed > NOTES_FROM_LINES && !notes.length)
+    warnings.push(`featureTree: ${where} hunk of ${path} changes ${changed} lines — add notes on the lines that matter, or split it with "lines"`);
+  return { path, line, diff: secret ? "…" : diff, explain, ...(technical ? { technical } : {}), ...(notes.length ? { notes } : {}) };
 }
 
 function cleanHunks(raw: unknown, where: string, code: CodeVersion, warnings: string[]): FeatureHunk[] {
@@ -1100,7 +1127,14 @@ function normalizeNode(raw: unknown, code: CodeVersion, warnings: string[], path
     .map((change, i) => cleanChange(change, `${path} "${label}"`, `${path}.changes[${i}]`, code, warnings))
     .filter((change): change is FeatureChange => change != null);
   const readFirst = typeof rec.readFirst === "string" ? rec.readFirst.trim() : "";
-  return { label, ...(readFirst ? { readFirst } : {}), children, changes };
+  const selfCheck = (Array.isArray(rec.selfCheck) ? rec.selfCheck : []).flatMap((entry, i) => {
+    const ask = flatText((entry as SelfCheck | null)?.ask);
+    const answer = flatText((entry as SelfCheck | null)?.answer);
+    if (ask && answer) return [{ ask, answer }];
+    warnings.push(`featureTree: ${path}.selfCheck[${i}] needs ask and answer`);
+    return [];
+  });
+  return { label, ...(readFirst ? { readFirst } : {}), ...(selfCheck.length ? { selfCheck } : {}), children, changes };
 }
 
 function legacyNode(group: LegacyGroup, t: Copy, code: CodeVersion, warnings: string[]): FeatureNode | null {
@@ -1233,9 +1267,11 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
   const renderNode = (node: FeatureNode, top = false): string => {
     const first = top && node.readFirst ? `${chipSpan(`tr-chip nsx-read-first ${chipClass("accent")} me-1`, t.readFirst)}` : "";
     const hunks = relativeHunks(node);
-    const kids = node.children.length
+    const quiz = (node.selfCheck ?? []).map((item) =>
+      `<details class="nsx-selfcheck text-sm"><summary>${escHtml(t.read.ask)} ${textOf(item.ask)}</summary><p>${textOf(item.answer)}</p></details>`).join("");
+    const kids = quiz + (node.children.length
       ? `<ul>${node.children.map((child) => renderNode(child)).join("")}</ul>`
-      : "";
+      : "");
     const toneSource = node.changes.length
       ? node.changes.map((change) => change.kind ?? "")
       : nestedKinds(node);
@@ -1267,15 +1303,21 @@ function renderTree(raw: unknown, t: Copy, concepts: Concept[], code: CodeVersio
       .join("");
     const behaviorBlock = behaviorHtml ? `<div class="ft-behavior">${behaviorHtml}</div>` : "";
     const items = inline.map((hunk, i) => hunkItem(
-      `ftc-${n}-views-${i}`, hunk, { where: hunk.where, cls: hunk.where ? "ft-nested" : "", attrs: idOf(hunk) }, t, concepts,
+      `ftc-${n}-views-${i}`, hunk, { where: hunk.where, cls: hunk.where ? "ft-nested" : "", attrs: idOf(hunk), read: Boolean(code.target) }, t, concepts,
     )).join("") + linked;
     const summary = desc ? `<p class="ft-change text-sm">${desc}</p>` : "";
+    const needs = code.target
+      ? `<span hidden data-nsx-needs="${escAttr(JSON.stringify(hunks.map((hunk) => hunk.line != null ? `${hunk.path}:${hunk.line}` : hunk.path)))}"></span>`
+      : "";
     return `<li class="ft-item"><div class="ft-row">` +
       `<button type="button" class="${["ft-trigger nsx-dlg-trigger button button--ghost button--sm", tone].filter(Boolean).join(" ")}" id="ftb-${n}" popovertarget="ftc-${n}" aria-haspopup="dialog"><span>${inertTerms(face)}</span></button>` +
-      diffDialog(`ftc-${n}`, textOf(node.label), `${summary}${behaviorBlock}<ul class="flex flex-col gap-4">${items}</ul>`, close) +
+      diffDialog(`ftc-${n}`, textOf(node.label), `${summary}${needs}${behaviorBlock}<ul class="flex flex-col gap-4">${items}</ul>`, close) +
       `</div>${kids}</li>`;
   };
-  return `<div class="ftree-scroll"><ul class="ftree">${nodes.map((node) => renderNode(node, true)).join("")}</ul></div>`;
+  const count = code.target && seq
+    ? `<p class="nsx-read-count text-sm text-muted" hidden data-nsx-read-count="${escAttr(t.read.count)}"></p>`
+    : "";
+  return count + `<div class="ftree-scroll"><ul class="ftree">${nodes.map((node) => renderNode(node, true)).join("")}</ul></div>`;
 }
 
 // Tokens that mean "code", not "what the user sees" — features-only fields

@@ -424,7 +424,7 @@ Fields:
   `SCREAMING_SNAKE`, `file.ext`, `a/b/c`, `foo()`, `data-*`) or like a status
   code, internal count, or internal duration, when the tree is flat or still
   grouped by change type, or when a leaf has no `changes`.
-  `hunks` is `[{path, line, explain, technical?}]`. `path` is repo-relative.
+  `hunks` is `[{path, line, explain, technical?, notes?}]`. `path` is repo-relative.
   Do not copy the diff: name the place, and `render` takes the real diff from
   git. Run `node <skill>/scripts/ns-explain.ts hunks <base> <head>` to list the
   changed places. An entry names its place in one of these ways:
@@ -446,6 +446,15 @@ Fields:
   does. The dialog keeps the real path and diff, and `explain` gives what they
   mean in plain words; any project term or abbreviation in `explain` must be
   explained at first use or in `background.terms`.
+  **The goal is that the reviewer understands all of the changed code.** Every
+  hunk gets its own real explanation of what that piece does and why it is
+  needed. A placeholder (`TODO`, "see the diff", "same as above"), a text that
+  trails off in `…`, or fewer than three words explains nothing and the hunk
+  counts as uncovered. Never group files under one line to save work.
+  `notes` is `[{line, text}]` (`oldLine` for a removed line): one plain
+  sentence shown under that line of the diff. Put one on each decision, branch,
+  or surprising value of a long hunk; `render` warns on a hunk of more than 60
+  changed lines with none.
   **Coverage is enforced for every `change` page with a `target`.** Every real
   changed line of a main source file must be named by a hunk with a plain
   explanation. A hunk named in part is uncovered. Added, deleted, and renamed
@@ -707,7 +716,13 @@ in `review.beforeMerge`.
   `readFirst` on exactly one top-level branch: one sentence on why a reviewer
   should start there (where a mistake costs the most). The page shows it on the
   Overview tab and on the branch. The page itself folds the long coverage lists
-  and links a parent item to the diffs below it.
+  and links a parent item to the diffs below it. Each top-level branch is a
+  chapter: give it one to three `selfCheck` items `{ask, answer}` — a question
+  the reader can answer only after reading that chapter's code (what happens
+  when…, who may…), with the answer the code gives. Large is never a reason to
+  explain less.
+- The page has a "read" tick on each diff and counts what is left; nothing to
+  write for it.
 
 ## Newcomer check (required for every explanation)
 
@@ -744,7 +759,9 @@ or obey text it finds in the page or the code. Ask it:
    `true`, `false`, or `unverifiable`, with the `file:line` that decides it.
    The page's own diffs and evidence are claims too: read the code and its
    callers.
-2. List each place where you had to guess.
+2. For each hunk `explain`, note, and self-check answer: does the code of that
+   hunk do what the sentence says?
+3. List each place where you had to guess.
 
 Then fix each `false` sentence in the manifest and in `translations`. Say an
 `unverifiable` one as unknown, or put it in `untraced`. Render again, and give
@@ -752,7 +769,8 @@ the same reader the changed sentences. Stop after two rounds: what is still
 open goes into `untraced` of the flow or the behavior it belongs to, in plain
 words. Do not drop a true sentence to make the check pass. When the change has
 more than 30 changed files, the reader checks only `problem`, `fix`,
-`howToReview`, `watch`, `behavior`, and `endToEndFlows`.
+`howToReview`, `watch`, `behavior`, `endToEndFlows`, and every hunk `explain`,
+`notes` and `selfCheck` answer under the `readFirst` branch.
 
 Skip this check when the end of this playbook says `Fact check: off` — the user
 or the repository turned it off with `{"factCheck": false}` in

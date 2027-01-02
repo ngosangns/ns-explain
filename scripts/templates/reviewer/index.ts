@@ -14,6 +14,7 @@ import { validateGraph } from "../../core/graph.ts";
 import { secretDiffReason } from "../../core/secrets.ts";
 import { checkHunk, checkPlace, holdsQuote, placeProblem } from "../../core/locate.ts";
 import { checkFeatureCoverage } from "../../core/coverage.ts";
+import { FILLED, fillHunks, type Filled } from "../../core/hunks.ts";
 import type { CoverageResult } from "../../core/coverage.ts";
 import type { CodeVersion, Target, TargetRemote } from "../../core/target.ts";
 import type { RenderContext, Template, TemplateResult } from "../../core/template.ts";
@@ -994,8 +995,11 @@ function cleanHunk(raw: unknown, where: string, code: CodeVersion, warnings: str
     );
   const secret = secretDiffReason(path, diff, code);
   if (secret) warnings.push(`featureTree: ${where} diff of ${path} left out — ${secret}`);
-  else checkHunk(code, `featureTree: ${where}`, path, diff, warnings);
-  checkPlace(code, `featureTree: ${where}`, path, line, undefined, warnings);
+  // A diff that `render` took from git needs no check against git.
+  else if (!(raw as Filled)[FILLED]) {
+    checkHunk(code, `featureTree: ${where}`, path, diff, warnings);
+    checkPlace(code, `featureTree: ${where}`, path, line, undefined, warnings);
+  }
   const technical = flatText(rec.technical);
   return { path, line, diff: secret ? "…" : diff, explain, ...(technical ? { technical } : {}) };
 }
@@ -2022,8 +2026,14 @@ function renderCoverage(result: CoverageResult, t: Copy): string {
 }
 
 async function render(ctx: RenderContext): Promise<TemplateResult> {
-  const manifest = ctx.manifest as Manifest;
   const { lang, concepts, code, warnings } = ctx;
+  // A hunk that names only its place gets the real diff before anything reads the tree.
+  const hunkFill = fillHunks((ctx.manifest as Manifest).featureTree, code.target);
+  if (hunkFill.errors.length) {
+    for (const error of hunkFill.errors) console.error(error);
+    process.exit(2);
+  }
+  const manifest = { ...(ctx.manifest as Manifest), featureTree: hunkFill.tree } as Manifest;
   const t = L10N[lang];
   const resolved = resolveCase(manifest.case);
   const spec = "spec" in resolved ? resolved.spec : null;

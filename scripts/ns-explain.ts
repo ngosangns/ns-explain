@@ -11,6 +11,7 @@
 //   node ns-explain.ts playbook <template>      glossary + shared rules + that template's playbook + repo rules
 //   node ns-explain.ts templates                list templates
 //   node ns-explain.ts glossary                 terms to keep untranslated (user + repo files)
+//   node ns-explain.ts hunks <base> [head]      changed places to name in a manifest
 //   node ns-explain.ts render <file.json> [--check-sources]   -> .ns-explain/<name>.html
 //   node ns-explain.ts serve <file.html>        own loopback review server + open (flags: --plain, --port, --no-open)
 //   node ns-explain.ts stop <file.html>         stop the review server of a page
@@ -25,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { checkGlossary, formatGlossary, loadGlossary } from "./glossary.ts";
 import { repoRulesBlock } from "./rules.ts";
 import { conceptIsPresent, normalizeConcepts } from "./core/concepts.ts";
+import { listHunks } from "./core/coverage.ts";
 import { checkRefs } from "./core/refs.ts";
 import { secretReason } from "./core/secrets.ts";
 import { TargetError, openVersion, workingTree } from "./core/target.ts";
@@ -49,6 +51,7 @@ commands:
   playbook <template>      glossary + shared rules + that template's playbook + repo rules (read before writing a manifest)
   templates                list templates
   glossary                 terms the agent must keep untranslated (~/.ns-explain/glossary.json + .ns-explain/glossary.json)
+  hunks <base> [head]      changed places (path, lines) to name in featureTree hunks; without head, up to the working tree
   render <manifest.json>   build the viewer and pack it into .ns-explain/<name>.html (--check-sources: planner also checks source URLs)
   serve <file.html>        open the loopback review server, then wait for the reader like poll (run it in the background); --plain/--static serves copy-only
   stop <file.html>         stop the review server of a page
@@ -74,7 +77,7 @@ reviewer manifest[15]{field,required}:
   graph*       lens-diagram JSON DSL (labels, nodes, edges, flows). Required for change, fault, and map. review and wording omit it.
   review       review only: {read:{full, partly, notRead}, claims:[{claim, holds, proof, path, line}], findings:[{title, severity, status, path, line, scenario, evidence, fix}], beforeMerge:[text]} — see playbook
   edits        wording only: [{before, after, rule}] — old words, new words, and the rule for that pair
-  featureTree  nested [{label, children, changes:[{kind, text|old, new, behavior, hunks:[{path, line, diff, explain}]}]}] — every change needs behavior (trigger, before/after, evidence); with a target and case change, every real main-source diff hunk must be quoted in full with a plain explain (technical? for code readers); uncovered hunks exit 2 listing coverage: <path>:<range>; only test, formal, generated, lockfile, vendored, build, snapshot, binary files are excluded and shown with reasons
+  featureTree  nested [{label, children, changes:[{kind, text|old, new, behavior, hunks:[{path, line|lines|oldLines, explain}]}]}] (render takes the diff from git) — every change needs behavior (trigger, before/after, evidence); with a target and case change, every changed main-source line must be named by a hunk with a plain explain (technical? for code readers); uncovered hunks exit 2 listing coverage: <path>:<range>; only test, formal, generated, lockfile, vendored, build, snapshot, binary files are excluded and shown with reasons
   background   required for reviewer explanations with a target: {product, users, area, problem, terms:[{term, explain}]} — newcomer background at top; facts from README/docs/code; explain terms at first use
   problem      required with a target: {what, who, when, cause?, causeState?: known|unknown, technical} — what was wrong or missing, who saw it, when, cause from code/commit/issue or causeState unknown; plain words, except technical (HTML for code readers)
   fix          required with a target: {what, why, technical} — what was done and why this way; plain words, except technical (HTML for code readers)
@@ -347,6 +350,14 @@ function servePlain(file: string, args: string[]): Promise<void> {
   return new Promise(() => {});
 }
 
+function hunks(args: string[]): void {
+  const [base, head] = args;
+  if (!base || args.length > 2) throw new Error("usage: hunks <base> [head]");
+  // The warnings about a moving ref are for a manifest; here there is none yet.
+  const code = openVersion({ base, ...(head ? { head } : {}) }, []);
+  for (const line of listHunks(code.target!, code)) console.log(line);
+}
+
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** True when the server that wrote this session still answers on its port. */
@@ -491,6 +502,8 @@ try {
     const file = rest.find((a) => !a.startsWith("--"));
     if (!file) throw new Error("usage: render <manifest.json> [--check-sources]");
     await render(file, flags);
+  } else if (cmd === "hunks") {
+    hunks(rest);
   } else if (cmd === "serve") {
     if (!rest[0]) throw new Error("usage: serve <file.html> [--plain] [--port <n>] [--no-open]");
     await serve(rest[0], rest.slice(1));

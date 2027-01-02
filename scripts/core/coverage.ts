@@ -2,6 +2,7 @@
 // classes that may stay out of the feature tree.
 
 import { basename } from "node:path";
+import { FILLED, fileHunks, hunkPlace, type Filled, type HunkSlice } from "./hunks.ts";
 import type { ChangedFile, ChangeStatus, CodeVersion, DiffHunk, Target } from "./target.ts";
 
 export type ExclusionKind = "generated" | "lockfile" | "vendored" | "build" | "snapshot" | "binary" | "test" | "formal";
@@ -53,6 +54,8 @@ export interface ManifestHunk {
   labels: string[];
   technical?: string;
   catchAll: boolean;
+  /** The real lines of the entry, when `render` took the diff from git. */
+  slices?: HunkSlice[];
 }
 
 const LOCKFILES = new Set([
@@ -145,7 +148,9 @@ export function collectManifestHunks(raw: unknown): ManifestHunk[] {
         const explain = String(hunk.explain ?? "").replace(/\s+/g, " ").trim();
         const technical = String(hunk.technical ?? "").replace(/\s+/g, " ").trim();
         if (!path || !diff) return;
+        const slices = (hunk as Filled)[FILLED];
         out.push({
+          ...(slices ? { slices } : {}),
           ...(technical ? { technical } : {}),
           path,
           ...(line != null ? { line } : {}),
@@ -166,21 +171,8 @@ export function collectManifestHunks(raw: unknown): ManifestHunk[] {
 
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 
-function lineMatches(candidate: string, actual: string): boolean {
-  const want = flat(actual);
-  const got = flat(candidate);
-  if (want === got) return true;
-  const parts = got.split(/…|\.{3}/).map((part) => part.trim());
-  if (parts.length < 2) return false;
-  if (parts.every((part) => !/[\p{L}\p{N}]/u.test(part))) return true;
-  let from = 0;
-  for (const part of parts) {
-    const at = want.indexOf(part, from);
-    if (at < 0) return false;
-    from = at + part.length;
-  }
-  return true;
-}
+/** A quoted line is the real line. Only the spaces may differ: a shortened line would cover any line. */
+const lineMatches = (candidate: string, actual: string) => flat(candidate) === flat(actual);
 
 function changedLines(diff: string): { added: string[]; removed: string[] } {
   const added: string[] = [];
@@ -247,6 +239,59 @@ function hunkLocation(hunk: DiffHunk): string {
   return hunk.path;
 }
 
+/** True when the parts that `render` took from git hold every line of the hunk. */
+function coveredByParts(entries: ManifestHunk[], hunk: DiffHunk): boolean {
+  const parts = entries.filter((m) => m.explain && !m.catchAll)
+    .flatMap((m) => m.slices ?? []).filter((s) => s.hunk === hunk || sameHunk(s.hunk, hunk));
+  if (!parts.length) return false;
+  const added = new Set(parts.flatMap((p) => p.added));
+  const removed = new Set(parts.flatMap((p) => p.removed));
+  return added.size === hunk.added.length && removed.size === hunk.removed.length;
+}
+
+/** The lines no part names, said the way a manifest entry names them. Empty for a hand-written diff. */
+function missingLines(entries: ManifestHunk[], hunk: DiffHunk): string {
+  const parts = entries.filter((m) => m.explain && !m.catchAll).flatMap((m) => m.slices ?? []).filter((s) => s.hunk === hunk);
+  if (!parts.length) return "";
+  const left = (key: "added" | "removed", start: number) => {
+    const named = new Set(parts.flatMap((p) => p[key]));
+    const runs: [number, number][] = [];
+    hunk[key].forEach((_, i) => {
+      if (named.has(i)) return;
+      const last = runs[runs.length - 1];
+      if (last && last[1] === start + i - 1) last[1] += 1;
+      else runs.push([start + i, start + i]);
+    });
+    return runs.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(", ");
+  };
+  const added = left("added", hunk.newStart);
+  const removed = left("removed", hunk.oldStart);
+  return ` — the feature hunks name only part of this hunk (missing ${[added && `lines ${added}`, removed && `oldLines ${removed}`].filter(Boolean).join("; ")})`;
+}
+
+// The stand-in hunk of a file with no line change is made again for each reader.
+const sameHunk = (a: DiffHunk, b: DiffHunk) => Boolean(a.fileOnly && b.fileOnly) && a.path === b.path;
+
+/** The changed places a manifest names, one per line, and the files the page does not ask to explain. */
+export function listHunks(target: Target, code: CodeVersion): string[] {
+  const main: string[] = [];
+  const excluded: string[] = [];
+  for (const file of target.files) {
+    const { kind } = classifyChangedFile(file, code);
+    if (kind !== "main") {
+      excluded.push(`${file.path}\t${kind}`);
+      continue;
+    }
+    for (const hunk of fileHunks(target, file.path))
+      main.push(`${file.path}\t${hunkPlace(hunk)}\t+${hunk.added.length} -${hunk.removed.length}`);
+  }
+  return [
+    `# ${main.length} hunks of main source to explain: path, new lines ("old …" = only removed), added and removed`,
+    ...main,
+    ...(excluded.length ? [`# ${excluded.length} files left out of coverage: path, kind`, ...excluded] : []),
+  ];
+}
+
 /** Check the real diff against every feature-tree hunk. Any uncovered real hunk is an error. */
 export function checkFeatureCoverage(target: Target, featureTree: unknown, code: CodeVersion): CoverageResult {
   const manifestHunks = collectManifestHunks(featureTree);
@@ -262,20 +307,15 @@ export function checkFeatureCoverage(target: Target, featureTree: unknown, code:
   }
   for (const file of files) {
     if (file.kind !== "main") continue;
-    const matched = target.hunks.filter((h) =>
-      norm(h.path) === norm(file.path) || (file.from && norm(h.path) === norm(file.from)));
-    const hunks = matched.length ? matched : [{
-      path: file.path, from: file.from, status: file.status,
-      oldStart: 0, oldLines: 0, newStart: 0, newLines: 0,
-      added: [], removed: [], fileOnly: true,
-    }];
+    const hunks = fileHunks(target, file.path);
     file.hunks = hunks.length;
     file.covered = 0;
     for (const hunk of hunks) {
       const pathMatches = manifestHunks.filter((m) =>
         norm(m.path) === norm(hunk.path) || (hunk.from && norm(m.path) === norm(hunk.from)) ||
         (file.from && norm(m.path) === norm(file.from)));
-      const covering = pathMatches.find((m) => hunkCoveredBy(m, hunk));
+      const covering = pathMatches.find((m) => !m.slices && hunkCoveredBy(m, hunk)) ??
+        (coveredByParts(pathMatches, hunk) ? pathMatches.find((m) => m.slices?.some((s) => s.hunk === hunk || sameHunk(s.hunk, hunk))) : undefined);
       if (covering) {
         file.covered += 1;
         file.items.push({
@@ -290,17 +330,19 @@ export function checkFeatureCoverage(target: Target, featureTree: unknown, code:
         continue;
       }
       const catchAll = pathMatches.some((m) => m.catchAll);
-      const partial = pathMatches.some((m) => hunkPartlyQuoted(m, hunk));
+      const partial = pathMatches.some((m) => m.slices
+        ? m.slices.some((s) => s.hunk === hunk) && m.explain && !m.catchAll
+        : hunkPartlyQuoted(m, hunk));
       const missingExplain = pathMatches.some((m) => !m.explain);
       const detail = catchAll
         ? " — a catch-all feature item cannot cover it"
         : partial
-          ? " — a feature hunk quotes only part of this hunk"
+          ? missingLines(pathMatches, hunk) || " — a feature hunk quotes only part of this hunk"
           : missingExplain
             ? " — its feature hunk has no plain explanation"
             : "";
       errors.push(
-        `coverage: ${hunkLocation(hunk)} is not covered by any feature change${detail} — quote every changed line of this real diff hunk in one feature change's hunks with a plain explanation`,
+        `coverage: ${hunkLocation(hunk)} is not covered by any feature change${detail} — name every changed line of it in a feature change's hunks (\"path\" with \"line\" or \"lines\", and a plain explanation)`,
       );
     }
   }

@@ -152,7 +152,6 @@ carries the `Field:` line already.
                 "hunks": [{
                   "path": "internal/orders/filter.go",
                   "line": 42,
-                  "diff": "- const pageSize = 10\n+ const pageSize = 50",
                   "explain": "Mỗi trang liệt kê 50 đơn thay vì 10."
                 }]
               }]
@@ -177,7 +176,6 @@ carries the `Field:` line already.
                 "hunks": [{
                   "path": "internal/orders/filter.go",
                   "line": 58,
-                  "diff": "+ if (from != null) keep(order)",
                   "explain": "Chỉ giữ đơn từ ngày đã chọn."
                 }]
               }]
@@ -202,7 +200,6 @@ carries the `Field:` line already.
                 "hunks": [{
                   "path": "internal/orders/export.go",
                   "line": 12,
-                  "diff": "- button Export CSV",
                   "explain": "Bỏ nút xuất file cũ."
                 }]
               }]
@@ -391,22 +388,33 @@ Fields:
   `SCREAMING_SNAKE`, `file.ext`, `a/b/c`, `foo()`, `data-*`) or like a status
   code, internal count, or internal duration, when the tree is flat or still
   grouped by change type, or when a leaf has no `changes`.
-  `hunks` is `[{path, line, diff, explain, technical?}]`. `path` is repo-relative.
-  `line` is the line in the file after the change, when the hunk still has
-  one. `diff` is the unified-diff body (` `, `+`, `-` lines) for that
-  behavior. `explain` is plain text. Put each hunk on the smallest feature
-  it implements, so a parent dialog is the union and does not repeat the
-  same lines. `render` warns when a change has no hunks, and when a hunk
-  has no `explain`. Path and diff are code; they are not feature prose, so
-  they do not count as identifier leaks. `explain` is feature prose, so it
+  `hunks` is `[{path, line, explain, technical?}]`. `path` is repo-relative.
+  Do not copy the diff: name the place, and `render` takes the real diff from
+  git. Run `node <skill>/scripts/ns-explain.ts hunks <base> <head>` to list the
+  changed places. An entry names its place in one of these ways:
+  - `line`: a line of the file after the change. It takes the changed hunk that
+    holds this line. With a file that has one hunk, you can leave it out.
+  - `lines`: `"1-40"`, the added lines 1 to 40 of the new file. Use it to give a
+    long hunk, such as a new file, to several features. Their ranges together
+    must hold every added line. A removed line goes with the part that holds the
+    first new line of its hunk.
+  - `oldLines`: `"7-9"`, removed lines 7 to 9 of the old file. For a hunk that
+    only removes lines (`hunks` prints it as `old 7-9`).
+  A hand-written `diff` still works: it is the unified-diff body (`+`, `-`
+  lines), each line quoted in full. A place that holds no changed line stops
+  `render` with exit code 2. `explain` is plain text. Put each hunk on the
+  smallest feature it implements, so a parent dialog is the union and does not
+  repeat the same lines. `render` warns when a change has no hunks, and when a
+  hunk has no `explain`. Paths and diffs are code; they are not feature prose,
+  so they do not count as identifier leaks. `explain` is feature prose, so it
   does. The dialog keeps the real path and diff, and `explain` gives what they
   mean in plain words; any project term or abbreviation in `explain` must be
   explained at first use or in `background.terms`.
   **Coverage is enforced for every `change` page with a `target`.** Every real
-  changed hunk of a main source file must be quoted in full in one hunk with a
-  plain explanation. A partial quote is uncovered. Added, deleted, and renamed
-  files count; a pure rename or an empty file needs a hunk with its new path,
-  a non-empty `diff` note, and a plain `explain`. Configuration counts as main
+  changed line of a main source file must be named by a hunk with a plain
+  explanation. A hunk named in part is uncovered. Added, deleted, and renamed
+  files count; a pure rename or an empty file needs a hunk with its new path
+  and a plain `explain`. Configuration counts as main
   source. Only these eight exclusion classes may stay out of coverage: `test`
   (test directories and test file names), `formal` (`formal/`, `proofs/`, and
   specification or proof files such as `.tla` or `.lean`),
@@ -694,7 +702,7 @@ unchanged; this check adds no chat item.
   run; a new feature says there was no behaviour before and an unknown old
   behaviour says so instead of guessing. Evidence quotes and lines are checked
   against the base/current source.
-- A change's `hunks` carry the path, the diff, and a plain `explain` of what
+- A change's `hunks` carry the path, the place, and a plain `explain` of what
   that diff does. Path and diff are the code shown in the dialog under the
   code-reader heading. `explain` is feature prose, so it names no files, no
   identifiers, no status codes, and no hidden measurement. Every real changed

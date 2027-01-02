@@ -82,10 +82,12 @@ if (body.target && !("evidence" in manifest)) body.evidence = [];
     const html = run.exitCode === 0 ? readFileSync(out, "utf8") : "";
     return { exitCode: run.exitCode, err, warnings, html, wrote: existsSync(out) };
   };
-  return { git, write, commit, render };
+  const hunks = (base: string, head: string) =>
+    Bun.spawnSync(["bun", CLI, "hunks", base, head], { cwd: dir }).stdout.toString();
+  return { git, write, commit, render, hunks };
 }
 
-const featureTree = (hunks: { path: string; diff: string; explain?: string }[], label = "orders page") => [{
+const featureTree = (hunks: { path: string; diff?: string; line?: number; lines?: string; oldLines?: string; explain?: string }[], label = "orders page") => [{
   label,
   children: [{
     label: "rows",
@@ -110,7 +112,7 @@ describe("coverage of the real change", () => {
     expect(page.wrote).toBe(false);
     expect(page.html).toBe("");
     expect(page.err).toContain("coverage: a.ts:5 is not covered by any feature change");
-    expect(page.err).toContain("quote every changed line of this real diff hunk in one feature change's hunks with a plain explanation");
+    expect(page.err).toContain("name every changed line of it in a feature change's hunks");
   });
 
   test("counts a partial quote as uncovered", () => {
@@ -254,5 +256,98 @@ describe("coverage of the real change", () => {
     expect(page.warnings).toEqual([
       'skipped[0]: "a.ts" is a main source file — explain its hunks in featureTree instead of skipping it',
     ]);
+  });
+});
+
+describe("hunks that name a place and leave the diff to git", () => {
+  const two = (r: ReturnType<typeof repo>) => {
+    const base = r.commit({ "a.ts": "line 1\nline 2 old\nline 3\nline 4\nline 5 old\n" });
+    const head = r.commit({ "a.ts": "line 1\nline 2 new\nline 3\nline 4\nline 5 new\n" });
+    return { base, head };
+  };
+  const added = (n: number) => Array.from({ length: n }, (_, i) => `const v${i + 1} = ${i + 1};`).join("\n") + "\n";
+
+  test("path and line are enough, and the page shows the real diff", () => {
+    const r = repo();
+    const page = r.render({ target: two(r), featureTree: featureTree([{ path: "a.ts", line: 2 }, { path: "a.ts", line: 5 }]) });
+    expect(page.exitCode).toBe(0);
+    expect(page.html).toContain("line 5 new");
+    expect(page.html).toContain("line 2 old");
+    expect(page.warnings).toEqual([]);
+  });
+
+  test("a line outside every changed hunk, or no line with two hunks, stops the page", () => {
+    const r = repo();
+    const target = two(r);
+    const outside = r.render({ target, featureTree: featureTree([{ path: "a.ts", line: 3 }]) });
+    expect(outside.exitCode).toBe(2);
+    expect(outside.err).toContain("line 3 is in no changed hunk — changed places: 2, 5");
+    const vague = r.render({ target, featureTree: featureTree([{ path: "a.ts" }]) });
+    expect(vague.exitCode).toBe(2);
+    expect(vague.err).toContain("the file has 2 changed hunks");
+  });
+
+  test("a shortened line in a hand-written diff covers nothing", () => {
+    const r = repo();
+    const page = r.render({
+      target: two(r),
+      featureTree: featureTree([{ path: "a.ts", diff: "-…\n+…" }, { path: "a.ts", diff: "-...\n+..." }]),
+    });
+    expect(page.exitCode).toBe(2);
+    expect(page.err).toContain("coverage: a.ts:2 is not covered");
+    expect(page.err).toContain("coverage: a.ts:5 is not covered");
+  });
+
+  test("line ranges cover one long hunk together", () => {
+    const r = repo();
+    const base = r.commit({ "keep.ts": "k\n" });
+    const head = r.commit({ "new.ts": added(10) });
+    const page = r.render({
+      target: { base, head },
+      featureTree: featureTree([{ path: "new.ts", lines: "1-4" }, { path: "new.ts", lines: "5-10" }]),
+    });
+    expect(page.exitCode).toBe(0);
+    expect(page.html).toContain("const v10 = 10;");
+  });
+
+  test("line ranges with a gap name the missing lines", () => {
+    const r = repo();
+    const base = r.commit({ "keep.ts": "k\n" });
+    const head = r.commit({ "new.ts": added(10) });
+    const page = r.render({
+      target: { base, head },
+      featureTree: featureTree([{ path: "new.ts", lines: "1-3" }, { path: "new.ts", lines: "6-8" }]),
+    });
+    expect(page.exitCode).toBe(2);
+    expect(page.err).toContain("missing lines 4-5, 9-10");
+  });
+
+  test("oldLines names removed lines", () => {
+    const r = repo();
+    const base = r.commit({ "a.ts": "one\ntwo\nthree\nfour\n" });
+    const head = r.commit({ "a.ts": "one\nfour\n" });
+    const page = r.render({ target: { base, head }, featureTree: featureTree([{ path: "a.ts", oldLines: "2-3" }]) });
+    expect(page.exitCode).toBe(0);
+    expect(page.html).toContain("three");
+  });
+
+  test("a filled diff passes the secret filter", () => {
+    const r = repo();
+    const base = r.commit({ "a.ts": "const a = 1;\n" });
+    const token = "NOTAREALKEYbody0123456789";
+    const head = r.commit({ "a.ts": `const a = \`-----BEGIN ${"PRIVATE"} KEY-----${token}\`;\n` });
+    const page = r.render({ target: { base, head }, featureTree: featureTree([{ path: "a.ts", line: 1 }]) });
+    expect(page.exitCode).toBe(0);
+    expect(page.html).not.toContain(token);
+    expect(page.warnings.join("\n")).toContain("diff of a.ts left out");
+  });
+
+  test("hunks lists the places to name", () => {
+    const r = repo();
+    const base = r.commit({ "a.ts": "one\ntwo\n", "a.test.ts": "t\n" });
+    const head = r.commit({ "a.ts": "one\nTWO\n", "a.test.ts": "T\n" });
+    const out = r.hunks(base, head);
+    expect(out).toContain("a.ts\t2\t+1 -1");
+    expect(out).toContain("a.test.ts\ttest");
   });
 });
